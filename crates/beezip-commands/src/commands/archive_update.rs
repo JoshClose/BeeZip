@@ -137,8 +137,7 @@ pub struct ArchiveUpdate;
 impl Command for ArchiveUpdate {
     const NAME: &'static str = "archive.update";
     const EFFECT: Effect = Effect::Destructive;
-    // M15 (docs/M15.md §8): on no surface until `m15-update` builds it.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    const SURFACES: Surfaces = Surfaces::ALL;
     const CLI: Option<CliSpec> = Some(CliSpec {
         name: "update",
         aliases: &["u"],

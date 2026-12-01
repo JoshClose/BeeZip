@@ -9,6 +9,22 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ## 1.0.0
 
+### Updating an archive
+
+- **`beezip update` brings an archive up to date with folders on disk.** New files go in,
+  changed ones are replaced, and the rest are left as they are. `--delete` also takes out
+  entries whose files are gone. Each folder is stored under its own name, as `add` stores it,
+  and only what's under it changes. It works on every archive BeeZip changes: zip, `.bhive`, 7z,
+  tar, cpio and ar.
+- **Changed means a different size or modification time,** allowing for what each format keeps:
+  two seconds for a zip from older tools, one for tar, cpio and ar. `--compare content` compares
+  the bytes instead: slower, but it catches a file changed without its time changing.
+- **`--dry-run` lists what would change,** and the result counts what was added, replaced,
+  removed and left unchanged. With `--compare content` it's a way to check an archive against a
+  folder.
+- **Assistants can update archives too,** through the MCP server's `archive_update`, writing
+  only under its roots as its other tools do.
+
 ### The desktop app
 
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the
@@ -33,6 +49,21 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   **Repair…** cuts the file back to its last complete version.
 - **A file's SHA-256** shows in the preview's details for a `.bhive`, with **Copy**, to compare
   with a published one without extracting the file.
+
+### .bhive archives
+
+- **Every file has a SHA-256.** A `.bhive` keeps one for each file in its index, at every level.
+  Extracting and testing check each file against it, on top of the checks of the blocks it's
+  stored in: a file that doesn't match is reported as damaged and left out, and the rest come
+  out. `beezip list --hashes` shows them without decoding anything, to compare with a published
+  hash, and a signed archive vouches for them. Files kept from an archive made before BeeZip 1.0
+  have none.
+- **A file the archive already holds is stored once,** at every level: a copy, or a file moved
+  or renamed and added again, takes no space, also when it's added later.
+- **A comment.** `beezip create --comment` and `beezip add --comment` give a `.bhive` a comment
+  (an empty one clears it), and `beezip info` shows it. Edits and conversions keep it.
+- BeeZip 0.8 and 0.9 open these archives as before; they don't check the hashes or show the
+  comment.
 
 ## 0.9.0
 

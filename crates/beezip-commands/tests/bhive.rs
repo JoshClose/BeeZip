@@ -94,15 +94,16 @@ fn create_at_every_level_by_number_and_by_name() {
         assert_eq!(info["format"], "bhive");
         assert_eq!(property(&info, "Level"), Some(name));
         assert_eq!(property(&info, "Cells"), Some("1"));
-        // The copy is stored once from Fast up, and twice in a bundle.
+        // The copy is stored once at every level: a whole file the archive holds already
+        // takes its extents (docs/bhive.md §10).
         let once = property(&info, "Stored Once").unwrap();
-        assert_eq!(once != "0", name != "none", "{name}: {once}");
+        assert_eq!(once, "112000", "{name}");
         let test = run("archive.test", json!({ "archive": s(&archive) })).unwrap();
         assert_eq!(test["entries"], 6, "{name}");
         sizes.push(out["bytes_out"].as_u64().unwrap());
     }
-    // None is the files' size and a little; each level after it is smaller.
-    assert!(sizes[0] > 270_000, "{sizes:?}");
+    // None is the files' size, the copy left out, and a little; each level after it is smaller.
+    assert!((162_000..170_000).contains(&sizes[0]), "{sizes:?}");
     assert!(sizes[1] < 60_000 && sizes[4] <= sizes[1], "{sizes:?}");
 
     // The format by its name, whatever the output is called.
@@ -382,4 +383,78 @@ fn the_config_sets_the_level() {
     )
     .unwrap();
     assert_eq!(level(&b), "high");
+}
+
+/// `archive.list` with `hashes` gives each .bhive file's SHA-256 from the index, and nothing for
+/// folders, for a listing without it, or for a zip; `create` and `add` write the comment, which
+/// `archive.info` shows (docs/M15.md §4, §6).
+#[test]
+fn list_hashes_and_the_comment() {
+    use beezip_core::format::bhive::hashes::sha256;
+    let dir = tempfile::tempdir().unwrap();
+    let src = tree(dir.path());
+    let archive = dir.path().join("h.bhive");
+    run(
+        "archive.create",
+        json!({ "output": s(&archive), "inputs": [s(&src)], "comment": "from the hive" }),
+    )
+    .unwrap();
+    let listed = |archive: &Path, hashes: bool| {
+        let out = run(
+            "archive.list",
+            json!({ "archive": s(archive), "flat": true, "hashes": hashes }),
+        )
+        .unwrap();
+        out["entries"].as_array().unwrap().clone()
+    };
+    let entries = listed(&archive, true);
+    let mut files = 0;
+    for e in &entries {
+        let path = e["path"].as_str().unwrap();
+        if e["kind"] == "file" {
+            let on_disk = std::fs::read(dir.path().join(path)).unwrap();
+            let want: String = sha256(&on_disk)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!(e["sha256"], json!(want), "{path}");
+            files += 1;
+        } else {
+            assert!(e.get("sha256").is_none(), "{path}");
+        }
+    }
+    assert_eq!(files, 4);
+    assert!(
+        listed(&archive, false)
+            .iter()
+            .all(|e| e.get("sha256").is_none())
+    );
+
+    let info = run("archive.info", json!({ "archive": s(&archive) })).unwrap();
+    assert_eq!(info["comment"], "from the hive");
+    let extra = dir.path().join("extra.txt");
+    std::fs::write(&extra, "extra").unwrap();
+    run(
+        "archive.add",
+        json!({ "archive": s(&archive), "inputs": [s(&extra)] }),
+    )
+    .unwrap();
+    let info = run("archive.info", json!({ "archive": s(&archive) })).unwrap();
+    assert_eq!(info["comment"], "from the hive", "kept by an edit");
+    std::fs::write(&extra, "extra again").unwrap();
+    run(
+        "archive.add",
+        json!({ "archive": s(&archive), "inputs": [s(&extra)], "overwrite": "always", "comment": "" }),
+    )
+    .unwrap();
+    let info = run("archive.info", json!({ "archive": s(&archive) })).unwrap();
+    assert!(info["comment"].is_null(), "cleared: {}", info["comment"]);
+
+    let zip = dir.path().join("h.zip");
+    run(
+        "archive.create",
+        json!({ "output": s(&zip), "inputs": [s(&src)] }),
+    )
+    .unwrap();
+    assert!(listed(&zip, true).iter().all(|e| e.get("sha256").is_none()));
 }

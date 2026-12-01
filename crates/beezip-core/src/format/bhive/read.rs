@@ -24,11 +24,13 @@ use std::{
 };
 
 use super::{
+    check::Hashed,
     coder,
     crypt::{
         TAG_LEN,
         envelope::{KeyBlock, Unlocked},
     },
+    hashes::{self, SECTION_COMMENT, SECTION_FILE_HASHES, Sha},
     layout::{
         self, CELL_TAG, Cell, Coder, Extent, FOOTER_LEN, HEADER_LEN, INDEX_HEAD_LEN, INDEX_TAG,
         Index, IndexHead, Items, Kind, RECORD_LEN, Record, SEALED_CELL_HEAD_LEN, SEALED_CELL_TAG,
@@ -758,6 +760,11 @@ pub struct BhiveReader {
     /// Each entry's times as its item has them: a system's own time can't hold every one
     /// (Windows keeps 100 ns, and nothing before 1601), and an edit must keep them all.
     pub(super) stamps: Vec<(Option<Stamp>, Option<Stamp>)>,
+    /// Each entry's SHA-256 from section 4 (docs/bhive.md §6.1); empty when the index has none,
+    /// or one that breaks its rules.
+    pub(super) hashes: Vec<Option<Sha>>,
+    /// Section 6, the comment (docs/bhive.md §6.2).
+    comment: Option<String>,
 }
 
 impl BhiveReader {
@@ -823,6 +830,13 @@ impl BhiveReader {
             Err(e) => return Err(e),
         };
         let (entries, spans) = entries_of(&index.items, &index.cells);
+        let hashes = index
+            .section(SECTION_FILE_HASHES)
+            .and_then(|body| hashes::parse_file_hashes(body, &index.items.items))
+            .unwrap_or_default();
+        let comment = index
+            .section(SECTION_COMMENT)
+            .and_then(hashes::parse_comment);
         let stamps = index
             .items
             .items
@@ -852,7 +866,14 @@ impl BhiveReader {
             input: Some(input),
             touched: Counter::new(),
             stamps,
+            hashes,
+            comment,
         })
+    }
+
+    /// The archive's comment, from section 6 (docs/bhive.md §6.2): text nothing vouches for.
+    pub fn comment(&self) -> Option<&str> {
+        self.comment.as_deref()
     }
 
     /// The archive's signatures, checked when it was opened (docs/bhive.md §13). Whether to
@@ -1022,8 +1043,15 @@ impl BhiveReader {
             .ok_or_else(|| Error::new(ErrorKind::Io, "bhive: no input"))
     }
 
-    /// Decodes every cell on `threads` threads and says which fail. Nothing is kept.
-    fn test_cells(&mut self, cx: &mut dyn Ctx) -> Result<Vec<Option<Error>>> {
+    /// Decodes every cell but the `deferred` ones on `threads` threads and says which fail,
+    /// handing each one that decodes to `decoded` on the thread that decoded it. Nothing is
+    /// kept.
+    pub(super) fn test_cells(
+        &self,
+        deferred: &[bool],
+        decoded: &(dyn Fn(usize, &[u8]) + Sync),
+        cx: &mut dyn Ctx,
+    ) -> Result<Vec<Option<Error>>> {
         let threads = self.threads().min(self.cells.len()).max(1);
         let progress = Counter::new();
         let meter = Meter::new(progress.clone(), Some(self.source.size));
@@ -1042,6 +1070,10 @@ impl BhiveReader {
                 if n >= cells.len() || stop.load(Ordering::Relaxed) {
                     return Ok(());
                 }
+                if deferred.get(n).copied().unwrap_or(false) {
+                    done.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
                 let mut io = CellIo {
                     input: &mut input,
                     limits: &source.limits,
@@ -1049,7 +1081,10 @@ impl BhiveReader {
                     crypt,
                 };
                 match Cache::decode(cells, n as u32, &mut io) {
-                    Ok(raw) => source.budget.add(raw.len() as u64)?,
+                    Ok(raw) => {
+                        source.budget.add(raw.len() as u64)?;
+                        decoded(n, &raw);
+                    }
                     Err(e) if e.kind == ErrorKind::Corrupt => lock(&results)[n] = Some(e),
                     Err(e) => return Err(e),
                 }
@@ -1151,7 +1186,7 @@ impl ArchiveReader for BhiveReader {
             format: FormatId::Bhive,
             codecs: Vec::new(),
             methods,
-            comment: None,
+            comment: self.comment.clone(),
             encryption: if sealed {
                 Encryption::All
             } else {
@@ -1209,6 +1244,7 @@ impl ArchiveReader for BhiveReader {
                 return Err(Error::new(ErrorKind::Io, "bhive: no input"));
             };
             let (first, count) = self.spans[id];
+            let want = self.hashes.get(id).copied().flatten();
             let reader = ExtentReader::new(
                 &self.cells,
                 &self.extents[first..first + count],
@@ -1223,7 +1259,7 @@ impl ArchiveReader for BhiveReader {
                 0,
             );
             let mut data = Guarded::new(
-                reader,
+                Hashed::new(reader, want),
                 RatioGuard::new(&touched, &self.source.limits),
                 self.source.budget.clone(),
             );
@@ -1258,6 +1294,7 @@ impl ArchiveReader for BhiveReader {
             return Err(Error::new(ErrorKind::Io, "bhive: no input"));
         };
         let (first, count) = self.spans[id];
+        let want = self.hashes.get(id).copied().flatten();
         let reader = ExtentReader::new(
             &self.cells,
             &self.extents[first..first + count],
@@ -1272,48 +1309,19 @@ impl ArchiveReader for BhiveReader {
             0,
         )
         .alone();
+        // Checked against its hash when read to the end (docs/bhive.md §6.1).
         Ok(Box::new(Guarded::new(
-            reader,
+            Hashed::new(reader, want),
             RatioGuard::new(&self.touched, &self.source.limits),
             self.source.budget.clone(),
         )))
     }
 
-    /// Every cell decoded once and checked, on every core; a file fails with the first of its
-    /// cells that does. An archive listed from its records fails as a whole too: its index is
-    /// missing.
+    /// Every cell decoded once and checked, on every core, and every file checked against its
+    /// hash (`check.rs`); a file fails with the first of its cells that does, else with its
+    /// hash. An archive listed from its records fails as a whole too: its index is missing.
     fn test(&mut self, cx: &mut dyn Ctx) -> Option<Result<TestReport>> {
-        let cells = match self.test_cells(cx) {
-            Ok(c) => c,
-            Err(e) => return Some(Err(e)),
-        };
-        let mut report = TestReport::default();
-        if let Some(why) = &self.recovered {
-            report.record(
-                "",
-                &Error::corrupt(format!("{why}: the archive is incomplete")),
-            );
-        }
-        for (id, entry) in self.entries.iter().enumerate() {
-            report.entries += 1;
-            report.bytes = report.bytes.saturating_add(entry.size.unwrap_or(0));
-            let bad = self
-                .extents_of(id)
-                .iter()
-                .find_map(|x| cells[x.cell as usize].as_ref());
-            if let Some(e) = bad {
-                report.record(&entry.path, e);
-            }
-        }
-        // A damaged cell no file uses is damage all the same.
-        for (n, e) in cells.iter().enumerate() {
-            if let Some(e) = e
-                && !self.extents.iter().any(|x| x.cell as usize == n)
-            {
-                report.record("", e);
-            }
-        }
-        Some(Ok(report))
+        Some(self.test_all(cx))
     }
 }
 

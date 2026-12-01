@@ -54,6 +54,11 @@ pub struct EntryReadInput {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recover: Option<bool>,
+    /// Read this version of a .bhive that was edited in place, numbered from 1 for the first
+    /// (`archive.versions` lists them), instead of the current one.
+    #[arg(long, value_name = "N")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
 }
 
 pub const DEFAULT_MAX_BYTES: u64 = 64 * 1024;
@@ -108,7 +113,8 @@ impl Command for EntryRead {
         let (path, id, size, skipped, mut buf, eof) = with_archive(
             &given,
             input.password.as_ref(),
-            crate::commands::util::Opening::new(input.name_encoding, input.recover),
+            crate::commands::util::Opening::new(input.name_encoding, input.recover)
+                .at(input.version),
             cx,
             |a, cx| {
                 let opened = &mut a.opened;

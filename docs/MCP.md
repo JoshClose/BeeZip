@@ -67,6 +67,7 @@ The rest of the config (default levels, the overwrite policy, limits) applies to
 | `archive_add` | ✓ (destructive) | Files and folders added to a zip, `.bhive`, 7z, tar, cpio or ar (tar and cpio compressed or not), in `dir` if given. An entry already there is asked about, or follows `overwrite`. |
 | `archive_remove` | ✓ (destructive) | Entries removed, by path (a folder takes everything under it) or `glob`. |
 | `archive_rename` | ✓ (destructive) | One entry, or a folder and everything under it, renamed or moved (`from`, `to`). |
+| `archive_update` | ✓ (destructive) | An archive brought up to date with files and folders on disk (docs/M15.md §2): each input is stored under its own name, in `dir` if given, and only entries under those paths change. New files are added and changed ones replaced (`compare`: `time`, a different size or modification time, the default; or `content`, the bytes); with `delete`, entries whose files are gone are taken out. `exclude`d paths are neither. The output counts what was `added`, `replaced`, `removed` and `unchanged`, and `plan` lists each change. |
 | `archive_convert` | ✓ | A zip, `.bhive`, 7z, tar, cpio, ar, CAB, ISO, squashfs or DMG written from any archive BeeZip reads, RAR, packages, disk images and split archives included, all of it or `entries`/`glob`. The source isn't changed. |
 | `stream_compress` | ✓ | One file through one codec: `a.txt` → `a.txt.zst`. |
 | `stream_decompress` | ✓ | One codec layer off: `a.tar.zst` → `a.tar`. |
@@ -81,12 +82,12 @@ They read disk images and installers themselves too: the virtual disks VHD, VHDX
 
 ## Changing archives
 
-- **Nothing is written in place.** `archive_add`, `archive_remove` and `archive_rename` write a new archive beside the old one and swap it in, so a failed or cancelled change leaves the archive as it was. They are marked `destructiveHint`, since what they replace can't be had back, and `--read-only` hides them.
+- **Nothing is written in place.** `archive_add`, `archive_remove`, `archive_rename` and `archive_update` write a new archive beside the old one and swap it in, so a failed or cancelled change leaves the archive as it was. They are marked `destructiveHint`, since what they replace can't be had back, and `--read-only` hides them.
 - **Entries that stay are copied as they are,** without decoding: zip entries byte for byte, whole 7z blocks, `.bhive` cells, tar, cpio and ar members. A 7z solid block that loses an entry is decoded and encoded again, and so is what is left of a `.bhive` cell that lost more than half its bytes; a compressed tar's or cpio's stream is encoded again at the config's level. The output's `copied` and `recompressed` say how much was which.
 - **Encryption is never dropped.** Adding to an archive whose entries are encrypted needs `password` for the new files (the call fails with `PasswordRequired` otherwise), or `unencrypted: true` to add them in the clear, which the output counts. Converting an encrypted archive needs `new_password` or `decrypt`.
 - **Not changed:** split archives (`a.7z.001`…), self-extracting ones, RAR, Debian packages, RPMs, LHA, ARJ, ACE, ZOO, ARC, XAR, macOS packages, CAB, the disk images, installers and help files, and bare compressed files fail with `UnsupportedOperation`; `archive_convert` makes a single archive of them.
-- **`dry_run: true`** reports each change (`plan`) and writes nothing.
-- **The archive must be under a root,** since it is rewritten. `archive_add`'s inputs are reads, and aren't confined.
+- **`dry_run: true`** reports each change (`plan`) and writes nothing; `archive_update` with `compare: "content"` and `dry_run` checks an archive against a folder.
+- **The archive must be under a root,** since it is rewritten. `archive_add`'s and `archive_update`'s inputs are reads, and aren't confined.
 
 ## Where it may write
 

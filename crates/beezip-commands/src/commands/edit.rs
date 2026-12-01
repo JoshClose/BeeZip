@@ -379,7 +379,7 @@ pub struct EditOutput {
     #[ts(optional)]
     pub earlier_bytes: Option<u64>,
     pub dry_run: bool,
-    /// For a dry run, each change.
+    /// For a dry run, and for `archive.update`, each change.
     pub plan: Option<Vec<Change>>,
 }
 
@@ -417,10 +417,12 @@ pub fn run_edit(
         cache.evict(&canonical);
     }
     let r = result?;
-    Ok(output(archive, r))
+    // An update lists its changes whether or not it's a dry run (docs/M15.md §2).
+    let listed = dry_run || matches!(op, EditOp::Update(_));
+    Ok(output(archive, r, listed))
 }
 
-fn output(archive: &Path, r: EditReport) -> EditOutput {
+fn output(archive: &Path, r: EditReport, listed: bool) -> EditOutput {
     EditOutput {
         path: archive.to_path_buf(),
         format: r
@@ -442,7 +444,7 @@ fn output(archive: &Path, r: EditReport) -> EditOutput {
         in_place: r.in_place,
         earlier_bytes: r.earlier_bytes,
         dry_run: r.dry_run,
-        plan: r.dry_run.then(|| {
+        plan: listed.then(|| {
             r.plan
                 .into_iter()
                 .map(|c| Change {
@@ -460,14 +462,21 @@ fn count(n: u64, one: &str, many: &str) -> String {
 }
 
 /// The one-line summary (docs/M5.md §7.4): "Added 3 files to a.zip (12 entries copied as they
-/// were); 1.2 MiB → 1.4 MiB". A dry run lists its changes.
+/// were); 1.2 MiB → 1.4 MiB". A dry run lists its changes. An update counts the files it left
+/// as they were (docs/M15.md §2).
 pub fn human(out: &EditOutput) -> String {
     let name = out.path.file_name().map_or_else(
         || out.path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
-    if let Some(plan) = &out.plan {
-        let mut s = format!("Would change {name}:\n");
+    let unchanged =
+        (out.unchanged > 0).then(|| format!("{} unchanged", count(out.unchanged, "file", "files")));
+    if let (true, Some(plan)) = (out.dry_run, &out.plan) {
+        let also = unchanged.map(|u| format!(" ({u})")).unwrap_or_default();
+        if plan.is_empty() {
+            return format!("Nothing would change in {name}{also}");
+        }
+        let mut s = format!("Would change {name}{also}:\n");
         for c in plan {
             let line = match (c.action, &c.from) {
                 (ChangeAction::Add, _) => format!("  add      {}", c.path),
@@ -526,6 +535,7 @@ pub fn human(out: &EditOutput) -> String {
             count(out.unencrypted, "new file", "new files")
         ));
     }
+    notes.extend(unchanged);
     if !notes.is_empty() {
         s.push_str(&format!(" ({})", notes.join(", ")));
     }
@@ -591,5 +601,58 @@ mod tests {
             ..out()
         };
         assert_eq!(human(&o), "Nothing changed in a.zip (2 files skipped)");
+    }
+
+    #[test]
+    fn updates_count_what_they_left() {
+        let o = EditOutput {
+            added: 1,
+            replaced: 2,
+            removed: 1,
+            copied: 10,
+            unchanged: 9,
+            plan: Some(Vec::new()),
+            ..out()
+        };
+        assert_eq!(
+            human(&o),
+            "Added 1 file, replaced 2 entries, removed 1 entry from a.zip (10 entries copied as \
+             they were, 9 files unchanged); 1.2 MiB → 1.4 MiB"
+        );
+        let o = EditOutput {
+            added: 0,
+            copied: 0,
+            unchanged: 1,
+            ..out()
+        };
+        assert_eq!(human(&o), "Nothing changed in a.zip (1 file unchanged)");
+        let change = |action, path: &str| Change {
+            action,
+            path: path.into(),
+            from: None,
+        };
+        let o = EditOutput {
+            dry_run: true,
+            unchanged: 3,
+            plan: Some(vec![
+                change(ChangeAction::Add, "src/new.txt"),
+                change(ChangeAction::Remove, "src/old.txt"),
+            ]),
+            ..out()
+        };
+        assert_eq!(
+            human(&o),
+            "Would change a.zip (3 files unchanged):\n  add      src/new.txt\n  remove   src/old.txt"
+        );
+        let o = EditOutput {
+            dry_run: true,
+            unchanged: 3,
+            plan: Some(Vec::new()),
+            ..out()
+        };
+        assert_eq!(
+            human(&o),
+            "Nothing would change in a.zip (3 files unchanged)"
+        );
     }
 }

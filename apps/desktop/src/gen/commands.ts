@@ -237,6 +237,11 @@ name_encoding?: NameEncoding,
  */
 recover?: boolean,
 /**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number,
+/**
  * Make a recovery key that opens the archive, shown once in the output: 48 digits to keep
  * somewhere safe. `.bhive` only.
  */
@@ -732,8 +737,8 @@ recover?: boolean,
  */
 version?: number,
 /**
- * Show each .bhive file's SHA-256, from the archive, without decoding the file. M15 PR
- * `m15-hashes` fills them in.
+ * Show each .bhive file's SHA-256, from the archive, without decoding the file. Other
+ * formats, and files kept from a .bhive written before BeeZip 1.0, have none.
  */
 hashes?: boolean, };
 
@@ -1531,7 +1536,7 @@ in_place: boolean,
  */
 earlier_bytes?: number, dry_run: boolean,
 /**
- * For a dry run, each change.
+ * For a dry run, and for `archive.update`, each change.
  */
 plan: Array<Change> | null, };
 
@@ -1611,6 +1616,11 @@ name_encoding?: NameEncoding,
  */
 recover?: boolean,
 /**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number,
+/**
  * Open the extracted file; `false` only extracts it, for the caller to open [default:
  * true].
  */
@@ -1665,7 +1675,12 @@ name_encoding?: NameEncoding,
  * Open a .bhive whose index is missing or damaged (a download cut short) from the
  * records before its cells, with the entries they still hold.
  */
-recover?: boolean, };
+recover?: boolean,
+/**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number, };
 
 export type EntryReadOutput = { entry: string, index: number, data: string, encoding: TextEncoding, offset: number, bytes_read: number,
 /**

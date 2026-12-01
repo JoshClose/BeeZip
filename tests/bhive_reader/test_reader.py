@@ -3,13 +3,15 @@
     python -I tests/bhive_reader/test_reader.py [-v]
 
 What it checks: every vector of tests/fixtures/bhive-m14 (vectors.json, ed25519-edges.json) and
-a few published ones; every .bhive under tests/fixtures (the M13 fixtures as their manifest says,
+a few published ones; every .bhive under tests/fixtures (the M13 and M15 fixtures as their
+manifests say,
 BeeZip's encrypted fixtures as sealed.json says, cut and changed as BeeZip's tests change them,
 the M14 examples, the malicious files); encrypted archives with every kind of slot, written with
 make-vectors.py's writer and opened with every key file a slot can be opened with; signatures
 that OpenSSL made with certificates (openssl.json, from make-openssl.py, and the ones BeeZip's
-signing tests check, in crates/beezip-core/src/format/bhive/sign/testdata); and malformed archives,
-refused or reported as docs/bhive.md §9, §12.10 and §13 say.
+signing tests check, in crates/beezip-core/src/format/bhive/sign/testdata); malformed archives,
+refused or reported as docs/bhive.md §9, §12.10 and §13 say; and file hashes and comments (index
+sections 4 and 6, §6.1, §6.2), checked, ignored when they break their rules, and shown.
 """
 
 import base64
@@ -31,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 M14 = os.path.join(FIXTURES, "bhive-m14")
+M15 = os.path.join(FIXTURES, "bhive-m15")
 READER = os.path.join(ROOT, "docs", "bhive_reader.py")
 sys.path.insert(0, os.path.join(ROOT, "docs"))  # -I leaves it out
 
@@ -486,6 +489,83 @@ class Fixtures(unittest.TestCase):
                         a.f.close()
                     except r.Bad:
                         pass
+
+
+class FileHashes(unittest.TestCase):
+    """Index sections 4 and 6 (§6.1, §6.2): each file's SHA-256, checked when it is read whole,
+    and the comment; a section 4 that breaks its rules is ignored, not refused."""
+
+    A, B = hashlib.sha256(b"honey\n").digest(), hashlib.sha256(b"honeycomb\n").digest()
+
+    def hashes(self, data):
+        a = r.Archive(write(data))
+        a.f.close()
+        return [e.sha256 for e in a.entries]
+
+    def test_m15_fixtures_as_their_manifest_says(self):
+        fixtures = load(os.path.join(M15, "manifest.json"))["fixtures"]
+        self.assertEqual(len(fixtures), 4)
+        for fx in fixtures:
+            with self.subTest(fx["file"]):
+                a = read(whole(os.path.join(M15, fx["file"])))
+                self.assertEqual(a.comment, fx.get("comment"))
+                self.assertEqual(a.level, LEVELS.index(fx["level"]))
+                damaged = fx.get("damaged", [])
+                for e, w in zip(a.entries, fx["entries"], strict=True):
+                    self.assertEqual((e.kind, e.path, e.size), (w["kind"], w["path"], w.get("size", 0)))
+                    real = hashlib.sha256(b"".join(a.read(e))).hexdigest() if e.kind == "file" else None
+                    self.assertEqual(real, w.get("sha256"), e.path)
+                    if fx.get("no_hashes") or real is None:
+                        self.assertIsNone(e.sha256, e.path)
+                    elif e.path in damaged:
+                        self.assertNotEqual(e.sha256.hex(), real, e.path)
+                    else:
+                        self.assertEqual(e.sha256.hex(), real, e.path)
+
+    def test_section_4_is_read_or_ignored_as_a_whole(self):
+        good = b"\x00" + b"\x01" + self.A + b"\x01" + self.B + b"\x00"
+        self.assertEqual(self.hashes(plain(section(4, good))), [None, self.A, self.B, None])
+        self.assertEqual(self.hashes(plain(section(4, b"\x00\x00\x00\x00"))), [None] * 4)
+        for broken in (
+            good[:-1],  # a value short
+            good + b"\x00",  # a value more
+            b"\x01" + self.A + good[1:],  # a hash for the folder
+            good[:-1] + b"\x01" + self.A,  # and for the link
+            b"\x00\x02" + self.A + good[34:],  # a value that is neither 0 nor 1
+            good[:20],  # a hash cut short
+        ):
+            with self.subTest(broken.hex()[:16]):
+                self.assertEqual(self.hashes(plain(section(4, broken))), [None] * 4)
+        # Section 4 among the others, in order; out of order the index is refused (§6).
+        self.assertEqual(self.hashes(plain(DIGESTS + section(4, good)))[1], self.A)
+        with self.assertRaises(r.Bad):
+            self.hashes(plain(section(4, good) + DIGESTS))
+
+    def test_a_file_that_doesnt_match_is_damaged(self):
+        wrong = b"\x00" + b"\x01" + self.B + b"\x01" + self.B + b"\x00"
+        path = write(plain(section(4, wrong)))
+        p = subprocess.run([sys.executable, "-I", READER, "test", path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(p.stderr, "bhive_reader: docs/a.txt: doesn't match its SHA-256 (§6.1)\n")
+        good = b"\x00" + b"\x01" + self.A + b"\x01" + self.B + b"\x00"
+        p = subprocess.run([sys.executable, "-I", READER, "test", write(plain(section(4, good)))], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        p = subprocess.run([sys.executable, "-I", READER, "hashes", path], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(p.stdout, f"-\tdocs\n{self.B.hex()}\tdocs/a.txt\n{self.B.hex()}\tdocs/b.txt\n-\tlatest\n")
+
+    def test_the_comment(self):
+        a = r.Archive(write(plain(section(6, "Honey,\n\tsaid the bee 🐝".encode()))))
+        a.f.close()
+        self.assertEqual(a.comment, "Honey,\n\tsaid the bee 🐝")
+        a = r.Archive(write(plain(section(6, b"not \xff UTF-8"))))
+        a.f.close()
+        self.assertEqual(a.comment, "not \ufffd UTF-8")
+        a = r.Archive(write(plain(section(6, b""))))
+        a.f.close()
+        self.assertIsNone(a.comment)
+        for data, out in ((plain(section(6, "a\nb\x1b[31m".encode())), "a\\nb\\x1b[31m\n"), (SMALL, "")):
+            p = subprocess.run([sys.executable, "-I", READER, "comment", write(data)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual((p.returncode, p.stdout), (0, out))
 
 
 class Encrypted(unittest.TestCase):

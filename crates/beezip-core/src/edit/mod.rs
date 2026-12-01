@@ -2,11 +2,13 @@
 //! it and swaps it in ([`swap`]). [`rewrite`] writes an archive from a source's entries, copied
 //! as they are where the writer can ([`crate::ArchiveWriter::copy_from`]) and decoded
 //! otherwise ([`generic`]), then new files from disk. [`edit`] adds, removes or renames entries
-//! of an archive; [`convert`] writes its entries to another.
+//! of an archive, or brings them up to date with files on disk ([`update`]); [`convert`] writes
+//! its entries to another.
 
 pub mod generic;
 pub mod sign;
 pub mod swap;
+mod update;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -304,7 +306,7 @@ pub struct EditReport {
     /// A `.bhive`'s bytes only earlier versions use afterwards, which compacting drops.
     pub earlier_bytes: Option<u64>,
     pub dry_run: bool,
-    /// Every change, in order; filled for dry runs.
+    /// Every change, in order; filled for dry runs and for updates.
     pub plan: Vec<Change>,
 }
 
@@ -812,10 +814,15 @@ pub fn edit(
     // The write options are checked before anything else, dry runs included.
     let mut spec = spec(kind)?;
     let entries = opened.reader.entries(cx)?.to_vec();
+    let mut unchanged = 0;
     let plan = match op {
         EditOp::Add(add) => plan_add(&target.path, &entries, add, cx)?,
-        // M15 PR `m15-update` plans it (docs/M15.md §2).
-        EditOp::Update(_) => return Err(Error::unsupported("updating isn't built yet")),
+        EditOp::Update(up) => {
+            let (plan, same) =
+                update::plan_update(&target.path, kind, &mut *opened.reader, &entries, up, cx)?;
+            unchanged = same;
+            plan
+        }
         EditOp::Remove(sel) => plan_remove(&target.path, &entries, sel)?,
         EditOp::Rename { from, to } => plan_rename(&target.path, &entries, from, to)?,
     };
@@ -830,7 +837,13 @@ pub fn edit(
         skipped: count(Action::Skip),
         entries: plan.items.len() as u64,
         bytes_before: target.stamp.size,
+        unchanged,
         dry_run: opts.dry_run,
+        // An update says what it changed whether or not it's a dry run (docs/M15.md §2).
+        plan: match op {
+            EditOp::Update(_) => plan.changes.clone(),
+            _ => Vec::new(),
+        },
         ..EditReport::default()
     };
     if opts.dry_run {
@@ -850,7 +863,11 @@ pub fn edit(
         .iter()
         .filter(|i| matches!(i, Item::New(p) if p.entry.kind == NewKind::File))
         .count() as u64;
-    let unencrypted = matches!(op, EditOp::Add(a) if a.unencrypted);
+    let unencrypted = match op {
+        EditOp::Add(a) => a.unencrypted,
+        EditOp::Update(u) => u.unencrypted,
+        EditOp::Remove(_) | EditOp::Rename { .. } => false,
+    };
     let info = opened.reader.info(cx)?;
     let encrypted = info.encryption != Encryption::None;
     match &mut spec {
@@ -892,6 +909,10 @@ pub fn edit(
             // whole, so `unencrypted` doesn't apply: new files are sealed with the rest.
             if o.protection.is_none() {
                 o.protection = keep_protection(r.as_deref());
+            }
+            // And its comment, unless given one (docs/bhive.md §6.2).
+            if o.comment.is_none() {
+                o.comment = r.as_ref().and_then(|r| r.comment()).map(str::to_owned);
             }
             // An edit changes the contents, so their signatures drop unless it signs again:
             // said before anything is written (docs/M14.md §11). Read from the archive as it
@@ -1068,6 +1089,25 @@ pub fn convert(
                         ..o.clone()
                     });
                     &kept
+                }
+                None => spec,
+            }
+        }
+        _ => spec,
+    };
+    // A .bhive into a .bhive keeps its comment unless given one (docs/bhive.md §6.2), also
+    // when its entries are decoded.
+    let commented;
+    let spec = match spec {
+        WriteSpec::Bhive(o) if o.comment.is_none() => {
+            let r = opened.reader.as_any_mut().downcast_mut::<BhiveReader>();
+            match r.and_then(|r| r.comment()) {
+                Some(c) => {
+                    commented = WriteSpec::Bhive(crate::format::bhive::BhiveWriteOptions {
+                        comment: Some(c.to_owned()),
+                        ..o.clone()
+                    });
+                    &commented
                 }
                 None => spec,
             }

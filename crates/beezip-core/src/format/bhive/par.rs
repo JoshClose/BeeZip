@@ -11,7 +11,8 @@
 //!   them in the shared cache, or decodes them.
 //! - **A worker with no files left** decodes cells ahead for the others: one big file is read
 //!   by one worker, and decoded by all.
-//! - **A damaged cell** fails its files, and the rest are written; the job then fails.
+//! - **A damaged cell** fails its files, and the rest are written; the job then fails. So does
+//!   a file whose bytes don't match its SHA-256 (docs/bhive.md §6.1).
 
 use std::{
     collections::HashMap,
@@ -22,7 +23,10 @@ use std::{
     },
 };
 
-use super::read::{BhiveReader, CellIo, ExtentReader, KEEP, POLL, damaged, lock};
+use super::{
+    check::Hashed,
+    read::{BhiveReader, CellIo, ExtentReader, KEEP, POLL, damaged, lock},
+};
 use crate::{
     Ctx, Error, ErrorKind, Meter, MeteredCtx, OverwriteChoice, Progress, Result,
     format::EntryKind,
@@ -276,8 +280,9 @@ impl Shared<'_> {
                 &touched,
                 self.ahead,
             );
+            // Checked against its hash as it ends (docs/bhive.md §6.1).
             let mut data = Guarded::new(
-                reader,
+                Hashed::new(reader, self.r.sha256(job.id)),
                 RatioGuard::new(&touched, &source.limits),
                 source.budget.clone(),
             );
