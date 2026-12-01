@@ -57,12 +57,20 @@ pub(super) fn lock(path: &Path, name: &str) -> Result<File> {
         Some(32) if cfg!(windows) => busy(),
         _ => Error::io(format!("opening {name}"), &e),
     })?;
+    // A program another thread of this process starts shares every open file with it until it
+    // runs, locks included: an edit just finished can still look locked for a moment, by no one
+    // who writes. So a held lock is tried again for about a second before the file is busy.
     #[cfg(not(windows))]
-    match file.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => return Err(busy()),
-        // A file system without locks: the edit goes on, as an edit that swaps does.
-        Err(std::fs::TryLockError::Error(_)) => {}
+    for tries in 0.. {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) if tries < 20 => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => return Err(busy()),
+            // A file system without locks: the edit goes on, as an edit that swaps does.
+            Err(std::fs::TryLockError::Error(_)) => break,
+        }
     }
     Ok(file)
 }

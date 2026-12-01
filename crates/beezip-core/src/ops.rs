@@ -266,13 +266,7 @@ pub fn plan(inputs: &[PathBuf], output: &Path, opts: &CreateOptions) -> Result<V
     let output = fs::canonicalize(output).ok();
     let mut planned = Vec::new();
     for input in inputs {
-        let base = match input.file_name() {
-            Some(n) => n.to_string_lossy().into_owned(),
-            None => fs::canonicalize(input)
-                .ok()
-                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .unwrap_or_default(),
-        };
+        let base = input_name(input);
         let walk = walkdir::WalkDir::new(input)
             .follow_links(opts.follow_links)
             .sort_by_file_name()
@@ -336,7 +330,19 @@ pub fn plan(inputs: &[PathBuf], output: &Path, opts: &CreateOptions) -> Result<V
     Ok(planned)
 }
 
-fn excluded(exclude: &Selection, path: &str, dir: bool) -> bool {
+/// The name an input is stored under: its own (`src/` becomes `src/…`), or for `.` and the like,
+/// the folder's.
+pub(crate) fn input_name(input: &Path) -> String {
+    match input.file_name() {
+        Some(n) => n.to_string_lossy().into_owned(),
+        None => fs::canonicalize(input)
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_default(),
+    }
+}
+
+pub(crate) fn excluded(exclude: &Selection, path: &str, dir: bool) -> bool {
     if exclude.is_all() || path.is_empty() {
         return false;
     }

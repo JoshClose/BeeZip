@@ -704,6 +704,7 @@ async fn read_only_offers_no_write_tools() {
         "archive_add",
         "archive_remove",
         "archive_rename",
+        "archive_update",
         "archive_convert",
         "stream_compress",
         "test_write",
@@ -792,7 +793,12 @@ async fn edits_are_destructive_tools_confined_to_the_roots() {
     let h = connect(rooted(&root.join("a")), TestClient::new(), false).await;
     let tools = h.client.list_all_tools().await.unwrap();
     let tool = |n: &str| tools.iter().find(|t| t.name == n).cloned();
-    for n in ["archive_add", "archive_remove", "archive_rename"] {
+    for n in [
+        "archive_add",
+        "archive_remove",
+        "archive_rename",
+        "archive_update",
+    ] {
         let t = tool(n).unwrap_or_else(|| panic!("{n} is listed"));
         let hints = t.annotations.unwrap();
         assert_eq!(hints.destructive_hint, Some(true), "{n}");
@@ -839,6 +845,49 @@ async fn edits_are_destructive_tools_confined_to_the_roots() {
         .await
         .unwrap();
     assert_eq!(error(&r).0, "PasswordRequired");
+}
+
+/// `archive_update` (docs/M15.md §2) changes only an archive under a root, from files anywhere
+/// the server reads, and lists what it changed.
+#[tokio::test]
+async fn update_is_confined_to_the_roots() {
+    let (_dir, root) = sandbox();
+    let h = connect(rooted(&root.join("a")), TestClient::new(), false).await;
+    let src = root.join("b").join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::write(src.join("a.txt"), "a").unwrap();
+    let outside = root.join("b").join("x.zip");
+    let inside = root.join("a").join("x.zip");
+    for p in [&outside, &inside] {
+        std::fs::copy(fixture("thirdparty/7z-deflate.zip"), p).unwrap();
+    }
+    let before = std::fs::read(&outside).unwrap();
+    let args = |p: &Path| json!({ "archive": p, "inputs": [src], "delete": true });
+    let r = h
+        .client
+        .call_tool(call("archive_update", args(&outside)))
+        .await
+        .unwrap();
+    assert_eq!(error(&r).0, "OutsideSandbox");
+    assert_eq!(std::fs::read(&outside).unwrap(), before);
+    let r = h
+        .client
+        .call_tool(call("archive_update", args(&inside)))
+        .await
+        .unwrap();
+    let out = output(&r);
+    assert_eq!(out["added"], 2, "{out}");
+    assert_eq!(out["plan"][1]["path"], "src/a.txt", "{out}");
+    let r = h
+        .client
+        .call_tool(call("archive_update", args(&inside)))
+        .await
+        .unwrap();
+    let out = output(&r);
+    assert_eq!(
+        (out["added"].clone(), out["unchanged"].clone()),
+        (json!(0), json!(1))
+    );
 }
 
 /// A `.bhive` through the tools (docs/M13.md §5): made at a level by its name, described, and

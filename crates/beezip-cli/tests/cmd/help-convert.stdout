@@ -98,6 +98,10 @@ Options:
           
           [possible values: true, false]
 
+      --version <N>
+          Read this version of a .bhive that was edited in place, numbered from 1 for the first
+          (`archive.versions` lists them), instead of the current one
+
       --recovery-key[=<RECOVERY_KEY>]
           Make a recovery key that opens the archive, shown once in the output: 48 digits to keep
           somewhere safe. `.bhive` only
