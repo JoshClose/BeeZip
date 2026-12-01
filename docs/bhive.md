@@ -319,8 +319,11 @@ filled, one after another, in order.
 
 **In a journal,** an item's extents name only the record's own cell or earlier ones: an entry
 is written into the journal of the cell that was being filled when the entry was completed, and
-every byte of it is in the file by then. Every entry of the archive is in exactly one journal,
-and the journals taken in cell order list the entries in the index's order.
+every byte of it is in the file by then. In a file written at once, every entry of the archive is
+in exactly one journal, and the journals taken in cell order list the entries in the index's
+order. In a file added to in place (§3.3), each append's journals list the entries it added, in
+order; the entries it kept are in the journals of the cells they were written with, under the
+paths they had then.
 
 ## 8. Recovery
 
@@ -340,7 +343,10 @@ was cut short has a complete earlier version, which a reader should read first (
    a check.
 
 Every entry found this way is complete: its bytes are in cells before the cut. A file that was
-being written across several cells when the archive was cut is not listed.
+being written across several cells when the archive was cut is not listed. In a file added to
+in place, the records list every entry each version added, as it was added: an entry a later
+version removed or renamed is listed too, under its old path, and a replaced one twice (a
+reader extracting both keeps the later, §6).
 
 ## 9. What a reader must check
 
@@ -401,8 +407,8 @@ None of this is needed to read a file; it describes what BeeZip writes.
   number and behind a new record, while at least half its raw bytes are still used; one that
   keeps less is decoded and what is left stored again; one that nothing uses is dropped. Each
   kept entry goes into the journal of a cell no earlier than its bytes, in the entries' order,
-  so the records list the archive as before. Compacting keeps no earlier versions unless asked
-  to keep some, which it writes as a chain of its own.
+  so the records list the archive as before. BeeZip's compacting keeps only the current
+  version; keeping earlier ones, as a chain of their own, is left for later.
 - **File hashes.** Every file gets a SHA-256 in section 4, at every level, from the bytes the
   loaders read anyway. An edit copies a kept entry's hash, or writes `0` when it has none.
 - **Dedup across edits.** A new file whose SHA-256 and size match an entry's takes that entry's

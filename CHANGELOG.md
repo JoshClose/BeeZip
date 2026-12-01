@@ -9,6 +9,32 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ## 1.0.0
 
+### `.bhive` archives edited in place
+
+- **Adding to a big `.bhive` writes what you add, not the whole archive.** Add, remove and
+  rename append to the file: the new files, then a new list of what the archive holds. Removing
+  or renaming writes only that list. Before, every edit wrote the whole archive again beside the
+  old one. An edit that changes the level, or who can open the archive, still writes it anew.
+- **Every edit is kept as a version.** `beezip versions` lists them, with when each was made,
+  and `--version N` on `list`, `extract`, `test`, `info` and `verify` reads an earlier one, as it
+  was. `info` says which version you're looking at, and how much of the file only earlier
+  versions use.
+- **Removing a file doesn't take its bytes out of a `.bhive` any more:** earlier versions still
+  hold it. `beezip compact` writes the archive anew with only its current version, as edits did
+  before. Nothing compacts on its own.
+- **A changed file stores only what changed:** from Fast up, replacing a file in a `.bhive` with
+  a new version of it reads the old one first, so the parts that are the same, such as most of a
+  disk image after a few writes, are stored once.
+- **An edit that's cut short is never half done.** If BeeZip is killed, or the power goes, while
+  it adds to a `.bhive`, the archive opens as it was before that edit, and BeeZip says so;
+  `beezip repair` cuts off what the edit left. A failed or cancelled edit cuts it off at once.
+  While BeeZip edits a `.bhive`, no other program can write to it or delete it.
+- **Encrypted and signed archives too.** An encrypted `.bhive` keeps its key, its ways in and
+  everything sealed as it was; the new parts are sealed with the same key. A signed one's
+  earlier versions keep their signatures, and `--sign` signs the new version.
+- **Older BeeZip reads them.** BeeZip 0.8 and 0.9 open an edited `.bhive` at its current
+  version; after an edit cut short, they list what's left with `--recover`.
+
 ### The desktop app
 
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the
