@@ -111,7 +111,10 @@ switch ($mode) {
     if (-not (Test-Path -LiteralPath $env:BEEZIP_ARTIFACT_DLIB -PathType Leaf)) { Fail "BEEZIP_ARTIFACT_DLIB is '$($env:BEEZIP_ARTIFACT_DLIB)', which isn't a file" }
     # Microsoft's page asks for "10.0.2261.755 or later", which every SDK since Windows 10's
     # first passes; the version it means is 10.0.22621.755 (and 20348's signtool doesn't work).
-    $version = [version](((Get-Item -LiteralPath $signtool).VersionInfo.FileVersion -split ' ')[0])
+    # The numeric version, not the FileVersion string: 10.0.26100.8249's string is
+    # "4.00 (WinBuild.160101.0800)".
+    $info = (Get-Item -LiteralPath $signtool).VersionInfo
+    $version = [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
     if ($version -lt [version]'10.0.22621.755') { Fail "$signtool is $version; Artifact Signing needs signtool 10.0.22621.755 or newer (set BEEZIP_SIGNTOOL)" }
     # Only the Azure CLI's sign-in is tried (and the environment's): the other credentials of
     # DefaultAzureCredential would each be tried first, and managed identity can wait a while on CI.

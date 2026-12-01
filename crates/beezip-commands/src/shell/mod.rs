@@ -75,8 +75,12 @@ impl Hive {
 /// it: the development certificate's, then each production one (docs/M6.md §9.2). Packages are
 /// looked up under each, so `shell.status` and `shell.install` find and replace a registration
 /// made by an older install. `cargo xtask dist` refuses to sign a package whose publisher isn't
-/// here.
-pub const PUBLISHERS: &[&str] = &["CN=BeeZip Dev"];
+/// here. The production one is Azure Artifact Signing's certificate profile for Close Consulting,
+/// Inc, whose subject stays the same when Azure renews the certificate.
+pub const PUBLISHERS: &[&str] = &[
+    "CN=BeeZip Dev",
+    r#"CN="Close Consulting, Inc", O="Close Consulting, Inc", L=Buffalo, S=Minnesota, C=US"#,
+];
 
 /// The signed package's name in the install folder, from `cargo xtask dist` when it signs.
 pub const MSIX: &str = "beezip-sparse.msix";
