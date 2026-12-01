@@ -658,27 +658,40 @@ impl BhiveWriter {
                 extents,
                 target: target.as_bytes(),
             },
-            sha.as_ref(),
             cx,
         )?;
+        self.entry_hash(sha, extents, print);
+        Ok(())
+    }
+
+    /// Section 4 and whole-file dedup for the entry whose item just joined the index: its
+    /// SHA-256 goes into section 4 in the entries' order (`None` for a folder, a link, or a file
+    /// kept from an archive that had none for it), and a file with one is one later files may
+    /// be found to be, at `extents` in the file being written (docs/bhive.md §6.1, §10).
+    /// `print` is a written file's [`head_print`]; `None` for one kept. Every entry gets one
+    /// call: those written here in [`BhiveWriter::complete`], those kept by
+    /// [`ArchiveWriter::copy_from`] and by an edit in place, with the kept entry's
+    /// [`BhiveReader::sha256`].
+    pub(super) fn entry_hash(&mut self, sha: Option<Sha>, extents: &[Extent], print: Option<u64>) {
+        self.file_hashes.push(sha.as_ref());
         if let Some(sha) = &sha {
             let size = extents.iter().map(|x| u64::from(x.len)).sum();
             self.whole.insert(size, sha, extents, print);
         }
-        Ok(())
     }
 
-    /// An item into the journal of the cell being filled, and into the index, with its hash
-    /// into section 4.
-    fn journal_item(
-        &mut self,
-        item: &ItemRef<'_>,
-        sha: Option<&Sha>,
-        cx: &mut dyn Ctx,
-    ) -> Result<()> {
+    /// The comment of the archive entries are kept from (docs/bhive.md §6.2), unless the writer
+    /// was given one: `None` in [`BhiveWriteOptions::comment`] keeps an edited archive's.
+    pub(super) fn keep_comment(&mut self, comment: Option<&str>) {
+        if self.comment.is_none() {
+            self.comment = comment.map(str::to_owned);
+        }
+    }
+
+    /// An item into the journal of the cell being filled, and into the index.
+    fn journal_item(&mut self, item: &ItemRef<'_>, cx: &mut dyn Ctx) -> Result<()> {
         let at = self.journal.len();
         layout::put_item(&mut self.journal, item);
-        self.file_hashes.push(sha);
         self.items.extend_from_slice(&self.journal[at..]);
         self.journal_items += 1;
         self.entries += 1;
@@ -1401,9 +1414,7 @@ impl ArchiveWriter for BhiveWriter {
         let Some(r) = source.as_any_mut().downcast_mut::<BhiveReader>() else {
             return Ok(Copied::nothing(keep));
         };
-        if self.comment.is_none() {
-            self.comment = r.comment().map(str::to_owned);
-        }
+        self.keep_comment(r.comment());
         if !empty || r.recovered().is_some() || keep.iter().any(|k| k.id >= r.entries.len()) {
             return Ok(Copied::nothing(keep));
         }
@@ -1506,12 +1517,7 @@ impl ArchiveWriter for BhiveWriter {
             self.items.extend_from_slice(&journal[from..]);
             *count += 1;
             self.entries += 1;
-            let sha = r.sha256(k.id);
-            self.file_hashes.push(sha.as_ref());
-            if let Some(sha) = &sha {
-                let size = r.entries[k.id].size.unwrap_or(0);
-                self.whole.insert(size, sha, &extents, None);
-            }
+            self.entry_hash(r.sha256(k.id), &extents, None);
         }
 
         // The cells that go as they are, in the order they were in.
@@ -1597,13 +1603,9 @@ impl ArchiveWriter for BhiveWriter {
                 moved(&fates, x, &mut extents)?;
             }
             recompressed += u64::from(repacked(&fates, r.extents_of(k.id)));
-            let sha = r.sha256(k.id);
             let item = kept(r, k, &extents);
-            self.journal_item(&item, sha.as_ref(), cx)?;
-            if let Some(sha) = &sha {
-                let size = r.entries[k.id].size.unwrap_or(0);
-                self.whole.insert(size, sha, &extents, None);
-            }
+            self.journal_item(&item, cx)?;
+            self.entry_hash(r.sha256(k.id), &extents, None);
         }
         Ok(Copied {
             rest: Vec::new(),
