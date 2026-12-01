@@ -335,3 +335,59 @@ fn archive_sign_signs_an_encrypted_archive() {
     assert_eq!(read_all(&mut r).unwrap(), files(&t));
     assert_eq!(layout_of(&path).2, before.2);
 }
+
+/// archive.sign on an encrypted archive edited in place writes a new archive id, and seals each
+/// earlier version's index again under it: every version still opens, as it was, with the
+/// signatures its own index has (docs/bhive.md §3.3, §12.2).
+#[test]
+fn signing_an_encrypted_archive_keeps_its_versions() {
+    let t = tree();
+    let path = create_as(&t, "v.bhive", &sealed_spec(None, honey()));
+    let rename = |from: &str, to: &str| {
+        let r = crate::edit::edit(
+            &path,
+            &EditOp::Rename {
+                from: from.into(),
+                to: to.into(),
+            },
+            &mut |_| Ok(sealed_spec(None, None)),
+            &EditOptions::default(),
+            &mut cx(Some(HONEY)),
+        )
+        .unwrap();
+        assert!(r.in_place);
+    };
+    rename("c.txt", "d.txt");
+    rename("d.txt", "e.txt");
+    let at = |v: u32| {
+        let opts = OpenOptions {
+            version: Some(v),
+            ..OpenOptions::default()
+        };
+        let source = Source::new(&path, Vec::new(), &opts).unwrap();
+        let mut r = BhiveReader::open(source, &mut cx(Some(HONEY))).unwrap();
+        let names: Vec<String> = r
+            .entries(&mut cx(Some(HONEY)))
+            .unwrap()
+            .iter()
+            .map(|e| e.path.clone())
+            .collect();
+        (names, read_all(&mut r).unwrap(), r.signatures().clone())
+    };
+    let before: Vec<_> = (1..=3).map(|v| at(v).0).collect();
+    let signer = hybrid();
+    let opts = SignOptions {
+        signing: signing(vec![signer.clone()]),
+        ..SignOptions::default()
+    };
+    sign(&path, &opts, &mut cx(Some(HONEY))).unwrap();
+    let mut r = open_as(&path, Some(HONEY)).unwrap();
+    assert_eq!(r.versions(&mut cx(Some(HONEY))).unwrap().len(), 3);
+    for v in 1..=3 {
+        let (names, data, report) = at(v);
+        assert_eq!(names, before[v as usize - 1], "version {v}");
+        assert_eq!(data.len(), 3);
+        // Only the current index was signed.
+        assert_eq!(report.all_valid(), v == 3, "version {v}");
+    }
+}

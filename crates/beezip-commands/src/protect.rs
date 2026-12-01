@@ -1381,6 +1381,16 @@ pub fn rewrite_bhive(
         ));
     }
     let mut wopts = opts(&target.path, reader, cx)?;
+    // The archive is written anew, its current version alone (docs/M15.md §3).
+    if reader.has_earlier_versions() {
+        beezip_core::Ctx::warn(
+            cx,
+            format!(
+                "{name} was edited in place before, and its earlier versions won't be kept: \
+                 changing who can open it writes it anew"
+            ),
+        );
+    }
     if let Some(level) = reader.level() {
         wopts.level = level;
     }
