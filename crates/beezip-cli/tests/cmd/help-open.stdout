@@ -31,6 +31,10 @@ Options:
           
           [possible values: true, false]
 
+      --version <N>
+          Read this version of a .bhive that was edited in place, numbered from 1 for the first
+          (`archive.versions` lists them), instead of the current one
+
       --launch[=<LAUNCH>]
           Open the extracted file; `false` only extracts it, for the caller to open [default: true]
           

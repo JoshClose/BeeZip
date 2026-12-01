@@ -70,6 +70,12 @@ Commands:
   test          Test an archive's integrity: read every entry to the end, checking CRCs and codec
                 checksums. Fails with `Corrupt`, listing the damaged entries in `details`. [alias:
                 t]
+  update        Bring an archive up to date with files and folders on disk (zip, bhive, 7z, tar,
+                cpio and ar, and tar and cpio under any codec): new files are added, changed ones
+                replaced, and with `delete` entries whose files are gone are taken out. Each input
+                is stored under its own name, as `archive.add` stores it; only entries under those
+                paths change. A .bhive is written in place, appending the new files and an index;
+                other formats are written anew and swapped in. [alias: u]
   verify        Check a `.bhive`'s signatures, and that every cell is what was signed, read to the
                 end as `archive.test` reads it. It passes when no signature failed and one is valid:
                 from each signer `require_signer` names, or without it from someone you trust
