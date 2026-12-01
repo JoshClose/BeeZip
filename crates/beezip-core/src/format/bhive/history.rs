@@ -506,6 +506,11 @@ impl BhiveReader {
         Ok(self.chain.as_deref().unwrap_or(&[]))
     }
 
+    /// Whether the open version follows another: the file was added to in place.
+    pub fn has_earlier_versions(&self) -> bool {
+        self.previous.is_some()
+    }
+
     /// The bytes after the last complete version, when the last edit was cut short and the
     /// archive was opened at the version before it (docs/bhive.md §3.3).
     pub fn cut_short(&self) -> Option<u64> {

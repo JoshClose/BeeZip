@@ -571,13 +571,21 @@ fn compacting_drops_the_earlier_versions() {
 #[test]
 fn a_new_level_writes_a_new_file() {
     let e = edited(&spec(Level::Balanced, 8 << 10), None);
-    let r = edit(
+    let mut cx = SimpleCtx::new();
+    let r = edit_as(
         &e.archive,
         &rename("in/d.bin", "in/e.bin"),
         &spec(Level::High, 8 << 10),
-        None,
-    );
+        &mut cx,
+    )
+    .unwrap();
     assert!(!r.in_place);
+    assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
+    assert!(
+        cx.warnings[0].contains("earlier versions"),
+        "{:?}",
+        cx.warnings
+    );
     assert_eq!(r.earlier_bytes, Some(0));
     let mut r = reader_at(&e.archive, None, None);
     assert_eq!(r.level(), Some(Level::High));
@@ -620,6 +628,27 @@ fn a_changed_file_dedups_against_its_old_version() {
         assert_eq!(contents(&archive, Some(1), None)["disk/image.raw"], image);
         tested(&archive, None, None);
     }
+
+    // The same update on one thread and on eight appends the same cells: the old version's
+    // chunks are remembered in order, however many threads cut them.
+    let mut appended = Vec::new();
+    for threads in [1, 8] {
+        let sp = match spec(Level::Fast, 256 << 10) {
+            WriteSpec::Bhive(o) => WriteSpec::Bhive(BhiveWriteOptions { threads, ..o }),
+            _ => unreachable!(),
+        };
+        let archive = root.path().join(format!("{threads}.bhive"));
+        create(&archive, std::slice::from_ref(&input), &sp);
+        let r = edit(
+            &archive,
+            &add(&[later.join("image.raw")], "disk"),
+            &sp,
+            None,
+        );
+        let bytes = fs::read(&archive).unwrap();
+        appended.push(bytes[r.bytes_before as usize..index_at(&bytes)].to_vec());
+    }
+    assert!(appended[0] == appended[1]);
 }
 
 // The fixtures (tests/fixtures/bhive-m15, `versions-` and `cut-`): archives BeeZip edited in

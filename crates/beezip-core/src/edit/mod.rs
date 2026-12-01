@@ -916,6 +916,13 @@ pub fn edit(
             if signed > 0 && o.signing.is_none() {
                 warn_signatures_dropped(&name, signed, cx);
             }
+            // Written anew (a new level), the archive keeps only its current version.
+            if !in_place && r.as_ref().is_some_and(|r| r.has_earlier_versions()) {
+                cx.warn(format!(
+                    "{name} was edited in place before, and its earlier versions won't be kept: \
+                     a new level writes it anew"
+                ));
+            }
         }
     }
     if unencrypted && encrypted && !matches!(spec, WriteSpec::Bhive(_)) {

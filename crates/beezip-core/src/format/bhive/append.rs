@@ -15,7 +15,10 @@ use std::{
     fs::{File, OpenOptions},
     io::{self, Seek, SeekFrom, Write},
     path::Path,
-    sync::Arc,
+    sync::{
+        Arc, Condvar, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::SystemTime,
 };
 
@@ -24,7 +27,7 @@ use super::{
     crypt::envelope::Envelope,
     history,
     layout::Extent,
-    read::BhiveReader,
+    read::{BhiveReader, CellIo, KEEP, POLL, lock as lock_of},
     sign,
     write::{Base, BhiveWriteOptions, BhiveWriter},
 };
@@ -186,7 +189,8 @@ impl Append {
 
 impl Drop for Append {
     fn drop(&mut self) {
-        if !self.done {
+        let grown = self.file.metadata().map_or(true, |m| m.len() != self.len);
+        if !self.done && grown {
             // Nothing to tell anyone if this fails too: the file then ends in a partial append,
             // which readers look back past (docs/bhive.md §3.3) and `repair` cuts off.
             let _ = history::cut_back(&self.file, self.len);
@@ -196,94 +200,159 @@ impl Drop for Append {
 
 /// Seeds `w`'s chunk table with the chunks of entries `ids` of `r`, as they are stored: each
 /// file's bytes are cut in segments from its start, as the writer cuts a new file's, and each
-/// chunk that lies within one extent is remembered there (docs/M15.md §5).
+/// chunk that lies within one extent is remembered there (docs/M15.md §5). The segments are
+/// decoded, cut and hashed on every core, and their chunks remembered in order, so the table is
+/// the same however many threads work. A segment in a damaged cell is left out: it is only
+/// what new files might have shared.
 fn seed(w: &mut BhiveWriter, r: &mut BhiveReader, ids: &[usize], cx: &mut dyn Ctx) -> Result<()> {
-    let total = ids
-        .iter()
-        .map(|&id| {
-            r.extents_of(id)
-                .iter()
-                .map(|x| u64::from(x.len))
-                .sum::<u64>()
-        })
-        .sum();
-    let counter = Counter::new();
-    let mut meter = Meter::new(counter.clone(), Some(total));
-    let mut segment = Segment::default();
+    // Each segment of each file, as the runs of stored bytes it is made of.
+    let mut jobs: Vec<Vec<Extent>> = Vec::new();
     for &id in ids {
-        meter.current = Some(r.entries[id].path.clone());
-        let extents = r.extents_of(id).to_vec();
-        for x in extents {
-            let cell = r.raw(x.cell)?;
+        let (mut runs, mut len) = (Vec::new(), 0usize);
+        for x in r.extents_of(id) {
             let (mut offset, mut left) = (x.offset, x.len);
             while left > 0 {
-                let take = left.min((SEGMENT - segment.data.len()) as u32);
-                let run = Extent {
+                let take = left.min((SEGMENT - len) as u32);
+                runs.push(Extent {
                     cell: x.cell,
                     offset,
                     len: take,
-                };
-                segment.push(run, &cell[offset as usize..(offset + take) as usize]);
-                (offset, left) = (offset + take, left - take);
-                if segment.data.len() == SEGMENT {
-                    counter.add(segment.flush(w) as u64);
-                    cx.check()?;
-                    cx.progress(&meter.snapshot());
+                });
+                (offset, left, len) = (offset + take, left - take, len + take as usize);
+                if len == SEGMENT {
+                    jobs.push(std::mem::take(&mut runs));
+                    len = 0;
                 }
             }
         }
         // A file's last segment ends with it: the next file is cut from its own start.
-        counter.add(segment.flush(w) as u64);
-        cx.check()?;
+        if !runs.is_empty() {
+            jobs.push(runs);
+        }
+    }
+    if jobs.is_empty() {
+        return Ok(());
+    }
+    let total = jobs.iter().flatten().map(|x| u64::from(x.len)).sum();
+    let seeded = Counter::new();
+    let meter = Meter::new(seeded.clone(), Some(total));
+    let threads = r.threads().min(jobs.len()).max(1);
+    let next = AtomicUsize::new(0);
+    let finished = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let failure: Mutex<Option<Error>> = Mutex::new(None);
+    let found: Mutex<Vec<Vec<Found>>> = Mutex::new(vec![Vec::new(); jobs.len()]);
+    let tick = (Mutex::new(()), Condvar::new());
+    let (source, cells, cache, crypt) = (&r.source, &r.cells[..], &r.cache, &r.crypt);
+    let read = Counter::new();
+    let work = || -> Result<()> {
+        let mut input = source.input()?;
+        let (mut data, mut runs, mut chunks) =
+            (Vec::with_capacity(SEGMENT), Vec::new(), Vec::new());
+        loop {
+            let j = next.fetch_add(1, Ordering::Relaxed);
+            if j >= jobs.len() || stop.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            data.clear();
+            runs.clear();
+            let mut gathered = Ok(());
+            for &x in &jobs[j] {
+                let mut io = CellIo {
+                    input: &mut input,
+                    limits: &source.limits,
+                    progress: &read,
+                    crypt,
+                };
+                match cache.get(cells, x.cell, &mut io) {
+                    Ok(cell) => {
+                        join_run(&mut runs, data.len(), x);
+                        data.extend_from_slice(
+                            &cell[x.offset as usize..(x.offset + x.len) as usize],
+                        );
+                    }
+                    Err(e) => {
+                        gathered = Err(e);
+                        break;
+                    }
+                }
+            }
+            match gathered {
+                Ok(()) => {
+                    let mine = chunks_within(&data, &runs, &mut chunks);
+                    lock_of(&found)[j] = mine;
+                }
+                Err(e) if e.kind == ErrorKind::Corrupt => {}
+                Err(e) => return Err(e),
+            }
+            seeded.add(jobs[j].iter().map(|x| u64::from(x.len)).sum());
+            finished.fetch_add(1, Ordering::Relaxed);
+            drop(lock_of(&tick.0));
+            tick.1.notify_all();
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                if let Err(e) = work() {
+                    lock_of(&failure).get_or_insert(e);
+                    stop.store(true, Ordering::Relaxed);
+                    drop(lock_of(&tick.0));
+                    tick.1.notify_all();
+                }
+            });
+        }
+        while finished.load(Ordering::Relaxed) < jobs.len() && !stop.load(Ordering::Relaxed) {
+            if cx.is_cancelled() {
+                stop.store(true, Ordering::Relaxed);
+            }
+            cx.progress(&meter.snapshot());
+            let waiting = lock_of(&tick.0);
+            if finished.load(Ordering::Relaxed) < jobs.len() && !stop.load(Ordering::Relaxed) {
+                drop(tick.1.wait_timeout(waiting, POLL));
+            }
+        }
+    });
+    r.cache.shrink(KEEP);
+    if let Some(e) = failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
+        return Err(e);
+    }
+    cx.check()?;
+    for (hash, at) in found
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .into_iter()
+        .flatten()
+    {
+        w.remember(hash, at);
     }
     Ok(())
 }
 
-/// A segment of a file's stored bytes, being gathered, and where each run of them is stored: its
-/// start in the segment and its extent.
-#[derive(Default)]
-struct Segment {
-    data: Vec<u8>,
-    runs: Vec<(usize, Extent)>,
-    chunks: Vec<Chunk>,
-}
+/// A chunk's BLAKE3, and where it is stored.
+type Found = ([u8; 32], Extent);
 
-impl Segment {
-    /// Adds the bytes `data` of `run` (`run.len` of them).
-    fn push(&mut self, run: Extent, data: &[u8]) {
-        match self.runs.last_mut() {
-            Some((at, last))
-                if last.cell == run.cell
-                    && last.offset + last.len == run.offset
-                    && *at + last.len as usize == self.data.len() =>
-            {
-                last.len += run.len;
-            }
-            _ => self.runs.push((self.data.len(), run)),
+/// Adds `x`, whose bytes start at `at` in a segment, to the segment's runs: joined to the last
+/// when it goes on where that ends, in its cell and in the segment.
+fn join_run(runs: &mut Vec<(usize, Extent)>, at: usize, x: Extent) {
+    match runs.last_mut() {
+        Some((start, last))
+            if last.cell == x.cell
+                && last.offset + last.len == x.offset
+                && *start + last.len as usize == at =>
+        {
+            last.len += x.len;
         }
-        self.data.extend_from_slice(data);
-    }
-
-    /// Cuts the segment into chunks, remembers in `w` those that lie within one run, and empties
-    /// it. Returns its length.
-    fn flush(&mut self, w: &mut BhiveWriter) -> usize {
-        let len = self.data.len();
-        remember(w, &self.data, &self.runs, &mut self.chunks);
-        self.data.clear();
-        self.runs.clear();
-        len
+        _ => runs.push((at, x)),
     }
 }
 
-/// Remembers the chunks of `segment` that lie within one of its `runs`.
-fn remember(
-    w: &mut BhiveWriter,
-    segment: &[u8],
-    runs: &[(usize, Extent)],
-    chunks: &mut Vec<Chunk>,
-) {
+/// The chunks of `segment` that lie within one of its `runs`, each with its BLAKE3 and where it
+/// is stored.
+fn chunks_within(segment: &[u8], runs: &[(usize, Extent)], chunks: &mut Vec<Chunk>) -> Vec<Found> {
     chunks.clear();
     chunk::chunks(segment, chunks);
+    let mut out = Vec::new();
     let (mut start, mut i) = (0usize, 0usize);
     for c in chunks.iter() {
         let len = c.end - start;
@@ -295,15 +364,14 @@ fn remember(
             && start + len <= at + run.len as usize
         {
             // Both fit: a run lies in one cell, of at most 256 MiB.
-            w.remember(
-                c.hash,
-                Extent {
-                    cell: run.cell,
-                    offset: run.offset + (start - at) as u32,
-                    len: len as u32,
-                },
-            );
+            let x = Extent {
+                cell: run.cell,
+                offset: run.offset + (start - at) as u32,
+                len: len as u32,
+            };
+            out.push((c.hash, x));
         }
         start = c.end;
     }
+    out
 }
