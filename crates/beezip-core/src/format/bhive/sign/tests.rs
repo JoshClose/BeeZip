@@ -1519,6 +1519,56 @@ fn an_edit_of_the_contents_drops_the_signatures() {
     assert_eq!(read_all(&mut r).unwrap().len(), 3);
 }
 
+/// An edit in place writes its index without signatures, unless it signs, which signs the new
+/// index over every cell; each earlier version keeps the signatures its own index has
+/// (docs/bhive.md §3.3, §13).
+#[test]
+fn an_edit_in_place_signs_only_its_own_index() {
+    let t = tree();
+    let path = create(&t, "v.bhive", Some(signing(vec![hybrid()])));
+    let rename = |from: &str, to: &str, signing: Option<Signing>| {
+        let mut cx = SimpleCtx::new();
+        let r = crate::edit::edit(
+            &path,
+            &EditOp::Rename {
+                from: from.into(),
+                to: to.into(),
+            },
+            &mut |_| Ok(spec(signing.clone())),
+            &EditOptions::default(),
+            &mut cx,
+        )
+        .unwrap();
+        assert!(r.in_place);
+        cx.warnings
+    };
+    let at = |v| OpenOptions {
+        version: Some(v),
+        ..OpenOptions::default()
+    };
+    // Unsigned, said before anything is written.
+    assert_eq!(rename("c.txt", "d.txt", None).len(), 1);
+    let (_, report) = open_report(&path, &OpenOptions::default()).unwrap();
+    assert!(!report.is_signed());
+    let (mut r, report) = open_report(&path, &at(1)).unwrap();
+    assert!(report.all_valid());
+    assert_eq!(read_all(&mut r).unwrap().len(), 3);
+
+    // Signed anew.
+    assert!(rename("d.txt", "e.txt", Some(signing(vec![hybrid()]))).is_empty());
+    let (mut r, report) = open_report(&path, &OpenOptions::default()).unwrap();
+    assert!(report.all_valid());
+    assert_eq!(read_all(&mut r).unwrap().len(), 3);
+    let signed: Vec<bool> = r
+        .versions(&mut SimpleCtx::new())
+        .unwrap()
+        .iter()
+        .map(|v| v.signed)
+        .collect();
+    assert_eq!(signed, [true, false, true]);
+    assert!(!open_report(&path, &at(2)).unwrap().1.is_signed());
+}
+
 // What signing costs (docs/M14.md §11): SHA-256 over every cell's stored bytes.
 
 #[test]
