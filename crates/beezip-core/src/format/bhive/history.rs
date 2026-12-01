@@ -1,7 +1,8 @@
 //! A `.bhive`'s versions, file hashes, compacting and repair (docs/M15.md §3–§5; docs/bhive.md
 //! §3.3, §6.1, §6.3): the shapes the commands and the app use. M15's PRs fill them in:
-//! `m15-append` the versions, cut-short edits, `compact` and `repair`; `m15-hashes` the file
-//! hashes. Until then they say an archive has one version, no hashes and nothing cut short.
+//! `m15-append` the versions, cut-short edits, `compact` and `repair`; the file hashes are
+//! section 4's (`hashes.rs`). Until then they say an archive has one version and nothing cut
+//! short.
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -64,8 +65,8 @@ impl BhiveReader {
     }
 
     /// The SHA-256 section 4 gives entry `id`'s bytes, when it has one (docs/bhive.md §6.1).
-    pub fn sha256(&self, _id: usize) -> Option<[u8; 32]> {
-        None
+    pub fn sha256(&self, id: usize) -> Option<[u8; 32]> {
+        self.hashes.get(id).copied().flatten()
     }
 }
 

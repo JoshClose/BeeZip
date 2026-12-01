@@ -37,6 +37,21 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   files show the comb. The Microsoft Store copy shows them once BeeZip opens that type by
   default, as Windows has it for every app from the Store.
 
+### .bhive archives
+
+- **Every file has a SHA-256.** A `.bhive` keeps one for each file in its index, at every level.
+  Extracting and testing check each file against it, on top of the checks of the blocks it's
+  stored in: a file that doesn't match is reported as damaged and left out, and the rest come
+  out. `beezip list --hashes` shows them without decoding anything, to compare with a published
+  hash, and a signed archive vouches for them. Files kept from an archive made before BeeZip 1.0
+  have none.
+- **A file the archive already holds is stored once,** at every level: a copy, or a file moved
+  or renamed and added again, takes no space, also when it's added later.
+- **A comment.** `beezip create --comment` and `beezip add --comment` give a `.bhive` a comment
+  (an empty one clears it), and `beezip info` shows it. Edits and conversions keep it.
+- BeeZip 0.8 and 0.9 open these archives as before; they don't check the hashes or show the
+  comment.
+
 ## 0.9.0
 
 ### Encrypted .bhive archives

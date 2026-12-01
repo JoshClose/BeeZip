@@ -737,8 +737,8 @@ recover?: boolean,
  */
 version?: number,
 /**
- * Show each .bhive file's SHA-256, from the archive, without decoding the file. M15 PR
- * `m15-hashes` fills them in.
+ * Show each .bhive file's SHA-256, from the archive, without decoding the file. Other
+ * formats, and files kept from a .bhive written before BeeZip 1.0, have none.
  */
 hashes?: boolean, };
 

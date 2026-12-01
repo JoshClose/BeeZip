@@ -406,7 +406,11 @@ None of this is needed to read a file; it describes what BeeZip writes.
 - **File hashes.** Every file gets a SHA-256 in section 4, at every level, from the bytes the
   loaders read anyway. An edit copies a kept entry's hash, or writes `0` when it has none.
 - **Dedup across edits.** A new file whose SHA-256 and size match an entry's takes that entry's
-  extents and stores nothing. A changed file's old version is decoded, cut into chunks and
+  extents and stores nothing; files under 512 bytes are stored where they fall. A file that fits
+  in a cell is hashed as it is read, before it is placed. A bigger one is placed as it is read,
+  so it is read through and hashed first only when an entry of its size may hold the same bytes
+  (one written here whose first bytes look alike, or one kept from the archive edited), and read
+  again to be stored when none does. A changed file's old version is decoded, cut into chunks and
   hashed before the new version is placed, so the chunks that didn't change are extents into
   the cells that hold them.
 - **The same input gives the same bytes** on any number of threads: files are placed in order
@@ -518,6 +522,10 @@ file is two extents of it.
 013c  a5 00 00 00 00 00 00 00              index offset 165
 0144  89 42 48 49 56 45 0d 0a              magic
 ```
+
+**Sections 4 and 6** have no example here: `tests/fixtures/bhive-m15/` has archives BeeZip wrote
+with both, one whose section 4 has a hash that its file doesn't match, and one whose section 4
+is a byte short and so is ignored. Its README says how each was made.
 
 ## 12. Encryption
 
