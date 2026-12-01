@@ -29,6 +29,9 @@ pub const SECTION_LEVEL: u64 = 1;
 pub const SECTION_DIGESTS: u64 = 2;
 pub const SECTION_SIGNATURES: u64 = 3;
 pub const SECTION_SLOTS: u64 = 5;
+/// Index section 7 (docs/bhive.md §6.3): the version before this one, in a file added to in
+/// place.
+pub const SECTION_PREVIOUS: u64 = 7;
 /// Header feature bit 0: the archive is encrypted (docs/bhive.md §12).
 pub const FEATURE_ENCRYPTED: u32 = 1;
 /// An encrypted archive's blocks (docs/bhive.md §12.3, §12.6, §12.7).
@@ -910,4 +913,21 @@ pub fn parse_journal(raw: &[u8], count: u32, cells: &[Cell], out: &mut Items) ->
         return Err(bad("a journal with bytes after its items"));
     }
     Ok(())
+}
+
+/// Section 7's body (docs/bhive.md §6.3): where the previous version's index block starts, and
+/// when this version was written.
+pub fn previous_section(index_offset: u64, written: Stamp) -> Vec<u8> {
+    let mut out = index_offset.to_le_bytes().to_vec();
+    put_stamp(&mut out, written);
+    out
+}
+
+/// Section 7's previous index offset and time, or `None` for a body that doesn't parse, or has
+/// bytes after them: a chain that can't be followed ends there (§6.3).
+pub fn parse_previous(body: &[u8]) -> Option<(u64, Stamp)> {
+    let mut b = Bytes::new(body);
+    let offset = b.u64().ok()?;
+    let written = b.stamp().ok()?;
+    (b.left() == 0).then_some((offset, written))
 }

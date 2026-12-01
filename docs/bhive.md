@@ -319,8 +319,11 @@ filled, one after another, in order.
 
 **In a journal,** an item's extents name only the record's own cell or earlier ones: an entry
 is written into the journal of the cell that was being filled when the entry was completed, and
-every byte of it is in the file by then. Every entry of the archive is in exactly one journal,
-and the journals taken in cell order list the entries in the index's order.
+every byte of it is in the file by then. In a file written at once, every entry of the archive is
+in exactly one journal, and the journals taken in cell order list the entries in the index's
+order. In a file added to in place (§3.3), each append's journals list the entries it added, in
+order; the entries it kept are in the journals of the cells they were written with, under the
+paths they had then.
 
 ## 8. Recovery
 
@@ -340,7 +343,10 @@ was cut short has a complete earlier version, which a reader should read first (
    a check.
 
 Every entry found this way is complete: its bytes are in cells before the cut. A file that was
-being written across several cells when the archive was cut is not listed.
+being written across several cells when the archive was cut is not listed. In a file added to
+in place, the records list every entry each version added, as it was added: an entry a later
+version removed or renamed is listed too, under its old path, and a replaced one twice (a
+reader extracting both keeps the later, §6).
 
 ## 9. What a reader must check
 
@@ -402,7 +408,11 @@ None of this is needed to read a file; it describes what BeeZip writes.
   keeps less is decoded and what is left stored again; one that nothing uses is dropped. Each
   kept entry goes into the journal of a cell no earlier than its bytes, in the entries' order,
   so the records list the archive as before. Compacting keeps no earlier versions unless asked
-  to keep some, which it writes as a chain of its own.
+  to keep some, which it writes as a chain of their own: every cell one of them uses copied as
+  it is stored, in the order they first use them, and each kept version's index written again
+  with its extents renumbered and section 7 linking it to the one before. The first kept
+  version's section 7, when it had one, keeps its time and points at its own index, which ends
+  the chain (§6.3).
 - **File hashes.** Every file gets a SHA-256 in section 4, at every level, from the bytes the
   loaders read anyway. An edit copies a kept entry's hash, or writes `0` when it has none.
 - **Dedup across edits.** A new file whose SHA-256 and size match an entry's takes that entry's

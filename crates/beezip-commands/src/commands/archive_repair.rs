@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Access, CliSpec, CmdError, Command, Effect, JobCtx, Surfaces, commands::util::absolute,
-    wire::human_size,
+    Access, CliSpec, CmdError, Command, Effect, JobCtx, Surfaces,
+    commands::util::{absolute, open_options},
+    wire::{Secret, human_size},
 };
 
 /// Cut a .bhive back to its last complete version, after an edit in place was cut short (the
@@ -20,6 +21,11 @@ use crate::{
 pub struct ArchiveRepairInput {
     /// The archive.
     pub archive: PathBuf,
+    /// The password or recovery key that opens it, if none of your keys does: an encrypted
+    /// archive's versions are checked before anything is cut.
+    #[arg(short, long)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -36,8 +42,7 @@ pub struct ArchiveRepair;
 impl Command for ArchiveRepair {
     const NAME: &'static str = "archive.repair";
     const EFFECT: Effect = Effect::Destructive;
-    // M15 (docs/M15.md §8): on no surface until `m15-append` builds it.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    const SURFACES: Surfaces = Surfaces::ALL;
     const CLI: Option<CliSpec> = Some(CliSpec {
         name: "repair",
         aliases: &[],
@@ -60,7 +65,10 @@ impl Command for ArchiveRepair {
             ))
         })?;
         let _guard = cx.edit_lock(&canonical)?;
-        let result = bhive::repair(&path, cx);
+        cx.set_password(input.password.as_ref());
+        cx.set_archive(&path);
+        let open = open_options(None, cx);
+        let result = bhive::repair(&path, &open, cx);
         if let Some(cache) = cx.cache() {
             cache.evict(&canonical);
         }

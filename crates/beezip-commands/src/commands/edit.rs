@@ -515,10 +515,14 @@ pub fn human(out: &EditOutput) -> String {
         }
     };
     let mut notes = Vec::new();
-    match out.copied {
-        0 => {}
-        1 => notes.push("1 entry copied as it was".to_owned()),
-        n => notes.push(format!("{n} entries copied as they were")),
+    // A .bhive added to in place keeps its entries where they are (docs/M15.md §3).
+    match (out.in_place, out.copied) {
+        (true, 0) => notes.push("in place".to_owned()),
+        (true, 1) => notes.push("in place, 1 entry kept where it was".to_owned()),
+        (true, n) => notes.push(format!("in place, {n} entries kept where they were")),
+        (false, 0) => {}
+        (false, 1) => notes.push("1 entry copied as it was".to_owned()),
+        (false, n) => notes.push(format!("{n} entries copied as they were")),
     }
     if out.recompressed > 0 {
         notes.push(format!(
@@ -545,6 +549,12 @@ pub fn human(out: &EditOutput) -> String {
             human_size(out.bytes_before),
             human_size(out.bytes_after)
         ));
+        if let (true, Some(earlier)) = (out.in_place, out.earlier_bytes.filter(|&e| e > 0)) {
+            s.push_str(&format!(
+                ", {} of it only earlier versions use (`compact` drops it)",
+                human_size(earlier)
+            ));
+        }
     }
     s
 }
@@ -601,6 +611,18 @@ mod tests {
             ..out()
         };
         assert_eq!(human(&o), "Nothing changed in a.zip (2 files skipped)");
+        let o = EditOutput {
+            path: Path::new("x").join("a.bhive"),
+            format: ArchiveFormatName::Bhive,
+            in_place: true,
+            earlier_bytes: Some(2_097_152),
+            ..out()
+        };
+        assert_eq!(
+            human(&o),
+            "Added 3 files to a.bhive (in place, 12 entries kept where they were); 1.2 MiB → \
+             1.4 MiB, 2.0 MiB of it only earlier versions use (`compact` drops it)"
+        );
     }
 
     #[test]

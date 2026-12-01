@@ -301,14 +301,31 @@ fn write_sealed<R: Read + Seek>(
             }
             pos = cell_at + u64::from(c);
         } else if tag == SEALED_INDEX_TAG && room >= (SEALED_INDEX_HEAD_LEN + FOOTER_LEN) as u64 {
-            // An earlier index, of a file added to in place: copied as it is. It was sealed
-            // under the old header MAC, so nothing opens it any more.
+            // An earlier version's index, of a file added to in place (docs/bhive.md §3.3): it
+            // was sealed under the old header MAC, so it is opened and sealed again under the
+            // new one, with a new salt, to the same length, and its footer copied as it is: the
+            // earlier versions stay readable. One that doesn't open is copied as it is, and the
+            // history stops there, as it did (§6.3).
             let head = read_at(input, pos, SEALED_INDEX_HEAD_LEN)?;
+            let sealed = u64_at(&head, 8);
             let end = (pos + (SEALED_INDEX_HEAD_LEN + FOOTER_LEN) as u64)
-                .checked_add(u64_at(&head, 8))
+                .checked_add(sealed)
                 .filter(|&end| end <= offset)
                 .ok_or_else(|| bad(format!("the index block at {pos} runs into the index")))?;
-            copy_range(input, out, pos, end - pos, cx)?;
+            memory_limit("an earlier index", sealed, limits)?;
+            let block = read_at(input, pos, SEALED_INDEX_HEAD_LEN + sealed as usize)?;
+            let again = match unlocked.open_index(&block) {
+                Ok(inner) => Some(env.index_block(&inner)?),
+                Err(e) if e.kind == ErrorKind::Corrupt => None,
+                Err(e) => return Err(e),
+            };
+            match again {
+                Some(again) if again.len() == block.len() => {
+                    put(out, &again)?;
+                    copy_range(input, out, end - FOOTER_LEN as u64, FOOTER_LEN as u64, cx)?;
+                }
+                _ => copy_range(input, out, pos, end - pos, cx)?,
+            }
             pos = end;
         } else {
             return Err(bad(format!(
