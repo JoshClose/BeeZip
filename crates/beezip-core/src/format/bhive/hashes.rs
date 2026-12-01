@@ -184,7 +184,7 @@ impl std::hash::Hash for Key {
 /// Files smaller than this are stored where they fall, as chunks are (`chunk::MIN_SHARED`): an
 /// extent into another cell costs a reader that cell, and saves little.
 pub const MIN_WHOLE: u64 = super::chunk::MIN_SHARED as u64;
-/// The files remembered at most: about 300 MiB of table. Past it, files are still stored, and no
+/// The files remembered at most: about 250 MiB of table. Past it, files are still stored, and no
 /// longer looked for.
 const MAX_WHOLE: usize = 4 << 20;
 
@@ -205,15 +205,15 @@ const MAX_WHOLE: usize = 4 << 20;
 /// first bytes print alike ([`head_print`]), or of its size and kept from an archive, whose
 /// first bytes aren't known.
 pub struct WholeFiles {
-    /// Each file's size, and its extents as `extents[first..first + count]`.
-    files: HashMap<Key, Vec<(u64, usize, usize)>, BuildHasherDefault<FirstBytes>>,
+    /// Each file's size, and its extents as `extents[first..first + count]`. One file a hash:
+    /// two of the same SHA-256 are the same bytes.
+    files: HashMap<Key, (u64, usize, usize), BuildHasherDefault<FirstBytes>>,
     extents: Vec<Extent>,
     /// From this size on a file is streamed rather than read whole, and these say which sizes
     /// and first bytes a file may be found with before it is hashed.
     big: u64,
     printed: HashSet<(u64, u64)>,
     unprinted: HashSet<u64>,
-    count: usize,
 }
 
 impl WholeFiles {
@@ -226,7 +226,6 @@ impl WholeFiles {
             big,
             printed: HashSet::new(),
             unprinted: HashSet::new(),
-            count: 0,
         }
     }
 
@@ -234,16 +233,14 @@ impl WholeFiles {
     /// [`head_print`] when it was written here; `None` for a file kept from an archive. The
     /// first file with a size and hash is the one later ones find.
     pub fn insert(&mut self, size: u64, sha: &Sha, extents: &[Extent], print: Option<u64>) {
-        if size < MIN_WHOLE || self.count >= MAX_WHOLE {
+        if size < MIN_WHOLE || self.files.len() >= MAX_WHOLE {
             return;
         }
-        let same = self.files.entry(Key(*sha)).or_default();
-        if same.iter().any(|&(s, _, _)| s == size) {
+        let std::collections::hash_map::Entry::Vacant(slot) = self.files.entry(Key(*sha)) else {
             return;
-        }
-        same.push((size, self.extents.len(), extents.len()));
+        };
+        slot.insert((size, self.extents.len(), extents.len()));
         self.extents.extend_from_slice(extents);
-        self.count += 1;
         if size > self.big {
             match print {
                 Some(p) => self.printed.insert((size, p)),
@@ -254,12 +251,8 @@ impl WholeFiles {
 
     /// The extents of a file of `size` bytes with this SHA-256, if the archive holds one.
     pub fn find(&self, size: u64, sha: &Sha) -> Option<&[Extent]> {
-        let &(_, first, count) = self
-            .files
-            .get(&Key(*sha))?
-            .iter()
-            .find(|&&(s, _, _)| s == size)?;
-        Some(&self.extents[first..first + count])
+        let &(s, first, count) = self.files.get(&Key(*sha))?;
+        (s == size).then(|| &self.extents[first..first + count])
     }
 
     /// Whether a file of `size` bytes (more than the cell size) whose first bytes print as
