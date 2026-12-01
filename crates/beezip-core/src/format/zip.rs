@@ -281,12 +281,25 @@ pub struct ZipReader {
     zipcrypto: Vec<bool>,
     /// Where each entry's bytes are, by id.
     layouts: Vec<Layout>,
+    /// Which of its times each entry's modification time came from, by id.
+    stamps: Vec<Stamp>,
     sfx: bool,
     comment: Option<String>,
     /// The last password that worked.
     password: Option<String>,
     /// Keeps a spooled zip (one that came out of a codec) alive.
     _spool: Option<Partial>,
+}
+
+/// Which of a zip's times an entry's modification time was read from (the module's notes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stamp {
+    /// The NTFS extra field: 100 ns.
+    Ntfs,
+    /// The extended timestamp: whole seconds.
+    Unix,
+    /// The DOS time: even seconds.
+    Dos,
 }
 
 /// Flag bit 11: the name and comment are UTF-8. zip also sets it when an Info-ZIP Unicode Path
@@ -326,6 +339,7 @@ impl ZipReader {
         let mut clock = DosClock::default();
         let mut entries = Vec::with_capacity(archive.len());
         let mut zipcrypto = Vec::with_capacity(archive.len());
+        let mut stamps = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
             let f = archive.by_index_data(i).map_err(zip_error)?;
             let raw = f.name_raw();
@@ -343,14 +357,19 @@ impl ZipReader {
             let unix = matches!(f.system(), zip::System::Unix);
             // The DOS time is local, so reading it takes a time zone lookup: only when the
             // entry has no NTFS or Unix time.
-            let modified = times.get(i).copied().flatten().or_else(|| {
-                f.last_modified().and_then(|d| {
-                    clock.read(DosTime {
-                        date: d.datepart(),
-                        time: d.timepart(),
-                    })
-                })
-            });
+            let (modified, stamp) = match times.get(i).copied().flatten() {
+                Some((t, stamp)) => (Some(t), stamp),
+                None => {
+                    let dos = f.last_modified().and_then(|d| {
+                        clock.read(DosTime {
+                            date: d.datepart(),
+                            time: d.timepart(),
+                        })
+                    });
+                    (dos, Stamp::Dos)
+                }
+            };
+            stamps.push(stamp);
             zipcrypto.push(f.encrypted() && f.get_metadata().aes_settings().is_none());
             entries.push(Entry {
                 created: None,
@@ -393,11 +412,23 @@ impl ZipReader {
             entries,
             zipcrypto,
             layouts,
+            stamps,
             sfx,
             comment,
             password: None,
             _spool: spool,
         })
+    }
+
+    /// How finely entry `id`'s modification time is kept: 100 ns from the NTFS extra field, a
+    /// second from the extended timestamp, two from the DOS time. A time within this of a
+    /// file's is the same time (`archive.update`, docs/M15.md §2).
+    pub fn time_precision(&self, id: usize) -> std::time::Duration {
+        match self.stamps.get(id) {
+            Some(Stamp::Ntfs) => std::time::Duration::from_nanos(100),
+            Some(Stamp::Unix) => std::time::Duration::from_secs(1),
+            Some(Stamp::Dos) | None => std::time::Duration::from_secs(2),
+        }
     }
 
     /// Where entry `id`'s bytes are in the input: its local header, data and data
@@ -854,7 +885,7 @@ fn descriptor_len(d: &[u8], crc: u32, packed: u64, size: u64, zip64: bool) -> u8
 fn central_times(
     archive: &ZipArchive<ZipFileReader>,
     file: &mut Input,
-) -> Vec<Option<std::time::SystemTime>> {
+) -> Vec<Option<(std::time::SystemTime, Stamp)>> {
     let Ok(starts) = (0..archive.len())
         .map(|i| archive.by_index_data(i).map(|f| f.central_header_start()))
         .collect::<std::result::Result<Vec<u64>, _>>()
@@ -885,7 +916,7 @@ fn central_times(
         .collect()
 }
 
-fn header_time(cd: &[u8], at: usize) -> Option<std::time::SystemTime> {
+fn header_time(cd: &[u8], at: usize) -> Option<(std::time::SystemTime, Stamp)> {
     let h = cd.get(at..at + 46)?;
     if &h[..4] != b"PK\x01\x02" {
         return None;
@@ -910,7 +941,8 @@ fn header_time(cd: &[u8], at: usize) -> Option<std::time::SystemTime> {
         }
         fields = &fields[4 + size..];
     }
-    ntfs.or(ut)
+    ntfs.map(|t| (t, Stamp::Ntfs))
+        .or(ut.map(|t| (t, Stamp::Unix)))
 }
 
 /// NTFS extra field: 4 reserved bytes, then tags; tag 1 holds mtime, atime and ctime.
