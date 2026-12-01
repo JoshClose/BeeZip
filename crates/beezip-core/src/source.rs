@@ -45,6 +45,10 @@ pub struct OpenOptions {
     /// Open a `.bhive` whose index is missing or damaged from the records before its cells,
     /// listing what they still hold (docs/bhive.md §8). Without it such an archive is `Corrupt`.
     pub recover: bool,
+    /// Open this version of a `.bhive` added to in place, numbered from 1 for the first
+    /// (docs/bhive.md §6.3), instead of the current one. Another format, or a version the
+    /// archive doesn't have, is `InvalidArgs`.
+    pub version: Option<u32>,
 }
 
 impl Default for OpenOptions {
@@ -56,6 +60,7 @@ impl Default for OpenOptions {
             threads: 1,
             min_parallel_files: 64,
             recover: false,
+            version: None,
         }
     }
 }
@@ -187,6 +192,8 @@ pub struct Source {
     pub min_parallel_files: usize,
     /// As [`OpenOptions::recover`] says.
     pub recover: bool,
+    /// As [`OpenOptions::version`] says.
+    pub version: Option<u32>,
     /// Bytes of the input read so far in the current pass: progress and the ratio limit.
     pub counter: Counter,
     /// The input's size: the whole set's for a volume set.
@@ -233,6 +240,7 @@ impl Source {
             threads: opts.threads,
             min_parallel_files: opts.min_parallel_files,
             recover: opts.recover,
+            version: opts.version,
             counter: Counter::new(),
             size,
             modified: meta.modified().ok(),
@@ -351,6 +359,11 @@ fn external(source: Source, kind: External, cx: &mut dyn Ctx) -> Result<Box<dyn 
 pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened> {
     let detection = detect_path(path, &opts.limits)?;
     let (format, codecs) = detection.require_archive()?;
+    if opts.version.is_some() && format != FormatId::Bhive {
+        return Err(Error::invalid_args(
+            "only a .bhive has earlier versions to open",
+        ));
+    }
     let mut source = Source::with_volumes(&detection.volumes, detection.joined, codecs, opts)?;
     if matches!(format, FormatId::SevenZ | FormatId::Cab | FormatId::Lzh) {
         // The archive inside an SFX, seen from its start.

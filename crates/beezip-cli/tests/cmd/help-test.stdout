@@ -26,6 +26,10 @@ Options:
           
           [possible values: true, false]
 
+      --version <N>
+          Read this version of a .bhive that was edited in place, numbered from 1 for the first
+          (`archive.versions` lists them), instead of the current one
+
       --require-signer <SIGNER>
           Refuse the archive unless it is signed, validly, by each of these: a `bzsig1…` key, a
           certificate file, or the name of a signing key or contact. Matched by their whole SHA-256,

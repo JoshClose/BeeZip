@@ -227,10 +227,40 @@ pub struct AddOptions {
     pub unencrypted: bool,
 }
 
+/// How `archive.update` tells a changed file from an unchanged one (docs/M15.md §2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Compare {
+    /// A different size, or a modification time that differs beyond the format's precision.
+    #[default]
+    Time,
+    /// Different bytes: against a `.bhive`'s file hash, zip's and 7z's CRC-32, or by decoding.
+    Content,
+}
+
+/// What to bring up to date, and how (`archive.update`, docs/M15.md §2).
+#[derive(Debug, Clone, Default)]
+pub struct UpdateOptions {
+    /// Files and folders on disk; each is stored under its own name, as `archive.add` stores it.
+    pub inputs: Vec<PathBuf>,
+    /// The folder inside the archive the inputs are stored in; empty for the top.
+    pub dir: String,
+    pub compare: Compare,
+    /// Also take out entries under the inputs' paths whose files are gone.
+    pub delete: bool,
+    /// `exclude` and `follow_links`, as for create. Excluded paths are neither added nor taken
+    /// out.
+    pub create: CreateOptions,
+    /// Add the new files in the clear to an archive whose entries are encrypted.
+    pub unencrypted: bool,
+}
+
 /// An edit.
 #[derive(Debug, Clone)]
 pub enum EditOp {
     Add(AddOptions),
+    /// Brings entries up to date with files on disk: adds new files, replaces changed ones, and
+    /// with `delete` takes out those that are gone (docs/M15.md §2).
+    Update(UpdateOptions),
     /// Removes what the selection matches; a folder takes everything under it.
     Remove(Selection),
     /// Renames an entry, or a folder and everything under it; `to` is the new full path.
@@ -266,6 +296,13 @@ pub struct EditReport {
     pub bytes_after: u64,
     /// New files added in the clear to an archive whose entries are encrypted.
     pub unencrypted: u64,
+    /// An update's files that hadn't changed, left as they were (docs/M15.md §2).
+    pub unchanged: u64,
+    /// The edit appended to the archive instead of writing a new one (a `.bhive`, docs/M15.md
+    /// §3).
+    pub in_place: bool,
+    /// A `.bhive`'s bytes only earlier versions use afterwards, which compacting drops.
+    pub earlier_bytes: Option<u64>,
     pub dry_run: bool,
     /// Every change, in order; filled for dry runs.
     pub plan: Vec<Change>,
@@ -777,6 +814,8 @@ pub fn edit(
     let entries = opened.reader.entries(cx)?.to_vec();
     let plan = match op {
         EditOp::Add(add) => plan_add(&target.path, &entries, add, cx)?,
+        // M15 PR `m15-update` plans it (docs/M15.md §2).
+        EditOp::Update(_) => return Err(Error::unsupported("updating isn't built yet")),
         EditOp::Remove(sel) => plan_remove(&target.path, &entries, sel)?,
         EditOp::Rename { from, to } => plan_rename(&target.path, &entries, from, to)?,
     };

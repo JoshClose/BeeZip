@@ -65,6 +65,10 @@ Options:
           
           [possible values: true, false]
 
+      --version <N>
+          Read this version of a .bhive that was edited in place, numbered from 1 for the first
+          (`archive.versions` lists them), instead of the current one
+
       --dry-run[=<DRY_RUN>]
           Show what would be extracted, and where, without writing anything
           

@@ -31,12 +31,14 @@ pub fn as_given(given: &Path, parts: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// How an input asks for its archive to be opened: how its names are read, and whether a
-/// `.bhive` without its index is opened from the records before its cells (docs/M13.md §7).
+/// How an input asks for its archive to be opened: how its names are read, whether a `.bhive`
+/// without its index is opened from the records before its cells (docs/M13.md §7), and which
+/// of a `.bhive`'s versions (docs/M15.md §5).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Opening {
     pub encoding: Option<NameEncoding>,
     pub recover: bool,
+    pub version: Option<u32>,
 }
 
 impl Opening {
@@ -44,7 +46,13 @@ impl Opening {
         Self {
             encoding,
             recover: recover.unwrap_or(false),
+            version: None,
         }
+    }
+
+    /// The same, opening `version` of a `.bhive` instead of its current one.
+    pub fn at(self, version: Option<u32>) -> Self {
+        Self { version, ..self }
     }
 }
 
@@ -53,6 +61,7 @@ impl From<Option<NameEncoding>> for Opening {
         Self {
             encoding,
             recover: false,
+            version: None,
         }
     }
 }
@@ -76,6 +85,7 @@ pub fn open_options(opening: impl Into<Opening>, cx: &JobCtx) -> OpenOptions {
     let threads = cx.config().ok().map_or(0, |c| c.extract.threads);
     OpenOptions {
         recover: opening.recover,
+        version: opening.version,
         ..OpenOptions::new(cx.policy().limits.clone())
             .with_names(names(opening.encoding, cx))
             .with_threads(threads)
@@ -177,9 +187,12 @@ fn open_lent(
     let path = absolute(path);
     let limits = cx.policy().limits.clone();
     let names = names(opening.encoding, cx);
-    // An archive opened from its records is this job's alone: the cache keeps archives as
-    // they open without it.
-    let cache = cx.cache().filter(|_| !opening.recover).cloned();
+    // An archive opened from its records, or at an earlier version, is this job's alone: the
+    // cache keeps archives as they open without either.
+    let cache = cx
+        .cache()
+        .filter(|_| !opening.recover && opening.version.is_none())
+        .cloned();
     let canonical = std::fs::canonicalize(&path).ok();
     if let (Some(cache), Some(canonical)) = (&cache, &canonical)
         && let Some((archive, key)) = cache.lend(canonical, &limits, &names)
@@ -191,6 +204,7 @@ fn open_lent(
     }
     let opts = OpenOptions {
         recover: opening.recover,
+        version: opening.version,
         ..OpenOptions::new(limits.clone()).with_names(names)
     };
     cx.set_archive(&path);

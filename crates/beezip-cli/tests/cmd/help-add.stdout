@@ -90,6 +90,9 @@ Options:
           key by name, a certificate's thumbprint, a certificate file, or a `.pfx` (Windows, macOS).
           `.bhive` only
 
+      --comment <COMMENT>
+          Set the archive's comment; empty clears it. `.bhive` only
+
       --dry-run[=<DRY_RUN>]
           Show what would change without writing anything
           

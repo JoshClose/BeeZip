@@ -11,7 +11,9 @@ archives.
 - **Status:** a draft until BeeZip 0.8.0 is released. Version 1 is frozen by that release: later
   versions may add coders and features behind flags (§3.1), and every BeeZip reads every
   released version. Encryption (§12) and signatures (§13) are drafts until BeeZip 0.9.0 is
-  released, and part of version 1 from then.
+  released, and part of version 1 from then. Writing in place (§3.3) and index sections 4, 6
+  and 7 are drafts until BeeZip 1.0.0 is released; every earlier reader of version 1 reads such
+  files, skipping the sections.
 - **Why it is built this way** is in [`M13.md`](M13.md), with the measurements behind it.
 - **Words:** "must" binds writers; a reader refuses a file that breaks a "must" where §9 says so.
 
@@ -58,9 +60,9 @@ Nothing else is in the file: each part starts where the one before ends, and the
 the file.
 
 **A file may be added to in place** by writing more cell blocks after the footer, then a new
-index block and footer. BeeZip doesn't write such files yet, but a reader must read
-them: it finds the last index from the end of the file, that index's cell table (§6) names
-every cell wherever it lies, and earlier index blocks and footers are dead bytes.
+index block and footer (§3.3). A reader must read such files: it finds the last index from the
+end of the file, that index's cell table (§6) names every cell wherever it lies, and earlier
+index blocks and footers are bytes the last index doesn't use.
 
 ### 3.1 Header
 
@@ -82,6 +84,37 @@ every cell wherever it lies, and earlier index blocks and footers are dead bytes
 |---|---|---|
 | 0 | 8 | index offset: where the index block's head starts |
 | 8 | 8 | magic, as in the header |
+
+### 3.3 Added to in place
+
+An edit may append to the file instead of writing a new one. Each index the file has ever ended
+with is a *version* of the archive; the last is the current one.
+
+- **What is appended:** zero or more cell blocks, then an index block, then a footer. The header
+  (and in an encrypted archive the key block) isn't changed.
+- **Cell numbers go on** from the last cell block in the file, whichever index used it: the
+  first appended cell is numbered the count of cell blocks before it. The new index's cell
+  table lists every cell block in the file, in number order, used by the new entries or not, so
+  a cell's number stays its row in every later index.
+- **The new index** has the version's entries, which may name any cell in the table, and its
+  own sections: an even section of an earlier index isn't carried over unless the writer writes
+  it again, and signatures cover only the index they are in (§13).
+- **Section 7** (§6.3) links the new index to the one before it, so the versions form a chain
+  from the current one back to the first.
+- **The footer comes last:** a writer writes the cell blocks and the index block, makes them
+  durable (flushes them to the disk), and only then writes the footer and flushes again. So a
+  footer is never on the disk before the index it points to.
+- **A writer that fails or is cancelled** cuts the file back to its length before the edit.
+
+**An append cut short** (the writer was killed, or the machine lost power) leaves a file that
+doesn't end in a footer, or ends in one whose index doesn't check out. A reader should then
+look back for the *last complete version*: the largest offset `p` at which 16 bytes `p − 8 … p
++ 8` are a footer (its magic at `p`), whose index block starts at the footer's index offset,
+ends exactly at `p − 8`, passes every check of §5 and §9, and lies after the key block in an
+encrypted archive. It reads that version, tells the user that an edit was cut short and how
+many bytes follow it, and doesn't write to the file unless asked to cut it back to `p + 8`. A
+reader that doesn't look back recovers the archive from its records (§8), which reaches the
+same cells. A file with no complete version is recovered from its records or refused.
 
 ## 4. Cells
 
@@ -190,7 +223,48 @@ it, and they don't. Version 1 defines:
 | 1 | 1 | the level the writer was asked for, to show to people: `0` None, `1` Fast, `2` Balanced, `3` High, `4` Max. It changes nothing in how the file is read |
 | 2 | 32 a cell | the SHA-256 of each cell's stored bytes (§13.2) |
 | 3 | any | the signatures (§13.3) |
+| 4 | any | the SHA-256 of each file's bytes (§6.1) |
 | 5 | any | in an encrypted archive, what each slot is, for people (§12.9) |
+| 6 | any | the archive's comment (§6.2) |
+| 7 | any | the version before this one, when the file was added to in place (§6.3) |
+
+### 6.1 File hashes (section 4)
+
+For each entry, in the index's order: a `u8`, then for `1` 32 bytes.
+
+| Value | Then |
+|---|---|
+| `0` | nothing: the entry isn't a file, or the writer had no hash for it (an entry kept from an archive written without section 4, whose bytes the edit didn't decode) |
+| `1` | the SHA-256 of the file's bytes, as they are extracted |
+
+- **A reader that knows section 4 checks a file against it** when it extracts or tests the whole
+  file: a file whose bytes don't match is damaged, as for a cell checksum (§9), and only that
+  file is lost. A section 4 that doesn't parse, whose count of values isn't the entry count, or
+  that has a `1` for an entry that isn't a file, is ignored as a whole; it doesn't refuse the
+  file.
+- **It is even,** so signatures cover it (§13.1): a signed archive vouches for each file's hash,
+  which a program can show without decoding anything.
+
+### 6.2 Comment (section 6)
+
+The comment's text, UTF-8, at most 65,536 bytes. A reader shows it as untrusted text and
+replaces bytes that aren't UTF-8. It is even, so signatures cover it.
+
+### 6.3 Previous version (section 7)
+
+| Part | Encoding |
+|---|---|
+| previous index offset | `u64`: where the index block of the version before this one starts |
+| written | `svarint` seconds and `uvarint` nanoseconds since 1970-01-01T00:00:00Z: when this version was written, as the writer's clock says |
+
+- **Versions are numbered for people** from the first, 1, to the current one, by following the
+  chain back: the current version's number is the chain's length.
+- **A reader that follows the chain** reads the earlier index as it reads the current one (§5,
+  §9), and stops at a version without section 7, at an offset that isn't before this index
+  block, or at an index that doesn't check out, calling the versions it reached the whole
+  history. An earlier version's entries may name only cells before its own index block.
+- **It is odd,** so it isn't signed: whoever has the file can cut it back to an earlier footer
+  anyway (§12, "Rollback"). Each version keeps the signatures its own index has.
 
 ## 7. Items
 
@@ -251,7 +325,8 @@ and the journals taken in cell order list the entries in the index's order.
 ## 8. Recovery
 
 When the footer or the index is missing or damaged, a reader may rebuild what it can from the
-records. It must tell the user that the archive is incomplete.
+records. It must tell the user that the archive is incomplete. A file whose last edit in place
+was cut short has a complete earlier version, which a reader should read first (§3.3).
 
 1. Start at offset 16, after the header, with cell number 0.
 2. At a `BHCL` tag, read the record head. Check the number, the lengths against §4 and the end
@@ -318,11 +393,22 @@ None of this is needed to read a file; it describes what BeeZip writes.
 - **Cells that barely shrink** are stored, so that reading them back is a copy: below Max, a
   cell that isn't smaller by a sixty-fourth. At High, a cell is first tried with Zstandard 3,
   and stored if that saves under 2 %, without LZMA2's time being spent on it.
-- **Edits** (add, remove, rename) write a new file and swap it in. A cell is copied as it
-  is stored, under its new number and behind a new record, while at least half its raw
-  bytes are still used; one that keeps less is decoded and what is left stored again; one
-  that nothing uses is dropped. Each kept entry goes into the journal of a cell no earlier
-  than its bytes, in the entries' order, so the records list the archive as before.
+- **Edits** (add, remove, rename, update) are written in place (§3.3): the new files' cells, a
+  new index with section 7, and a footer. Removing and renaming write only an index. Bytes no
+  version uses any more stay in the file until it is compacted.
+- **Compacting,** and the edits that can't be in place (a new level, a new file key, a change of
+  ways in), write a new file and swap it in. A cell is copied as it is stored, under its new
+  number and behind a new record, while at least half its raw bytes are still used; one that
+  keeps less is decoded and what is left stored again; one that nothing uses is dropped. Each
+  kept entry goes into the journal of a cell no earlier than its bytes, in the entries' order,
+  so the records list the archive as before. Compacting keeps no earlier versions unless asked
+  to keep some, which it writes as a chain of its own.
+- **File hashes.** Every file gets a SHA-256 in section 4, at every level, from the bytes the
+  loaders read anyway. An edit copies a kept entry's hash, or writes `0` when it has none.
+- **Dedup across edits.** A new file whose SHA-256 and size match an entry's takes that entry's
+  extents and stores nothing. A changed file's old version is decoded, cut into chunks and
+  hashed before the new version is placed, so the chunks that didn't change are extents into
+  the cells that hold them.
 - **The same input gives the same bytes** on any number of threads: files are placed in order
   on one thread, and only reading, hashing and compressing are shared out.
 
@@ -492,7 +578,10 @@ The **file key** `K` is 32 random bytes. Everything is sealed under keys derived
 - **The key id** is 16 random bytes, made with each file key and never again: a new file key
   (M14.md §3, "New key") gets a new key id. Every slot's context includes it (§12.4).
 - **The archive id** is 32 random bytes, new for every file written: an edit that writes a new
-  file gives it a new id, though it keeps `K`, the key id and the slots.
+  file gives it a new id, though it keeps `K`, the key id and the slots. An edit in place
+  (§3.3) keeps the file's id, its key block and its header MAC; its new cells get new ids and
+  its index block a new salt, and records are sealed with random nonces, so nothing is sealed
+  twice under one key and nonce.
 - **A cell's id** is 32 random bytes, new for every cell a writer packs. A cell copied as it is
   stored into another file (an edit) keeps its id and its sealed bytes; a cell decoded and
   stored again gets a new id. An id never seals two different contents.

@@ -37,6 +37,11 @@ pub struct ArchiveInfoInput {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recover: Option<bool>,
+    /// Read this version of a .bhive that was edited in place, numbered from 1 for the first
+    /// (`archive.versions` lists them), instead of the current one.
+    #[arg(long, value_name = "N")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
 }
 
 /// How many entries are encrypted.
@@ -104,6 +109,26 @@ pub struct ArchiveInfoOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub signatures: Option<Vec<SignatureReport>>,
+    /// A `.bhive`'s versions: which one this is and how many there are, what only earlier ones
+    /// use, and what an edit cut short left (docs/M15.md §3, §5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub history: Option<HistoryInfo>,
+}
+
+/// Where a .bhive's open version stands in its history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+pub struct HistoryInfo {
+    /// The version shown, from 1.
+    pub version: u32,
+    pub versions: u32,
+    /// Bytes only earlier versions use, which `archive.compact` drops.
+    pub earlier_bytes: u64,
+    /// Bytes after the last complete version, left by an edit cut short; `archive.repair` cuts
+    /// them off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cut_short: Option<u64>,
 }
 
 /// One fact a level of an archive records (docs/M6.md §3.5).
@@ -139,7 +164,8 @@ impl Command for ArchiveInfo {
         with_archive(
             &given,
             input.password.as_ref(),
-            crate::commands::util::Opening::new(input.name_encoding, input.recover),
+            crate::commands::util::Opening::new(input.name_encoding, input.recover)
+                .at(input.version),
             cx,
             |a, cx| {
                 let opened = &mut a.opened;
@@ -162,9 +188,23 @@ impl Command for ArchiveInfo {
                     .unwrap_or_else(|e| Some(e.message));
                 let (protection, signatures) =
                     protect::security(&absolute(&given), &mut *opened.reader, cx)?;
+                let history = opened
+                    .reader
+                    .as_any_mut()
+                    .downcast_mut::<beezip_core::format::bhive::BhiveReader>()
+                    .map(|b| {
+                        let h = b.history();
+                        HistoryInfo {
+                            version: h.version,
+                            versions: h.versions,
+                            earlier_bytes: h.earlier_bytes,
+                            cut_short: h.cut_short,
+                        }
+                    });
                 let out = ArchiveInfoOutput {
                     protection,
                     signatures,
+                    history,
                     format: info.format.name().into(),
                     chain: opened.detection.chain(),
                     codecs: info.codecs.iter().map(|c| c.name().to_owned()).collect(),
