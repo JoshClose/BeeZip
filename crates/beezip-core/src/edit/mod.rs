@@ -893,6 +893,10 @@ pub fn edit(
             if o.protection.is_none() {
                 o.protection = keep_protection(r.as_deref());
             }
+            // And its comment, unless given one (docs/bhive.md §6.2).
+            if o.comment.is_none() {
+                o.comment = r.as_ref().and_then(|r| r.comment()).map(str::to_owned);
+            }
             // An edit changes the contents, so their signatures drop unless it signs again:
             // said before anything is written (docs/M14.md §11). Read from the archive as it
             // was just opened, so an encrypted one isn't asked for its key twice.
@@ -1068,6 +1072,25 @@ pub fn convert(
                         ..o.clone()
                     });
                     &kept
+                }
+                None => spec,
+            }
+        }
+        _ => spec,
+    };
+    // A .bhive into a .bhive keeps its comment unless given one (docs/bhive.md §6.2), also
+    // when its entries are decoded.
+    let commented;
+    let spec = match spec {
+        WriteSpec::Bhive(o) if o.comment.is_none() => {
+            let r = opened.reader.as_any_mut().downcast_mut::<BhiveReader>();
+            match r.and_then(|r| r.comment()) {
+                Some(c) => {
+                    commented = WriteSpec::Bhive(crate::format::bhive::BhiveWriteOptions {
+                        comment: Some(c.to_owned()),
+                        ..o.clone()
+                    });
+                    &commented
                 }
                 None => spec,
             }

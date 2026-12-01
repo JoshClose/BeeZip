@@ -15,9 +15,11 @@ and hold. `crates/beezip-core/tests/bhive.rs` checks BeeZip against it, and
 | `spec-empty.bhive`, `spec-small.bhive` | the examples of `docs/bhive.md` §11, byte for byte |
 
 **These are version 1 files, and stay.** Version 1 of the format is frozen when BeeZip 0.8.0 is
-released (docs/M13.md decision 16). From then on, if a dependency's update changes the bytes
-BeeZip writes (a new zstd compresses differently), `gen-fixtures --check` will say these are
-out of date: keep them as they are, since every later BeeZip must read what 0.8.0 wrote, and
-add the new writer's files beside them under new names.
+released (docs/M13.md decision 16). Every later BeeZip must read what 0.8.0 and 0.9.0 wrote, so
+`gen-fixtures` never writes a file here again once it is there: when the writer's bytes change
+(a new zstd compresses differently, or M15 gives every file a SHA-256 in index section 4), it
+names the files it would now write differently and keeps them, and `--check` fails only for one
+that is missing. The new writer's files go beside them under new names, or in a folder of their
+own, as `../bhive-m15/` does.
 
 The malicious `.bhive` files are in `../malicious/` with the others.

@@ -6,6 +6,8 @@
 //!   these files, and so is the Python reader (`docs/bhive_reader.py`).
 //! - **`tests/fixtures/malicious/`:** archives that break a rule of docs/bhive.md §9, or that
 //!   keep every rule and still mean harm.
+//! - **`tests/fixtures/bhive-m15/`:** M15's index sections 4 and 6, a SHA-256 of every file and a
+//!   comment (docs/bhive.md §6.1, §6.2), with a `manifest.json` of their own.
 
 use std::{
     io::{self, Cursor, Seek, SeekFrom, Write},
@@ -17,8 +19,9 @@ use beezip_core::{
     ArchiveWriter, NewEntry, NewKind, SimpleCtx,
     format::bhive::{
         BhiveWriteOptions, BhiveWriter, Level,
-        build::{Build, extent},
+        build::{Build, extent, resectioned},
         crypt::{Labelled, Protection, Recipient, Strength, prim, recovery},
+        hashes::SECTION_FILE_HASHES,
         layout::{self, Cell, Coder, Extent, ItemRef, Kind, Record, checksum},
     },
     time::from_unix,
@@ -28,6 +31,8 @@ use sha2::{Digest, Sha256};
 
 /// Relative to the workspace root.
 pub const DIR: &str = "tests/fixtures/bhive";
+/// M15's, relative to the workspace root.
+pub const M15_DIR: &str = "tests/fixtures/bhive-m15";
 
 /// Seconds and nanoseconds since 1970.
 type Stamp = (i64, u32);
@@ -224,7 +229,6 @@ fn written_with(
     cell_size: Option<u32>,
     protection: Option<Protection>,
 ) -> anyhow::Result<Vec<u8>> {
-    let out = Shared::default();
     let opts = BhiveWriteOptions {
         level,
         // One thread and several write the same bytes; one keeps the generator simple, and
@@ -236,8 +240,14 @@ fn written_with(
         protection,
         ..BhiveWriteOptions::default()
     };
+    written_as(entries, &opts)
+}
+
+/// `entries` through BeeZip's writer, as `opts` say.
+fn written_as(entries: &[Planted], opts: &BhiveWriteOptions) -> anyhow::Result<Vec<u8>> {
+    let out = Shared::default();
     let mut cx = SimpleCtx::new();
-    let mut w: Box<dyn ArchiveWriter> = Box::new(BhiveWriter::new(Box::new(out.clone()), &opts)?);
+    let mut w: Box<dyn ArchiveWriter> = Box::new(BhiveWriter::new(Box::new(out.clone()), opts)?);
     let time = |t: Option<Stamp>| t.and_then(|(s, n)| from_unix(s, n));
     for e in entries {
         let entry = NewEntry {
@@ -899,4 +909,113 @@ pub fn corpus() -> anyhow::Result<Vec<(&'static str, Vec<u8>)>> {
         files.push((name, whole[..len].to_vec()));
     }
     Ok(files)
+}
+
+/// The comment of M15's fixtures: two lines, a tab, and text beyond ASCII.
+const M15_COMMENT: &str =
+    "Honey from the M15 fixtures.\nA second line, a tab:\there, and \u{1F41D}.";
+
+/// M15's tree: a file and a copy of it (stored once, docs/bhive.md §10), two copies of a file
+/// too small to share, an empty file, text beyond ASCII, noise, folders, and no link, so every
+/// system extracts all of it.
+fn m15_tree() -> Vec<Planted> {
+    let text = words(20_000, 21);
+    vec![
+        folder("honey"),
+        file("honey/a.txt", text.clone()),
+        file("honey/copy of a.txt", text),
+        file("honey/empty.txt", Vec::new()),
+        file("honey/ünïcödé.txt", "蜂蜜と蜜蝋\n".repeat(100).into_bytes()),
+        file("honey/noise.bin", noise(30_000, 22)),
+        folder("honey/empty folder"),
+        file("honey/small.txt", b"a small file\n".to_vec()),
+        file("honey/small again.txt", b"a small file\n".to_vec()),
+    ]
+}
+
+/// `bytes` with section 4 as `change` leaves it.
+fn file_hashes_changed(bytes: &[u8], change: impl FnOnce(&mut Vec<u8>)) -> anyhow::Result<Vec<u8>> {
+    let mut change = Some(change);
+    Ok(resectioned(bytes, |sections| {
+        if let Some((_, body)) = sections
+            .iter_mut()
+            .find(|(id, _)| *id == SECTION_FILE_HASHES)
+            && let Some(change) = change.take()
+        {
+            change(body);
+        }
+    })?)
+}
+
+/// Every fixture of `tests/fixtures/bhive-m15/` (docs/M15.md §4, §6), and `manifest.json` last:
+/// what each holds, its comment, and the files a reader finds damaged.
+pub fn m15_fixtures() -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+    let tree = m15_tree();
+    let opts = BhiveWriteOptions {
+        level: Level::Balanced,
+        threads: 1,
+        comment: Some(M15_COMMENT.to_owned()),
+        ..BhiveWriteOptions::default()
+    };
+    let hashes = written_as(&tree, &opts)?;
+    let mut all = vec![
+        fixture(
+            "hashes.bhive",
+            "the tree at Balanced, with each file's SHA-256 (section 4) and a comment (section 6); \
+             `copy of a.txt` is a.txt's extents",
+            hashes.clone(),
+            &tree,
+        )
+        .with("level", json!("balanced"))
+        .with("comment", json!(M15_COMMENT)),
+        fixture(
+            "hashes-none.bhive",
+            "the tree at None: section 4 and no comment; `copy of a.txt` is a.txt's extents here too",
+            written(&tree, Level::None, None)?,
+            &tree,
+        )
+        .with("level", json!("none")),
+    ];
+    // a.txt is the second entry: its value starts at byte 1 of section 4, after the folder's 0.
+    let damaged = file_hashes_changed(&hashes, |body| body[2] ^= 1)?;
+    all.push(
+        fixture(
+            "damaged-hash.bhive",
+            "hashes.bhive with a.txt's SHA-256 in section 4 changed: a.txt is damaged, and only it",
+            damaged,
+            &tree,
+        )
+        .with("level", json!("balanced"))
+        .with("comment", json!(M15_COMMENT))
+        .with("damaged", json!(["honey/a.txt"])),
+    );
+    let ignored = file_hashes_changed(&hashes, |body| {
+        body.pop();
+    })?;
+    all.push(
+        fixture(
+            "bad-section-4.bhive",
+            "hashes.bhive with section 4 a byte short: ignored as a whole, so no file has a hash",
+            ignored,
+            &tree,
+        )
+        .with("level", json!("balanced"))
+        .with("comment", json!(M15_COMMENT))
+        .with("no_hashes", json!(true)),
+    );
+    let manifest = json!({
+        "note": "Written by `cargo xtask gen-fixtures` (xtask/src/fixtures/bhive.rs). Each \
+                 record says what its archive must list and hold, its comment, and the files \
+                 whose SHA-256 doesn't match (`damaged`); BeeZip's tests and \
+                 docs/bhive_reader.py are both checked against it.",
+        "fixtures": all.iter().map(|f| f.record.clone()).collect::<Vec<_>>(),
+    });
+    let mut out: Vec<(String, Vec<u8>)> = all
+        .into_iter()
+        .map(|f| (f.file.to_owned(), f.bytes))
+        .collect();
+    let mut text = serde_json::to_string_pretty(&manifest)?;
+    text.push('\n');
+    out.push(("manifest.json".to_owned(), text.into_bytes()));
+    Ok(out)
 }

@@ -6,8 +6,12 @@ use std::sync::atomic::AtomicBool;
 
 use super::{
     coder::{self, Level},
-    layout::{self, Cell, Coder, Extent, IndexHead, ItemRef, Kind, Record, checksum, put_item},
+    layout::{
+        self, Cell, Coder, Extent, FOOTER_LEN, INDEX_HEAD_LEN, IndexHead, ItemRef, Kind, Record,
+        checksum, put_item, put_uvarint,
+    },
 };
+use crate::{Error, Result};
 
 /// The file so far, and what its index will say.
 #[derive(Debug, Clone)]
@@ -144,6 +148,47 @@ impl Build {
         self.close();
         self.bytes
     }
+}
+
+/// `bytes`, a `.bhive` that isn't encrypted, with its index's sections as `change` leaves them
+/// (each an id and its bytes, in the index's order, which `change` keeps or breaks as it likes),
+/// and its index block written again, stored, where the old one was: for files whose index says
+/// what a writer never would.
+pub fn resectioned(bytes: &[u8], change: impl FnOnce(&mut Vec<(u64, Vec<u8>)>)) -> Result<Vec<u8>> {
+    let bad = || Error::corrupt("bhive: not a .bhive whose index can be read");
+    let at = bytes.len().checked_sub(FOOTER_LEN).ok_or_else(bad)?;
+    let offset = layout::parse_footer(&bytes[at..]).ok_or_else(bad)?;
+    let start = usize::try_from(offset).map_err(|_| bad())?;
+    let head = IndexHead::parse(bytes.get(start..).ok_or_else(bad)?)?;
+    let stored = bytes.get(start + INDEX_HEAD_LEN..at).ok_or_else(bad)?;
+    let raw = if head.zstd {
+        coder::unzstd(stored, head.raw as usize, "the index")?
+    } else {
+        stored.to_vec()
+    };
+    let index = layout::parse_index(&raw, offset, None)?;
+    let mut sections: Vec<(u64, Vec<u8>)> =
+        index.sections.into_iter().map(|s| (s.id, s.body)).collect();
+    change(&mut sections);
+    let mut raw = raw[..index.entry_bytes.end].to_vec();
+    for (id, body) in &sections {
+        put_uvarint(&mut raw, *id);
+        put_uvarint(&mut raw, body.len() as u64);
+        raw.extend_from_slice(body);
+    }
+    let mut out = bytes[..start].to_vec();
+    out.extend_from_slice(
+        &IndexHead {
+            zstd: false,
+            stored: raw.len() as u64,
+            raw: raw.len() as u64,
+            checksum: checksum(&raw),
+        }
+        .encode(),
+    );
+    out.extend_from_slice(&raw);
+    out.extend_from_slice(&layout::footer(offset));
+    Ok(out)
 }
 
 /// An extent.
