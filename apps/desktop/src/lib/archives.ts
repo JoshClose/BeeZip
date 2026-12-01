@@ -165,19 +165,11 @@ export function archiveArgs(tab: Pick<Tab, "id">): { password?: string; name_enc
 }
 
 /** `version` for the commands that read a .bhive's earlier versions (`archive.list`, `info`,
- * `extract`, `test` and `verify`), when the tab shows one. `entry.read`, `entry.open` and
- * `archive.convert` don't take it: an earlier version's tab doesn't preview, open files or
- * convert, rather than show the current version's. */
+ * `extract`, `test`, `verify` and `convert`, `entry.read` and `entry.open`), when the tab
+ * shows one. */
 export function versionArgs(tab: Pick<Tab, "atVersion">): { version?: number } {
   return tab.atVersion === undefined ? {} : { version: tab.atVersion };
 }
-
-/** Why an earlier version's files don't open or preview: `entry.open` and `entry.read` read the
- * current one. */
-export const NOT_IN_EARLIER = "Files from an earlier version don't open or preview yet: extract them to see them.";
-
-/** Why an earlier version can't be converted: `archive.convert` reads the current one. */
-export const NO_CONVERT_EARLIER = "An earlier version can't be converted yet: extract it, or convert the current version.";
 
 /** A tab's name for an earlier version: "a.bhive (version 3)". */
 export function versionName(path: string, version: number): string {

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input } from "../../components/ui/input";
-import type { ArchiveCompactInput, ArchiveVersionsOutput, CmdError, HistoryInfo, VersionInfo } from "../../gen/commands";
+import type { ArchiveCompactInput, ArchiveRepairInput, ArchiveVersionsOutput, CmdError, HistoryInfo, VersionInfo } from "../../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
 import { editBlocked, relistFile } from "../../lib/edit";
 import { describeError, formatSize, formatTime } from "../../lib/format";
@@ -29,6 +29,13 @@ export function hasHistory(h: HistoryInfo | undefined): h is HistoryInfo {
 /** `archive.compact`'s arguments: keep the latest `keep` earlier versions, with the tab's way in. */
 export function compactArgs(tab: Tab, keep: number): ArchiveCompactInput {
   return { archive: tab.path, ...(keep > 0 ? { keep_versions: keep } : {}), ...keptWayIn(tab) };
+}
+
+/** `archive.repair`'s arguments: the archive, with the tab's way in, which an encrypted one
+ * needs to check its versions before anything is cut. Rust keeps a .bhive unlocked for its tab
+ * however it was opened, so this is only what was typed. */
+export function repairArgs(tab: Tab): ArchiveRepairInput {
+  return { archive: tab.path, ...keptWayIn(tab) };
 }
 
 /** Opens version `v` of the tab's archive in a tab: the current one in the archive's own tab,
@@ -60,7 +67,7 @@ export async function repair(tab: Tab, h: HistoryInfo): Promise<void> {
   if (!sure) return;
   const title = `Repairing ${tab.name}`;
   try {
-    await useJobs.getState().track("archive.repair", { archive: tab.path }, { title, tab: tab.id });
+    await useJobs.getState().track("archive.repair", repairArgs(tab), { title, tab: tab.id });
     relistFile(tab.path);
   } catch (e) {
     toastError(e, title);

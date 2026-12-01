@@ -5,7 +5,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEf
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
 import type { EntryInfo } from "../../gen/commands";
-import { archiveArgs, NO_CONVERT_EARLIER, NOT_IN_EARLIER, type Tab, useArchives, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { startDrag } from "../../lib/drag";
 import { editBlocked, registerBrowser, type SelectionByPath } from "../../lib/edit";
 import { archiveParent, describeError, formatSize, normalize } from "../../lib/format";
@@ -43,13 +43,9 @@ export async function pickAndAdd(tab: Tab, directory: boolean) {
   if (inputs.length > 0) useUi.getState().show({ kind: "add", tab: tab.id, inputs, dir: tab.dir });
 }
 
-/** A tab's entry, opened with its app or as a tab (docs/M5.md §8.3). `entry.open` reads only
- * the current version, so an earlier version's tab says to extract the file instead. */
+/** A tab's entry, opened with its app or as a tab (docs/M5.md §8.3); an earlier version's
+ * tab opens that version's (docs/M15.md §5). */
 export function openFile(tab: Tab, entry: EntryInfo) {
-  if (tab.atVersion !== undefined) {
-    toastInfo(`Can't open ${entry.path} here`, NOT_IN_EARLIER);
-    return;
-  }
   openEntry(tab, entry).catch((e) => toastError(e, `Opening ${entry.path}`));
 }
 
@@ -351,11 +347,9 @@ export function Browser({ tab }: { tab: Tab }) {
               <Trash2 />
             </Button>
           </Why>
-          <Why reason={earlier ? NO_CONVERT_EARLIER : undefined}>
-            <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready || earlier} aria-label="Convert…" title="Convert to another format…">
-              <ArrowRightLeft />
-            </Button>
-          </Why>
+          <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready} aria-label="Convert…" title="Convert to another format…">
+            <ArrowRightLeft />
+          </Button>
           {tab.info?.format === "bhive" && (
             <>
               <span className="mx-1 h-5 w-px bg-rule" aria-hidden />

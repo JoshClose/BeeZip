@@ -19,7 +19,7 @@ import type {
   LevelRange,
   MethodName,
 } from "../../gen/commands";
-import { archiveArgs, type Tab } from "../../lib/archives";
+import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
 import { baseName, joinPath, parentDir, samePath } from "../../lib/format";
 import { codecOfTar, methodsOf, useFormats } from "../../lib/formats";
 import { useJobs } from "../../lib/jobs";
@@ -166,15 +166,16 @@ export function withFormat(output: string, to: string): string {
 }
 
 /** A converted archive's name: the source's, in its folder, with the new format's extension.
- * Volume sets (`a.7z.001`, `a.part1.rar`) and other extensions (`a.exe`) lose theirs too. */
-export function convertOutput(source: string, to: string): string {
+ * Volume sets (`a.7z.001`, `a.part1.rar`) and other extensions (`a.exe`) lose theirs too. An
+ * earlier `version` of a .bhive is named for it, "a (version 3).zip" (docs/M15.md §5). */
+export function convertOutput(source: string, to: string, version?: number): string {
   const name = baseName(source);
   const lower = name.toLowerCase();
   const set = lower.match(/\.(?:part\d+\.rar|(?:7z|zip|tar)\.\d{3})$/);
   const hit = set ? set[0].slice(1) : KNOWN.find((k) => lower.endsWith(`.${k}`));
   const dot = name.lastIndexOf(".");
   const stem = hit ? name.slice(0, name.length - hit.length - 1) : dot > 0 ? name.slice(0, dot) : name;
-  return joinPath(parentDir(source), `${stem}.${to}`);
+  return joinPath(parentDir(source), `${stem}${version === undefined ? "" : ` (version ${version})`}.${to}`);
 }
 
 /** A converted archive's name that isn't the source's own: converting `a.bhive` into a .bhive
@@ -204,7 +205,8 @@ export function keepsWays(source: Tab, f: Pick<CreateForm, "format" | "newWays">
 /** The convert mode's fields as `archive.convert` arguments: the new archive's options, the
  * source's password and name encoding, and `decrypt` when its encrypted entries are to be
  * written without one: only when the new archive gets no way in at all. An encrypted .bhive
- * that keeps its ways in sends neither new ways in nor `decrypt`. */
+ * that keeps its ways in sends neither new ways in nor `decrypt`. A tab on an earlier version
+ * converts that version (docs/M15.md §5). */
 export function convertArgs(source: Tab, f: CreateForm, decrypt: boolean, formats?: FormatsListOutput): ArchiveConvertInput {
   const keep = keepsWays(source, f);
   const { inputs: _, password, ...rest } = createArgs(keep ? { ...f, password: "", protection: NO_PROTECTION } : f, formats);
@@ -215,6 +217,7 @@ export function convertArgs(source: Tab, f: CreateForm, decrypt: boolean, format
     ...(password ? { new_password: password } : {}),
     ...(decrypt && !wayIn && !keep ? { decrypt: true } : {}),
     ...archiveArgs(source),
+    ...versionArgs(source),
   };
 }
 
@@ -365,7 +368,7 @@ export function CreateDialog({
   const encryptedSource = convert && source.info !== undefined && source.info.encryption !== "none";
   const [form, setForm] = useState<CreateForm>(() => ({
     inputs: given,
-    output: source ? convertOutput(source.path, convertFormat(source.path)) : defaultOutput(given, NEW_FORMAT),
+    output: source ? convertOutput(source.path, convertFormat(source.path), source.atVersion) : defaultOutput(given, NEW_FORMAT),
     format: source ? convertFormat(source.path) : NEW_FORMAT,
     solid: true,
     password: "",

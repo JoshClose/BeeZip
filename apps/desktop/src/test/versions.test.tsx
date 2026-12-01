@@ -7,13 +7,15 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Browser } from "../features/browser/Browser";
 import { InfoDialog } from "../features/browser/InfoDialog";
-import { compactArgs, repairQuestion } from "../features/browser/Versions";
+import { compactArgs, repairArgs, repairQuestion } from "../features/browser/Versions";
+import { convertArgs, convertOutput } from "../features/create/CreateDialog";
 import { extractArgs } from "../features/extract/ExtractDialog";
 import { outputSummary } from "../features/jobs/JobsPanel";
 import type { ArchiveInfoOutput, ArchiveVersionsOutput, EntryInfo, HistoryInfo } from "../gen/commands";
 import { formatTime } from "../lib/format";
 import { EARLIER_VERSION, editBlocked } from "../lib/edit";
-import { NOT_IN_EARLIER, type Tab, useArchives, versionArgs } from "../lib/archives";
+import { type Tab, useArchives, versionArgs } from "../lib/archives";
+import { useOpened } from "../lib/opened";
 import { dragArgs } from "../lib/drag";
 import { dropPaths } from "../lib/drop";
 import { useJobs } from "../lib/jobs";
@@ -149,8 +151,10 @@ describe("the browser on an earlier version", () => {
     return tab ? <Browser tab={tab} /> : null;
   }
 
-  it("lists that version, turns editing off, and doesn't preview or open files", async () => {
+  it("lists, previews, opens and converts that version, with editing off", async () => {
     fake.handlers.set("archive.list", () => ({ entries: [entry("docs", "dir"), entry("a.txt")], total: 2, offset: 0, has_more: false }));
+    fake.handlers.set("entry.read", () => ({ entry: "a.txt", index: 1, data: "as it was in version 3", encoding: "text", offset: 0, bytes_read: 22, eof: true, lossy: false }));
+    fake.handlers.set("entry.open", () => ({ path: "C:\\Temp\\BeeZip\\a.txt" }));
     fake.handlers.set("archive.info", () => info({ history: history({ version: 3 }) }));
     const tab = openTab(3, { info: undefined });
     render(<Live id={tab.id} />);
@@ -164,16 +168,26 @@ describe("the browser on an earlier version", () => {
       expect(button).toBeDisabled();
       expect(button.parentElement).toHaveAttribute("title", EARLIER_VERSION);
     }
-    expect(screen.getByRole("button", { name: "Convert…" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Extract all/ })).toBeEnabled();
 
-    // entry.read reads the current version, so the preview says why it's empty.
+    // The preview and opening a file read that version.
     fireEvent.mouseDown(name.closest("[role=row]")!, { button: 0 });
-    expect(await screen.findByText(NOT_IN_EARLIER)).toBeInTheDocument();
-    expect(callsTo("entry.read")).toHaveLength(0);
+    expect(await screen.findByText("as it was in version 3")).toBeInTheDocument();
+    expect(callsTo("entry.read")[0].args).toMatchObject({ archive: BHIVE, index: 1, version: 3 });
     fireEvent.keyDown(screen.getByTestId("entry-scroller"), { key: "Enter" });
-    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Can't open a.txt here", body: NOT_IN_EARLIER });
-    expect(callsTo("entry.open")).toHaveLength(0);
+    await waitFor(() => expect(callsTo("entry.open")[0]?.args).toEqual({ archive: BHIVE, entry: "a.txt", version: 3 }));
+    // It's read-only, so a change to the opened file isn't offered back to the archive.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useOpened.getState().files).toEqual({});
+
+    // Convert writes that version, named for it.
+    const convert = screen.getByRole("button", { name: "Convert…" });
+    expect(convert).toBeEnabled();
+    await userEvent.setup().click(convert);
+    expect(useUi.getState().dialog).toEqual({ kind: "convert", tab: tab.id });
+    expect(convertOutput(BHIVE, "zip", 3)).toBe("C:\\work\\backup (version 3).zip");
+    const form = { inputs: [], output: "C:\\work\\backup (version 3).zip", format: "zip" as const, solid: true, password: "", encryption: "aes256" as const, encryptHeaders: false, volumeSize: "", exclude: "" };
+    expect(convertArgs(tabNow(tab.id), form, false)).toMatchObject({ archive: BHIVE, output: "C:\\work\\backup (version 3).zip", version: 3 });
 
     // Testing reads that version.
     fake.handlers.set("archive.test", () => ({ entries: 2, bytes: 10, note: null }));
@@ -300,6 +314,8 @@ describe("the info of a .bhive with versions", () => {
 
     await user.click(within(alert).getByRole("button", { name: "Repair…" }));
     await waitFor(() => expect(callsTo("archive.repair")[0]).toMatchObject({ args: { archive: BHIVE }, forTab: true }));
+    // An encrypted archive's versions are checked with the way in typed for the tab.
+    expect(repairArgs({ ...tab, id: openTab(undefined, { password: "pw" }).id })).toEqual({ archive: BHIVE, password: "pw" });
     await waitFor(() => expect(tabNow(tab.id).version).toBe(1));
     expect(repairQuestion("backup.bhive", cut)).toBe(
       "Repair backup.bhive?\n\nAn edit of it was cut short. BeeZip cuts it back to version 5, the last complete one, as it was before that edit. What the edit wrote (1.0 MiB) is lost.",
