@@ -407,8 +407,12 @@ None of this is needed to read a file; it describes what BeeZip writes.
   number and behind a new record, while at least half its raw bytes are still used; one that
   keeps less is decoded and what is left stored again; one that nothing uses is dropped. Each
   kept entry goes into the journal of a cell no earlier than its bytes, in the entries' order,
-  so the records list the archive as before. BeeZip's compacting keeps only the current
-  version; keeping earlier ones, as a chain of their own, is left for later.
+  so the records list the archive as before. Compacting keeps no earlier versions unless asked
+  to keep some, which it writes as a chain of their own: every cell one of them uses copied as
+  it is stored, in the order they first use them, and each kept version's index written again
+  with its extents renumbered and section 7 linking it to the one before. The first kept
+  version's section 7, when it had one, keeps its time and points at its own index, which ends
+  the chain (§6.3).
 - **File hashes.** Every file gets a SHA-256 in section 4, at every level, from the bytes the
   loaders read anyway. An edit copies a kept entry's hash, or writes `0` when it has none.
 - **Dedup across edits.** A new file whose SHA-256 and size match an entry's takes that entry's

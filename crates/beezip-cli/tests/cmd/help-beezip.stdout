@@ -18,9 +18,10 @@ Commands:
                 the new files, unless `unencrypted`. [alias: a]
   compact       Write a .bhive again without what only its earlier versions use: edits append to a
                 .bhive and keep each version before them readable, so it grows until it's compacted.
-                Only the current version is kept. A new file is written beside it and swapped in, as
-                an edit of another format is; the cells it keeps are copied as they are. An archive
-                with nothing to drop is left as it is.
+                Keeps the latest `keep_versions` earlier versions (none by default), each reading as
+                it did. A new file is written beside it and swapped in, as an edit of another format
+                is; the cells it keeps are copied as they are. An archive with nothing to drop is
+                left as it is.
   convert       Write an archive's entries to a new archive in another format, or with other
                 options: zip, bhive, 7z, tar, cpio, ar, cab, ISO, squashfs or DMG, tar and cpio
                 under a codec too, from any archive BeeZip reads (RAR, packages, disk images and

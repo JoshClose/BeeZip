@@ -177,6 +177,34 @@ fn a_cut_short_edit_is_repaired() {
 }
 
 #[test]
+fn compacting_keeps_the_versions_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = four(dir.path());
+    let before = std::fs::metadata(&archive).unwrap().len();
+    let out = run(
+        "archive.compact",
+        json!({ "archive": s(&archive), "keep_versions": 2 }),
+    )
+    .unwrap();
+    assert_eq!(out["versions"], 3);
+    assert!(out["bytes_after"].as_u64().unwrap() < before);
+    assert_eq!(
+        names(&archive, Some(1)),
+        ["src", "src/a.txt", "src/b.txt", "src/c.txt"]
+    );
+    assert_eq!(
+        names(&archive, Some(2)),
+        ["src", "src/a.txt", "src/bee.txt", "src/c.txt"]
+    );
+    assert_eq!(names(&archive, None), ["src", "src/bee.txt", "src/c.txt"]);
+    let out = run("archive.versions", json!({ "archive": s(&archive) })).unwrap();
+    let versions = out["versions"].as_array().unwrap();
+    assert_eq!(versions.len(), 3);
+    // The first kept version keeps when it was written.
+    assert!(versions[0]["written"].is_string(), "{out}");
+}
+
+#[test]
 fn compacting_leaves_one_version() {
     let dir = tempfile::tempdir().unwrap();
     let archive = four(dir.path());
@@ -189,12 +217,6 @@ fn compacting_leaves_one_version() {
     let info = run("archive.info", json!({ "archive": s(&archive) })).unwrap();
     assert_eq!(info["history"]["versions"], 1);
     assert_eq!(info["history"]["earlier_bytes"], 0);
-    let e = run(
-        "archive.compact",
-        json!({ "archive": s(&archive), "keep_versions": 2 }),
-    )
-    .unwrap_err();
-    assert_eq!(e.code, ErrorCode::UnsupportedOperation, "{e:?}");
     let zip = dir.path().join("a.zip");
     run(
         "archive.convert",

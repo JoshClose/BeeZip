@@ -120,10 +120,10 @@ dry_run?: boolean, };
 
 /**
  * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
- * and keep each version before them readable, so it grows until it's compacted. Only the
- * current version is kept. A new file is written beside it and swapped in, as an edit of
- * another format is; the cells it keeps are copied as they are. An archive with nothing to drop
- * is left as it is.
+ * and keep each version before them readable, so it grows until it's compacted. Keeps the
+ * latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+ * is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+ * copied as they are. An archive with nothing to drop is left as it is.
  */
 export type ArchiveCompactInput = {
 /**
@@ -131,8 +131,8 @@ export type ArchiveCompactInput = {
  */
 archive: string,
 /**
- * Earlier versions to keep, the latest of them [default: 0, only the current one]. Keeping
- * earlier versions isn't built yet: anything but 0 is refused.
+ * Earlier versions to keep, the latest of them [default: 0, only the current one]. A signed
+ * version whose cells move loses its signatures, and compacting says which.
  */
 keep_versions?: number,
 /**
@@ -2749,10 +2749,10 @@ export type CommandMap = {
   "archive.add": { input: ArchiveAddInput; output: EditOutput };
   /**
    * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
-   * and keep each version before them readable, so it grows until it's compacted. Only the
-   * current version is kept. A new file is written beside it and swapped in, as an edit of
-   * another format is; the cells it keeps are copied as they are. An archive with nothing to drop
-   * is left as it is.
+   * and keep each version before them readable, so it grows until it's compacted. Keeps the
+   * latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+   * is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+   * copied as they are. An archive with nothing to drop is left as it is.
    */
   "archive.compact": { input: ArchiveCompactInput; output: ArchiveCompactOutput };
   /**

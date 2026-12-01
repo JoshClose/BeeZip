@@ -17,6 +17,7 @@ pub mod build;
 mod check;
 mod chunk;
 mod coder;
+mod compact;
 pub mod crypt;
 pub mod hashes;
 mod history;

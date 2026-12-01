@@ -21,7 +21,8 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   versions use.
 - **Removing a file doesn't take its bytes out of a `.bhive` any more:** earlier versions still
   hold it. `beezip compact` writes the archive anew with only its current version, as edits did
-  before. Nothing compacts on its own.
+  before, or with the last few versions too (`--keep-versions N`), each reading as it did.
+  Nothing compacts on its own.
 - **A changed file stores only what changed:** from Fast up, replacing a file in a `.bhive` with
   a new version of it reads the old one first, so the parts that are the same, such as most of a
   disk image after a few writes, are stored once.

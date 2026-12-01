@@ -464,7 +464,7 @@ pub(super) fn earlier_bytes(
 
 impl BhiveReader {
     /// What reading another version takes, owned, so the input can be borrowed beside it.
-    fn frame_parts(
+    pub(super) fn frame_parts(
         &self,
     ) -> (
         [u8; HEADER_LEN],
@@ -480,7 +480,7 @@ impl BhiveReader {
 
     /// Every version from the current one back to the first, the first first: followed once,
     /// then kept. An archive listed from its records has none.
-    fn links(&mut self, cx: &mut dyn Ctx) -> Result<&[Link]> {
+    pub(super) fn links(&mut self, cx: &mut dyn Ctx) -> Result<&[Link]> {
         if self.chain.is_none() {
             let Some(place) = self.place() else {
                 return Ok(&[]);
@@ -656,23 +656,17 @@ pub struct CompactReport {
 }
 
 /// Writes `path` again without the bytes only the dropped versions used, and swaps it in, as
-/// an edit that can't be in place does (docs/bhive.md §10): every entry of the current version,
-/// its cells copied as they are stored while at least half of each is used. A file with nothing
-/// to drop is left as it is. Only the current version is kept: keeping earlier ones isn't built
-/// yet.
+/// an edit that can't be in place does (docs/bhive.md §10). Keeping no earlier version, every
+/// entry of the current one is written, its cells copied as they are stored while at least half
+/// of each is used. Keeping some, they and the current one are written as a chain of their own,
+/// every cell one of them uses copied as it is stored (`compact.rs`). A file with nothing to drop
+/// is left as it is.
 pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<CompactReport> {
     use crate::{
         edit::{Item, file_writer, rewrite, swap::Target},
         format::bhive::BhiveWriteOptions,
         ops::WriteSpec,
     };
-    if opts.keep_versions > 0 {
-        return Err(Error::unsupported(
-            "keeping earlier versions while compacting isn't built yet: compacting keeps only \
-             the current version (`keep_versions` 0). Extract an earlier version (`version`) to \
-             keep what it holds.",
-        ));
-    }
     let target = Target::check(path)?;
     let name = target.name.clone();
     // Nobody appends to it while it is read; the lock goes before the swap, which checks that
@@ -696,6 +690,29 @@ pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<C
             bytes_before: before,
             bytes_after: before,
             versions: 1,
+        });
+    }
+    // Earlier versions kept: written again as a chain of their own (`compact.rs`).
+    if opts.keep_versions > 0 && history.versions > 1 {
+        let partial = target.partial()?;
+        let kept = super::compact::write_kept(r, opts.keep_versions, partial.try_clone()?, cx)?;
+        if !kept.unsigned.is_empty() {
+            let which: Vec<String> = kept.unsigned.iter().map(u32::to_string).collect();
+            cx.warn(format!(
+                "{name}'s signed versions {} lose their signatures: compacting drops cells \
+                 before their indexes. Sign the archive again (`sign`) if it matters",
+                which.join(", ")
+            ));
+        }
+        drop(opened);
+        drop(lock);
+        target.swap(partial, cx)?;
+        return Ok(CompactReport {
+            bytes_before: before,
+            bytes_after: std::fs::metadata(&target.path)
+                .map(|m| m.len())
+                .unwrap_or(0),
+            versions: kept.versions,
         });
     }
     // Signatures survive only when every cell is copied as it is, in order (docs/M14.md §11).

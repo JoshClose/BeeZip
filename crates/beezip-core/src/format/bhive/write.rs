@@ -209,7 +209,7 @@ fn pack(sealed: Sealed, level: Level, finish: &Finish, stop: &AtomicBool) -> Res
 
 /// A journal or the index as stored: one zstd frame when that is smaller, else as it is.
 /// Returns the bytes and whether they are zstd.
-fn pack_small(raw: Vec<u8>, level: Level) -> Result<(Vec<u8>, bool)> {
+pub(super) fn pack_small(raw: Vec<u8>, level: Level) -> Result<(Vec<u8>, bool)> {
     if raw.is_empty() {
         return Ok((raw, false));
     }

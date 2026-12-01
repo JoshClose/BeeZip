@@ -12,18 +12,18 @@ use crate::{
 };
 
 /// Write a .bhive again without what only its earlier versions use: edits append to a .bhive
-/// and keep each version before them readable, so it grows until it's compacted. Only the
-/// current version is kept. A new file is written beside it and swapped in, as an edit of
-/// another format is; the cells it keeps are copied as they are. An archive with nothing to drop
-/// is left as it is.
+/// and keep each version before them readable, so it grows until it's compacted. Keeps the
+/// latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+/// is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+/// copied as they are. An archive with nothing to drop is left as it is.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]
 pub struct ArchiveCompactInput {
     /// The archive.
     pub archive: PathBuf,
-    /// Earlier versions to keep, the latest of them [default: 0, only the current one]. Keeping
-    /// earlier versions isn't built yet: anything but 0 is refused.
+    /// Earlier versions to keep, the latest of them [default: 0, only the current one]. A signed
+    /// version whose cells move loses its signatures, and compacting says which.
     #[arg(long, value_name = "N")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_versions: Option<u32>,

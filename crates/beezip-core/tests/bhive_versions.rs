@@ -559,12 +559,117 @@ fn compacting_drops_the_earlier_versions() {
         drop(r);
         let again = bhive::compact(&e.archive, &opts, &mut ctx(answer)).unwrap();
         assert_eq!(again.bytes_before, again.bytes_after);
-        let keep = CompactOptions {
-            keep_versions: 1,
-            ..CompactOptions::default()
-        };
-        let err = bhive::compact(&e.archive, &keep, &mut ctx(answer)).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::UnsupportedOperation, "{err}");
+    }
+}
+
+/// Each version's files, their hashes as section 4 gives them, its comment and when it was
+/// written: what a version kept by compacting must still say.
+fn version_of(
+    archive: &Path,
+    n: u32,
+    answer: Option<&str>,
+) -> (Files, Vec<Option<[u8; 32]>>, Option<String>) {
+    let mut r = reader_at(archive, Some(n), answer);
+    let entries = r.entries(&mut ctx(answer)).unwrap().to_vec();
+    let hashes = entries.iter().map(|e| r.sha256(e.id)).collect();
+    let comment = r.comment().map(str::to_owned);
+    drop(r);
+    (contents(archive, Some(n), answer), hashes, comment)
+}
+
+/// Compacting that keeps the latest `N` earlier versions writes them and the current one as a
+/// chain of their own: each reads as it did, entries, bytes, hashes, comment and time; the
+/// versions before them are gone, and with them the cells only they used. Keeping more than
+/// the file has keeps them all. The archive is then edited in place as any other.
+#[test]
+fn compacting_keeps_the_latest_versions() {
+    for (sp, answer) in [
+        (spec(Level::Balanced, 8 << 10), None),
+        (sealed(Level::Fast, 8 << 10), Some(HONEY)),
+    ] {
+        let e = edited(&sp, answer);
+        let size = fs::metadata(&e.archive).unwrap().len();
+        let was: Vec<_> = (1..=5).map(|n| version_of(&e.archive, n, answer)).collect();
+        let times: Vec<_> = reader_at(&e.archive, None, answer)
+            .versions(&mut ctx(answer))
+            .unwrap()
+            .into_iter()
+            .map(|v| v.written)
+            .collect();
+        for keep in [1u32, 2, 3, 10] {
+            let copy = e._root.path().join(format!("keep{keep}.bhive"));
+            fs::copy(&e.archive, &copy).unwrap();
+            let opts = CompactOptions {
+                keep_versions: keep,
+                ..CompactOptions::default()
+            };
+            let mut cx = ctx(answer);
+            let c = bhive::compact(&copy, &opts, &mut cx).unwrap();
+            let kept = (keep + 1).min(5);
+            assert_eq!(c.versions, kept, "keep {keep}");
+            assert!(
+                cx.warnings.iter().all(|w| w.contains("cut short")),
+                "{:?}",
+                cx.warnings
+            );
+            let listed = reader_at(&copy, None, answer)
+                .versions(&mut ctx(answer))
+                .unwrap();
+            assert_eq!(listed.len() as u32, kept, "keep {keep}");
+            let skip = 5 - kept as usize;
+            for (n, v) in listed.iter().enumerate() {
+                assert_eq!(v.written, times[skip + n], "keep {keep}, version {}", n + 1);
+                assert_eq!(
+                    version_of(&copy, n as u32 + 1, answer),
+                    was[skip + n],
+                    "keep {keep}, version {}",
+                    n + 1
+                );
+                tested(&copy, Some(n as u32 + 1), answer);
+            }
+            let err = try_reader(&copy, Some(kept + 1), answer).0.err().unwrap();
+            assert_eq!(err.kind, ErrorKind::InvalidArgs, "{err}");
+            let after = fs::metadata(&copy).unwrap().len();
+            // Keeping only the last two drops the first version's c.txt and old a.bin cells.
+            if keep == 1 {
+                assert!(after < size, "{after} of {size}");
+            }
+            // The Python reader follows the new chain and reads each version.
+            if let Some(python) = python() {
+                for args in [vec!["versions"], vec!["test", "--version", "1"]] {
+                    let mut cmd = std::process::Command::new(&python);
+                    cmd.arg("-I")
+                        .arg(repo().join("docs/bhive_reader.py"))
+                        .arg(args[0])
+                        .arg(&copy)
+                        .args(&args[1..]);
+                    if let Some(p) = answer {
+                        cmd.args(["--password", p]);
+                    }
+                    let out = cmd.output().unwrap();
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    assert!(out.status.success(), "{args:?}: {err}");
+                    if args[0] == "versions" {
+                        let lines = String::from_utf8_lossy(&out.stdout).lines().count();
+                        assert_eq!(lines as u32, kept);
+                    }
+                }
+            }
+            // And it is edited in place as any other.
+            let r = edit(
+                &copy,
+                &rename("in/d.bin", "in/e.bin"),
+                &editing(&sp),
+                answer,
+            );
+            assert!(r.in_place);
+            let n = reader_at(&copy, None, answer)
+                .versions(&mut ctx(answer))
+                .unwrap()
+                .len() as u32;
+            assert_eq!(n, kept + 1);
+            assert_eq!(version_of(&copy, kept, answer), was[4]);
+        }
     }
 }
 

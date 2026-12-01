@@ -1627,6 +1627,73 @@ fn an_edit_in_place_signs_only_its_own_index() {
         .collect();
     assert_eq!(signed, [true, false, true]);
     assert!(!open_report(&path, &at(2)).unwrap().1.is_signed());
+
+    // Compacting that keeps them all moves no cell: every version keeps its signatures.
+    let compact = |keep: u32, cx: &mut SimpleCtx| {
+        let opts = crate::format::bhive::CompactOptions {
+            keep_versions: keep,
+            ..Default::default()
+        };
+        crate::format::bhive::compact(&path, &opts, cx).unwrap()
+    };
+    let mut cx = SimpleCtx::new();
+    assert_eq!(compact(5, &mut cx).versions, 3);
+    assert!(cx.warnings.is_empty(), "{:?}", cx.warnings);
+    for (v, signed) in [(1, true), (2, false), (3, true)] {
+        let (mut r, report) = open_report(&path, &at(v)).unwrap();
+        assert_eq!(report.all_valid(), signed, "version {v}");
+        assert_eq!(read_all(&mut r).unwrap().len(), 3);
+    }
+
+    // b.bin removed (its own cells), then a.txt renamed, both signed; keeping only those two
+    // versions drops b.bin's cells from before their indexes, so their signatures go, and
+    // compacting says so. Compacting to one version says so too.
+    rename("a.txt", "f.txt", None);
+    let edit = |op: EditOp| {
+        crate::edit::edit(
+            &path,
+            &op,
+            &mut |_| Ok(spec(Some(signing(vec![hybrid()])))),
+            &EditOptions::default(),
+            &mut SimpleCtx::new(),
+        )
+        .unwrap()
+    };
+    edit(EditOp::Remove(
+        crate::Selection::new(&["b.bin".to_owned()], &[], &[]).unwrap(),
+    ));
+    edit(EditOp::Rename {
+        from: "f.txt".into(),
+        to: "g.txt".into(),
+    });
+    let mut cx = SimpleCtx::new();
+    assert_eq!(compact(1, &mut cx).versions, 2);
+    assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
+    assert!(
+        cx.warnings[0].contains("versions 1, 2"),
+        "{:?}",
+        cx.warnings
+    );
+    for v in [1, 2] {
+        let (mut r, report) = open_report(&path, &at(v)).unwrap();
+        assert!(!report.is_signed(), "version {v}");
+        assert_eq!(read_all(&mut r).unwrap().len(), 2);
+    }
+    edit(EditOp::Rename {
+        from: "g.txt".into(),
+        to: "h.txt".into(),
+    });
+    // Compacting to the current version alone keeps its signature when its cells are all
+    // copied as they are, and says so when they aren't.
+    let mut cx = SimpleCtx::new();
+    assert_eq!(compact(0, &mut cx).versions, 1);
+    let (_, report) = open_report(&path, &OpenOptions::default()).unwrap();
+    assert_eq!(
+        report.all_valid(),
+        cx.warnings.is_empty(),
+        "{:?}",
+        cx.warnings
+    );
 }
 
 // What signing costs (docs/M14.md §11): SHA-256 over every cell's stored bytes.
