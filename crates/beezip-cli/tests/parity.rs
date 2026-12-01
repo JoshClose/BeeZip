@@ -32,12 +32,19 @@ fn cli_reaches_every_command() {
             entry.name
         );
 
+        // A command on no CLI surface yet (`Surfaces::NONE`, docs/M15.md §8) keeps its CLI name
+        // for when it is, but isn't a subcommand.
         if let Some(spec) = entry.cli {
             let group: Vec<&str> = spec.group.into_iter().collect();
             for name in std::iter::once(&spec.name).chain(spec.aliases) {
                 let mut words = group.clone();
                 words.extend([*name, "--help"]);
-                beezip().args(&words).assert().success();
+                let run = beezip().args(&words).assert();
+                if entry.surfaces.cli {
+                    run.success();
+                } else {
+                    run.failure();
+                }
             }
         }
     }
