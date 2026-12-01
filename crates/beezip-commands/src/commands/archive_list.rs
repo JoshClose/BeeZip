@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use beezip_core::format::normalize;
+use beezip_core::format::{bhive::BhiveReader, normalize};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -75,8 +75,8 @@ pub struct ArchiveListInput {
     #[arg(long, value_name = "N")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<u32>,
-    /// Show each .bhive file's SHA-256, from the archive, without decoding the file. M15 PR
-    /// `m15-hashes` fills them in.
+    /// Show each .bhive file's SHA-256, from the archive, without decoding the file. Other
+    /// formats, and files kept from a .bhive written before BeeZip 1.0, have none.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hashes: Option<bool>,
@@ -195,12 +195,21 @@ impl Command for ArchiveList {
                     .limit
                     .unwrap_or(u64::MAX)
                     .min(cx.policy().max_list_entries.unwrap_or(u64::MAX));
-                let page: Vec<EntryInfo> = listing
+                let mut page: Vec<EntryInfo> = listing
                     .iter()
                     .skip(usize::try_from(offset).unwrap_or(usize::MAX))
                     .take(usize::try_from(limit).unwrap_or(usize::MAX))
                     .map(|row| a.memo.info(entries, *row))
                     .collect();
+                // A .bhive's file hashes are in its index (docs/bhive.md §6.1).
+                if input.hashes == Some(true)
+                    && let Some(r) = a.opened.reader.as_any_mut().downcast_mut::<BhiveReader>()
+                {
+                    for e in &mut page {
+                        let sha = e.id.and_then(|id| r.sha256(usize::try_from(id).ok()?));
+                        e.sha256 = sha.map(|h| h.iter().map(|b| format!("{b:02x}")).collect());
+                    }
+                }
                 let has_more = offset + (page.len() as u64) < total;
                 Ok(ArchiveListOutput {
                     entries: page,
@@ -214,8 +223,15 @@ impl Command for ArchiveList {
     }
 
     fn human(out: &ArchiveListOutput) -> Option<String> {
+        // A column of SHA-256s when they were asked for and the archive has them.
+        let hashes = out.entries.iter().any(|e| e.sha256.is_some());
+        let sha_head = if hashes {
+            format!("{:<64}  ", "SHA-256")
+        } else {
+            String::new()
+        };
         let mut s = format!(
-            "{:<16}  {:>10}  {:>10}  {:<8}  NAME\n",
+            "{:<16}  {:>10}  {:>10}  {:<8}  {sha_head}NAME\n",
             "MODIFIED", "SIZE", "PACKED", "METHOD"
         );
         for e in &out.entries {
@@ -242,8 +258,12 @@ impl Command for ArchiveList {
             if e.encrypted {
                 name.push_str(" *");
             }
+            let sha = match (hashes, &e.sha256) {
+                (false, _) => String::new(),
+                (true, sha) => format!("{:<64}  ", sha.as_deref().unwrap_or("")),
+            };
             s.push_str(&format!(
-                "{modified:<16}  {size:>10}  {packed:>10}  {:<8}  {name}\n",
+                "{modified:<16}  {size:>10}  {packed:>10}  {:<8}  {sha}{name}\n",
                 e.method.as_deref().unwrap_or("")
             ));
         }
