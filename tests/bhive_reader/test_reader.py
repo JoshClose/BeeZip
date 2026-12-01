@@ -1001,5 +1001,83 @@ class CommandLine(unittest.TestCase):
             self.assertIn("signature 1: failed", err)
 
 
+M15 = os.path.join(FIXTURES, "bhive-m15")
+
+
+class Versions(unittest.TestCase):
+    """A file added to in place (§3.3, §6.3): BeeZip's versions- and cut- fixtures."""
+
+    FIXTURES = load(os.path.join(M15, "versions-manifest.json"))["fixtures"]
+
+    def keys_of(self, fx):
+        return keys(fx.get("passwords", []))
+
+    def test_every_version_as_its_record_says(self):
+        self.assertEqual(len(self.FIXTURES), 5)
+        for fx in self.FIXTURES:
+            path = os.path.join(M15, fx["file"])
+            with self.subTest(fx["file"]):
+                a = r.Archive(path, keys=self.keys_of(fx))
+                self.assertEqual(a.cut_short, fx.get("cut_short"))
+                chain = a.versions()
+                self.assertEqual([v.end for v in chain], [v["length"] for v in fx["versions"]])
+                self.assertEqual([v.previous is None for v in chain], [n == 0 for n in range(len(chain))])
+                for n, want in enumerate(fx["versions"], 1):
+                    a = r.Archive(path, keys=self.keys_of(fx), version=n)
+                    got = [(e.kind, e.path, e.size) for e in a.entries]
+                    self.assertEqual(got, [(e["kind"], e["path"], e.get("size", 0)) for e in want["entries"]])
+                    for e, w in zip(a.entries, want["entries"]):
+                        if e.kind == "file":
+                            self.assertEqual(hashlib.sha256(b"".join(a.read(e))).hexdigest(), w["sha256"])
+                with self.assertRaises(r.Usage):
+                    r.Archive(path, keys=self.keys_of(fx), version=len(chain) + 1)
+
+    def test_recovery_reaches_the_same_cells(self):
+        """A reader that doesn't look back recovers a cut-short file from its records (§8): it
+        reaches the last complete version's cells, and the whole ones after them."""
+        for fx in self.FIXTURES:
+            if "cut_short" not in fx:
+                continue
+            with self.subTest(fx["file"]):
+                a = r.Archive(os.path.join(M15, fx["file"]), keys=self.keys_of(fx))
+                cells = [vars(c) for c in a.cells]
+                a.recover()
+                self.assertEqual([vars(c) for c in a.cells[: len(cells)]], cells)
+                for n in range(len(a.cells)):
+                    a.cell(n)
+
+    def test_a_chain_that_stops(self):
+        """Section 7 that doesn't parse, or names an offset that isn't before its own index, ends
+        the history there (§6.3)."""
+        data = whole(os.path.join(M15, "versions-plain.bhive"))
+        a = r.Archive(write(data))
+        current = a.versions()[-1]
+        raw = bytearray(current.raw)
+        body = next(body for ident, _, body in current.sections if ident == 7)
+        at = raw.rindex(body)
+        for wrong in (struct.pack("<Q", current.offset), struct.pack("<Q", 1 << 63)):
+            changed = raw[:at] + wrong + raw[at + 8 :]
+            b = r.Archive(write(rehead_at(data, current.offset, bytes(changed))))
+            self.assertEqual(len(b.versions()), 1)
+
+    def test_the_command_line(self):
+        path = os.path.join(M15, "cut-cell.bhive")
+        p = subprocess.run([sys.executable, "-I", READER, "versions", path], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(len(p.stdout.splitlines()), 5)
+        self.assertIn("cut short", p.stderr)
+        p = subprocess.run([sys.executable, "-I", READER, "list", path, "--version", "9"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        p = subprocess.run([sys.executable, "-I", READER, "list", path, "--version"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+
+
+def rehead_at(data, offset, raw):
+    """`data` with the plain index block at `offset` holding `raw`, stored, its checksum right,
+    and a footer after it: what follows the old block is dropped."""
+    head = b"BHIX" + bytes(4) + struct.pack("<QQQ", len(raw), len(raw), r.xxh3_64(raw))
+    return data[:offset] + head + raw + struct.pack("<Q", offset) + r.MAGIC
+
+
 if __name__ == "__main__":
     unittest.main()

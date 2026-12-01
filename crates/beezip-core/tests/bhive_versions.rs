@@ -236,7 +236,7 @@ fn edited(made: &WriteSpec, answer: Option<&str>) -> Edited {
         ],
     );
     let archive = root.path().join("v.bhive");
-    create(&archive, &[input.clone()], made);
+    create(&archive, std::slice::from_ref(&input), made);
     let mut versions = vec![contents(&archive, None, answer)];
     let mut lengths = vec![fs::metadata(&archive).unwrap().len()];
     let mut step = |op: EditOp| {
@@ -392,7 +392,12 @@ fn a_cancelled_edit_leaves_the_archive_as_it_was() {
                 watch: e.archive.clone(),
                 longest: Cell::new(0),
             };
-            match edit_as(&e.archive, &add(&[big.clone()], ""), &sp, &mut cx) {
+            match edit_as(
+                &e.archive,
+                &add(std::slice::from_ref(&big), ""),
+                &sp,
+                &mut cx,
+            ) {
                 Err(err) => {
                     assert_eq!(err.kind, ErrorKind::Cancelled, "{err}");
                     assert!(fs::read(&e.archive).unwrap() == before, "after {left}");
@@ -597,7 +602,7 @@ fn a_changed_file_dedups_against_its_old_version() {
     for level in [Level::Fast, Level::None] {
         let sp = spec(level, 1 << 20);
         let archive = root.path().join(format!("{level:?}.bhive"));
-        create(&archive, &[input.clone()], &sp);
+        create(&archive, std::slice::from_ref(&input), &sp);
         let r = edit(
             &archive,
             &add(&[later.join("image.raw")], "disk"),
@@ -614,5 +619,332 @@ fn a_changed_file_dedups_against_its_old_version() {
         assert_eq!(contents(&archive, None, None)["disk/image.raw"], changed);
         assert_eq!(contents(&archive, Some(1), None)["disk/image.raw"], image);
         tested(&archive, None, None);
+    }
+}
+
+// The fixtures (tests/fixtures/bhive-m15, `versions-` and `cut-`): archives BeeZip edited in
+// place, and the same with an append cut short. `versions-manifest.json` says what each version
+// holds. Written by `write_the_fixtures`, run by hand: the times in section 7 are when they were
+// written, so the files aren't made again byte for byte, and are kept as they are.
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn fixture_dir() -> PathBuf {
+    repo().join("tests/fixtures/bhive-m15")
+}
+
+fn sha256(data: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Each entry of version `version`: kind, path, size and its bytes' SHA-256, as the manifest
+/// records them.
+fn listing(archive: &Path, version: Option<u32>, answer: Option<&str>) -> serde_json::Value {
+    let mut r = reader_at(archive, version, answer);
+    let mut cx = ctx(answer);
+    let entries = r.entries(&mut cx).unwrap().to_vec();
+    let mut out = Vec::new();
+    for e in &entries {
+        let mut v = serde_json::json!({ "path": e.path.trim_end_matches('/') });
+        match e.kind {
+            EntryKind::Dir => v["kind"] = "folder".into(),
+            _ => {
+                let mut data = Vec::new();
+                r.open_entry(e.id, &mut cx)
+                    .unwrap()
+                    .read_to_end(&mut data)
+                    .unwrap();
+                v["kind"] = "file".into();
+                v["size"] = data.len().into();
+                v["sha256"] = sha256(&data).into();
+            }
+        }
+        out.push(v);
+    }
+    out.into()
+}
+
+/// A tree of a few files with times of their own, in `dir/tree`.
+fn fixture_tree(dir: &Path) -> PathBuf {
+    let tree = dir.join("tree");
+    let text: String = (0..600)
+        .map(|i| format!("line {i} of the hive\n"))
+        .collect();
+    write_tree(
+        &tree,
+        &[
+            ("a.txt", text.into_bytes()),
+            ("b.bin", noise(6000, 21)),
+            ("c.txt", b"charlie\n".to_vec()),
+        ],
+    );
+    fs::create_dir_all(tree.join("empty")).unwrap();
+    for (i, name) in ["a.txt", "b.bin", "c.txt", "empty"].iter().enumerate() {
+        let t = filetime::FileTime::from_unix_time(1_767_225_600 + i as i64 * 3600, 0);
+        filetime::set_file_mtime(tree.join(name), t).unwrap();
+    }
+    tree
+}
+
+/// The offset a file's footer gives: where its last index block starts.
+fn index_at(b: &[u8]) -> usize {
+    let f = &b[b.len() - 16..];
+    u64::from_le_bytes(f[..8].try_into().unwrap()) as usize
+}
+
+/// Writes the fixtures, and the manifest that says what they hold.
+#[test]
+#[ignore = "writes tests/fixtures/bhive-m15's versions- and cut- files: run by hand"]
+fn write_the_fixtures() {
+    let out = fixture_dir();
+    fs::create_dir_all(&out).unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let mut records = Vec::new();
+    for (name, made, answer) in [
+        ("versions-plain.bhive", spec(Level::Balanced, 8 << 10), None),
+        (
+            "versions-sealed.bhive",
+            sealed(Level::Fast, 8 << 10),
+            Some(HONEY),
+        ),
+    ] {
+        let dir = work.path().join(name);
+        let tree = fixture_tree(&dir);
+        let archive = dir.join(name);
+        create(&archive, std::slice::from_ref(&tree), &made);
+        let sp = editing(&made);
+        let more = dir.join("more");
+        let mut changed = fs::read(tree.join("a.txt")).unwrap();
+        changed[4000..4010].copy_from_slice(b"0123456789");
+        write_tree(&more, &[("d.txt", b"delta\n".to_vec()), ("a.txt", changed)]);
+        let plain = answer.is_none();
+        let ops: Vec<EditOp> = if plain {
+            vec![
+                add(&[more.join("d.txt")], "tree"),
+                rename("tree/b.bin", "tree/bee.bin"),
+                remove(&["tree/c.txt"]),
+                add(&[more.join("a.txt")], "tree"),
+            ]
+        } else {
+            vec![add(&[more.join("d.txt")], "tree"), remove(&["tree/c.txt"])]
+        };
+        for op in &ops {
+            assert!(edit(&archive, op, &sp, answer).in_place);
+        }
+        let lengths: Vec<u64> = reader_at(&archive, None, answer)
+            .versions(&mut ctx(answer))
+            .unwrap()
+            .iter()
+            .map(|v| v.length)
+            .collect();
+        let versions: Vec<serde_json::Value> = (1..=ops.len() as u32 + 1)
+            .map(|n| {
+                serde_json::json!({
+                    "length": lengths[n as usize - 1],
+                    "entries": listing(&archive, Some(n), answer),
+                })
+            })
+            .collect();
+        fs::copy(&archive, out.join(name)).unwrap();
+        let mut record = serde_json::json!({ "file": name, "versions": versions });
+        if !plain {
+            record["passwords"] = serde_json::json!([HONEY]);
+            record["recovery_key"] = DIGITS.into();
+        }
+        // The same, with one more append cut short.
+        let whole = fs::read(&archive).unwrap();
+        let big = dir.join("big.bin");
+        fs::write(&big, noise(30_000, 5)).unwrap();
+        let cut = |op: &EditOp, at: &dyn Fn(&[u8], usize) -> usize| {
+            fs::write(&archive, &whole).unwrap();
+            edit(&archive, op, &sp, answer);
+            let longer = fs::read(&archive).unwrap();
+            longer[..at(&longer, whole.len())].to_vec()
+        };
+        let cuts: Vec<(&str, Vec<u8>, &str)> = if plain {
+            vec![
+                (
+                    "cut-cell.bhive",
+                    // Inside the second new cell's data, the first whole.
+                    cut(&add(std::slice::from_ref(&big), ""), &|_, from| {
+                        from + 12_000
+                    }),
+                    "versions-plain.bhive and an add cut inside its second cell",
+                ),
+                (
+                    "cut-index.bhive",
+                    // The new index whole, its footer not written.
+                    cut(&rename("tree/d.txt", "tree/dee.txt"), &|b, _| b.len() - 16),
+                    "versions-plain.bhive and a rename whose footer wasn't written",
+                ),
+            ]
+        } else {
+            vec![(
+                "cut-sealed.bhive",
+                // Inside the new sealed index.
+                cut(&add(std::slice::from_ref(&big), ""), &|b, _| {
+                    index_at(b) + 70
+                }),
+                "versions-sealed.bhive and an add cut inside its index",
+            )]
+        };
+        records.push(record.clone());
+        for (file, bytes, what) in cuts {
+            fs::write(out.join(file), &bytes).unwrap();
+            let mut r = record.clone();
+            r["file"] = file.into();
+            r["what"] = what.into();
+            r["cut_short"] = (bytes.len() - whole.len()).into();
+            records.push(r);
+        }
+    }
+    let manifest = serde_json::json!({
+        "note": "Written by `write_the_fixtures` (crates/beezip-core/tests/bhive_versions.rs), \
+                 run by hand. Each record lists every version, the first first: the file's length \
+                 up to its footer and its entries. A cut- file is its versions- file with one \
+                 more append cut short: `cut_short` bytes follow its last complete version.",
+        "fixtures": records,
+    });
+    let mut text = serde_json::to_string_pretty(&manifest).unwrap();
+    text.push('\n');
+    fs::write(out.join("versions-manifest.json"), text).unwrap();
+}
+
+fn fixtures() -> Vec<serde_json::Value> {
+    let text = fs::read_to_string(fixture_dir().join("versions-manifest.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    v["fixtures"].as_array().unwrap().clone()
+}
+
+/// Each fixture reads as its record says: every version, the current one by default, what an
+/// append cut short left, and, on a copy, repaired and compacted.
+#[test]
+fn the_fixtures_read_as_their_records_say() {
+    let all = fixtures();
+    assert_eq!(all.len(), 5);
+    let dir = tempfile::tempdir().unwrap();
+    for fx in &all {
+        let name = fx["file"].as_str().unwrap();
+        let path = fixture_dir().join(name);
+        let answer = fx["passwords"][0].as_str();
+        let versions = fx["versions"].as_array().unwrap();
+        let count = versions.len() as u32;
+        let last = &versions[count as usize - 1];
+        let cut = fx["cut_short"].as_u64();
+        let (r, warnings) = try_reader(&path, None, answer);
+        let mut r = r.unwrap();
+        assert_eq!(r.cut_short(), cut, "{name}");
+        assert_eq!(warnings.len(), usize::from(cut.is_some()), "{name}");
+        let listed = r.versions(&mut ctx(answer)).unwrap();
+        assert_eq!(listed.len() as u32, count, "{name}");
+        for (v, want) in listed.iter().zip(versions) {
+            assert_eq!(v.length, want["length"].as_u64().unwrap(), "{name}");
+            assert_eq!(v.written.is_some(), v.number > 1, "{name}");
+        }
+        drop(r);
+        assert_eq!(listing(&path, None, answer), last["entries"], "{name}");
+        for (n, want) in (1..=count).zip(versions) {
+            assert_eq!(
+                listing(&path, Some(n), answer),
+                want["entries"],
+                "{name} {n}"
+            );
+            tested(&path, Some(n), answer);
+        }
+
+        let copy = dir.path().join(name);
+        fs::copy(&path, &copy).unwrap();
+        let end = last["length"].as_u64().unwrap();
+        let repaired = bhive::repair(&copy, &OpenOptions::default(), &mut ctx(answer)).unwrap();
+        assert_eq!(
+            (repaired.bytes_after, repaired.version),
+            (end, count),
+            "{name}"
+        );
+        bhive::compact(&copy, &CompactOptions::default(), &mut ctx(answer)).unwrap();
+        assert_eq!(listing(&copy, None, answer), last["entries"], "{name}");
+        let after = reader_at(&copy, None, answer)
+            .versions(&mut ctx(answer))
+            .unwrap();
+        assert_eq!(after.len(), 1, "{name}");
+    }
+}
+
+/// A Python 3.14 on PATH, or None (`BEEZIP_REQUIRE_PYTHON=1` makes its absence a failure).
+fn python() -> Option<String> {
+    for exe in ["python3", "python", "python3.14"] {
+        let ok = std::process::Command::new(exe)
+            .args(["-I", "-c", "import compression.zstd"])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if ok {
+            return Some(exe.to_owned());
+        }
+    }
+    if std::env::var("BEEZIP_REQUIRE_PYTHON").as_deref() == Ok("1") {
+        panic!("the reference reader needs Python 3.14 or later on PATH");
+    }
+    eprintln!("skipped: no Python 3.14 on PATH for docs/bhive_reader.py");
+    None
+}
+
+/// docs/bhive_reader.py lists each fixture's versions, and lists and tests each version, as
+/// BeeZip does; it reads a cut-short one at its last complete version, and says so.
+#[test]
+fn the_python_reader_reads_every_version() {
+    let Some(python) = python() else {
+        return;
+    };
+    let run = |args: &[&str], fx: &serde_json::Value| {
+        let path = fixture_dir().join(fx["file"].as_str().unwrap());
+        let mut cmd = std::process::Command::new(&python);
+        cmd.arg("-I")
+            .arg(repo().join("docs/bhive_reader.py"))
+            .arg(args[0])
+            .arg(&path)
+            .args(&args[1..]);
+        if let Some(p) = fx["passwords"][0].as_str() {
+            cmd.args(["--password", p]);
+        }
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{args:?}: {err}");
+        (String::from_utf8(out.stdout).unwrap(), err)
+    };
+    for fx in &fixtures() {
+        let versions = fx["versions"].as_array().unwrap();
+        let (listed, err) = run(&["versions"], fx);
+        let lines: Vec<Vec<&str>> = listed.lines().map(|l| l.split('\t').collect()).collect();
+        assert_eq!(lines.len(), versions.len(), "{listed}");
+        for (n, (line, want)) in lines.iter().zip(versions).enumerate() {
+            assert_eq!(line[0], (n + 1).to_string());
+            assert_eq!(line[1] == "-", n == 0, "{line:?}");
+            let entries = want["entries"].as_array().unwrap().len();
+            assert_eq!(line[2], entries.to_string());
+            assert_eq!(line[3], want["length"].as_u64().unwrap().to_string());
+        }
+        assert_eq!(err.contains("cut short"), fx["cut_short"].is_u64(), "{err}");
+        for n in 1..=versions.len() {
+            let v = n.to_string();
+            let (list, _) = run(&["list", "--version", &v], fx);
+            let paths: Vec<&str> = list
+                .lines()
+                .map(|l| l.split('\t').nth(6).unwrap())
+                .collect();
+            let want: Vec<&str> = versions[n - 1]["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["path"].as_str().unwrap())
+                .collect();
+            assert_eq!(paths, want, "{} {n}", fx["file"]);
+            run(&["test", "--version", &v], fx);
+        }
     }
 }

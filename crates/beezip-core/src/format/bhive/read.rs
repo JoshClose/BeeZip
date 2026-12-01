@@ -236,7 +236,7 @@ fn read_sealed_index(
 
 /// What the records before the cells still list (docs/bhive.md §8): the cells that are whole,
 /// in order from the start of the file, and the entries completed in them.
-fn recover(
+pub(super) fn recover(
     input: &mut Input,
     limits: &Limits,
     sealed: Option<(&Unlocked, u64)>,
