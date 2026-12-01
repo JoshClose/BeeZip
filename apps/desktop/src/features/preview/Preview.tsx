@@ -1,6 +1,8 @@
 // The preview pane, through `entry.read` (docs/M3.md §5.3): text (the first 64 KiB, then
-// more), hex, or an image up to 16 MiB. The type comes from the extension, then the bytes.
-import { FileQuestion } from "lucide-react";
+// more), hex, or an image up to 16 MiB. The type comes from the extension, then the bytes. Its
+// details show a .bhive file's SHA-256, from the listing, to compare with a published one
+// without extracting it (docs/M15.md §4).
+import { Check, Copy, FileQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import type { CmdError, EntryInfo } from "../../gen/commands";
@@ -17,6 +19,7 @@ import {
   sniffImage,
 } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
+import { toastInfo } from "../../lib/toasts";
 
 export const TEXT_CHUNK = 64 * 1024;
 export const IMAGE_MAX = 16 * 1024 * 1024;
@@ -156,6 +159,34 @@ function Body({ tab, entry }: { tab: Tab; entry: EntryInfo }) {
   }
 }
 
+/** A file's SHA-256, with Copy: says "Copied" for a moment, or why it couldn't. */
+export function Sha256({ hash }: { hash: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // The clipboard refuses a window without focus; the hash can still be selected.
+      toastInfo("Couldn't reach the clipboard", "Select the SHA-256 and copy it instead.");
+    }
+  };
+  return (
+    <div className="flex items-start gap-1 pt-1">
+      <p className="min-w-0 flex-1 text-[12px]">
+        <span className="text-muted">SHA-256 </span>
+        <span className="selectable font-mono text-[11px] break-all" data-testid="sha256">
+          {hash}
+        </span>
+      </p>
+      <Button size="sm" variant="ghost" onClick={() => void copy()} aria-label="Copy the SHA-256" title="Copy the file's SHA-256">
+        {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+      </Button>
+    </div>
+  );
+}
+
 export function Preview({ tab }: { tab: Tab }) {
   const update = useArchives((s) => s.update);
   const entry = tab.preview;
@@ -175,6 +206,7 @@ export function Preview({ tab }: { tab: Tab }) {
       <p className="tabular text-[12px] text-muted">
         {[formatSize(entry.size), entry.method, formatTime(entry.modified)].filter(Boolean).join(", ")}
       </p>
+      {entry.sha256 && <Sha256 hash={entry.sha256} />}
     </div>
   );
   const solid = tab.info?.solid && tab.info.format !== "stream";

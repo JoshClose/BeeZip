@@ -1,6 +1,7 @@
 // A tab's listing, fetched in pages of 1 000 as they scroll into view (docs/M3.md §5.2). The
-// engine sorts and keeps each listing in its archive cache, so a page costs a lookup. A tab on
-// an earlier version of a .bhive lists that version (docs/M15.md §5).
+// engine sorts and keeps each listing in its archive cache, so a page costs a lookup. A .bhive's
+// rows carry each file's SHA-256, for the preview's details (docs/M15.md §4); a tab on an
+// earlier version lists that version (§5).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CmdError, EntryInfo } from "../../gen/commands";
 import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
@@ -23,8 +24,14 @@ export type Listing = {
 
 type State = { key: string; total?: number; pages: Map<number, EntryInfo[]>; error?: CmdError };
 
-export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding" | "atVersion">): string {
-  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? "", tab.atVersion ?? ""].join("\n");
+export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding" | "info" | "atVersion">): string {
+  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? "", tab.atVersion ?? "", wantsHashes(tab)].join("\n");
+}
+
+/** Whether the listing asks for files' SHA-256s: a .bhive has them (docs/M15.md §4). Until its
+ * info is in, its name says, so the first page isn't fetched twice. */
+export function wantsHashes(tab: Pick<Tab, "path" | "info">): boolean {
+  return tab.info ? tab.info.format === "bhive" : /\.bhive$/i.test(tab.path);
 }
 
 export function useListing(tab: Tab): Listing {
@@ -58,6 +65,7 @@ export function useListing(tab: Tab): Listing {
             limit: PAGE,
             ...archiveArgs(tab),
             ...versionArgs(tab),
+            ...(wantsHashes(tab) ? { hashes: true } : {}),
           },
           { title: `Listing ${tab.name}`, quiet: true, tab: tab.id },
         )

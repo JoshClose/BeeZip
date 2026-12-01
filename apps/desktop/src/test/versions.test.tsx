@@ -155,7 +155,7 @@ describe("the browser on an earlier version", () => {
     const tab = openTab(3, { info: undefined });
     render(<Live id={tab.id} />);
     const name = await within(await screen.findByTestId("entry-scroller")).findByText("a.txt");
-    expect(callsTo("archive.list")[0].args).toMatchObject({ archive: BHIVE, version: 3 });
+    expect(callsTo("archive.list")[0].args).toMatchObject({ archive: BHIVE, version: 3, hashes: true });
     await waitFor(() => expect(callsTo("archive.info")[0]?.args).toEqual({ archive: BHIVE, version: 3 }));
     expect(await screen.findByText("Version 3 of 5, read-only")).toBeInTheDocument();
 

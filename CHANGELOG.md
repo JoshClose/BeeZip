@@ -31,6 +31,8 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   versions take, and **Compact…** writes the archive again without them, keeping the latest few
   if you ask. When an edit was cut short (BeeZip closed, the power lost), the tab says so, and
   **Repair…** cuts the file back to its last complete version.
+- **A file's SHA-256** shows in the preview's details for a `.bhive`, with **Copy**, to compare
+  with a published one without extracting the file.
 
 ## 0.9.0
 
