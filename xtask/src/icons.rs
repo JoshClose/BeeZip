@@ -1,9 +1,13 @@
 //! `cargo xtask icons [--check]`: the app's icons, in `apps/desktop/src-tauri/icons`, made from the
 //! brand's sources in `packaging/brand`.
 //!
-//! - **`app-icon.svg`** (the logo, its cell filled white) makes every icon through
-//!   `pnpm tauri icon`. Of what Tauri writes, only the files the app and the Windows 11 menu's
-//!   package use are kept ([`FILES`]); its Android and iOS icons and its 64 px PNG are not.
+//! - **`app-icon.svg`** (the logo, its cell filled white and reaching the top and bottom edges)
+//!   makes every icon through `pnpm tauri icon`. Of what Tauri writes, only the files the app
+//!   and the Windows 11 menu's package use are kept ([`FILES`]); its Android and iOS icons and
+//!   its 64 px PNG are not.
+//! - **`app-icon-margin.svg`** (the same with a margin) makes the icons drawn inside one
+//!   ([`with_margin`]): macOS's `icon.icns`, as Apple's icon grid leaves about a tenth around
+//!   every app's, and the 150 px tiles, which Windows 10 shows on a plate.
 //! - **`app-icon-16.svg`** (the bee alone, cropped to fill the square) is the 16 px image in
 //!   `icon.ico`: at that size the cell's outline takes the edge pixels and leaves the bee about
 //!   7 px wide.
@@ -23,6 +27,7 @@ use crate::codegen::workspace_root;
 use crate::dist::{check, pnpm};
 
 const SOURCE: &str = "packaging/brand/app-icon.svg";
+const SOURCE_MARGIN: &str = "packaging/brand/app-icon-margin.svg";
 const SOURCE_16: &str = "packaging/brand/app-icon-16.svg";
 const ICONS: &str = "apps/desktop/src-tauri/icons";
 /// Where the Store package's logos go (`store.rs` copies them into the package).
@@ -100,35 +105,51 @@ pub fn run(check_only: bool) -> anyhow::Result<()> {
     if work.exists() {
         std::fs::remove_dir_all(&work).with_context(|| format!("emptying {}", work.display()))?;
     }
-    let (all, small, store) = (work.join("all"), work.join("16"), work.join("store"));
-    for dir in [&all, &small, &store] {
+    let (all, margin, small) = (work.join("all"), work.join("margin"), work.join("16"));
+    let (store, store_margin) = (work.join("store"), work.join("store-margin"));
+    for dir in [&all, &margin, &small, &store, &store_margin] {
         std::fs::create_dir_all(dir)?;
     }
     tauri_icon(&root, &root.join(SOURCE), &all, &[])?;
+    tauri_icon(&root, &root.join(SOURCE_MARGIN), &margin, &[])?;
     tauri_icon(&root, &root.join(SOURCE_16), &small, &[16])?;
-    let mut sizes: Vec<u32> = STORE_ASSETS
-        .iter()
-        .map(|&(_, size)| size)
-        .filter(|&size| size != 16)
-        .collect();
-    sizes.sort_unstable();
-    sizes.dedup();
-    tauri_icon(&root, &root.join(SOURCE), &store, &sizes)?;
+    let store_sizes = |margined: bool| {
+        let mut sizes: Vec<u32> = STORE_ASSETS
+            .iter()
+            .filter(|&&(name, size)| size != 16 && with_margin(name) == margined)
+            .map(|&(_, size)| size)
+            .collect();
+        sizes.sort_unstable();
+        sizes.dedup();
+        sizes
+    };
+    tauri_icon(&root, &root.join(SOURCE), &store, &store_sizes(false))?;
+    tauri_icon(
+        &root,
+        &root.join(SOURCE_MARGIN),
+        &store_margin,
+        &store_sizes(true),
+    )?;
 
     let ico = std::fs::read(all.join("icon.ico")).context("reading Tauri's icon.ico")?;
     let png16 = std::fs::read(small.join("16x16.png")).context("reading Tauri's 16x16.png")?;
     std::fs::write(all.join("icon.ico"), with_16(&ico, &png16)?)?;
-    let icns = std::fs::read(all.join("icon.icns")).context("reading Tauri's icon.icns")?;
-    std::fs::write(all.join("icon.icns"), sorted_icns(&icns)?)?;
+    let icns = std::fs::read(margin.join("icon.icns")).context("reading Tauri's icon.icns")?;
+    std::fs::write(margin.join("icon.icns"), sorted_icns(&icns)?)?;
 
     // Each icon: where Tauri made it, and where it goes, relative to the workspace.
     let mut outputs: Vec<(std::path::PathBuf, String)> = FILES
         .iter()
-        .map(|file| (all.join(file), format!("{ICONS}/{file}")))
+        .map(|file| {
+            let from = if with_margin(file) { &margin } else { &all };
+            (from.join(file), format!("{ICONS}/{file}"))
+        })
         .collect();
     for (name, size) in STORE_ASSETS {
         let made = if size == 16 {
             small.join("16x16.png")
+        } else if with_margin(name) {
+            store_margin.join(format!("{size}x{size}.png"))
         } else {
             store.join(format!("{size}x{size}.png"))
         };
@@ -164,6 +185,13 @@ pub fn run(check_only: bool) -> anyhow::Result<()> {
         println!("the icons are current");
     }
     Ok(())
+}
+
+/// Whether the icon `file` (in [`FILES`] or [`STORE_ASSETS`]) is drawn with a margin, from
+/// `app-icon-margin.svg`: macOS's icons, and the 150 px tiles at every scale. Everything else
+/// reaches the edges.
+pub fn with_margin(file: &str) -> bool {
+    file == "icon.icns" || file.starts_with("Square150x150Logo")
 }
 
 /// `pnpm tauri icon` from `apps/desktop`: every icon, or with `sizes` only those PNGs
@@ -265,6 +293,25 @@ mod tests {
         out.extend_from_slice(&((body.len() + 8) as u32).to_be_bytes());
         out.extend(body);
         out
+    }
+
+    #[test]
+    fn only_macos_and_the_150_px_tiles_keep_a_margin() {
+        let margined: Vec<&str> = FILES
+            .iter()
+            .copied()
+            .chain(STORE_ASSETS.iter().map(|&(name, _)| name))
+            .filter(|f| with_margin(f))
+            .collect();
+        assert_eq!(
+            margined,
+            [
+                "icon.icns",
+                "Square150x150Logo.png",
+                "Square150x150Logo.scale-100.png",
+                "Square150x150Logo.scale-200.png"
+            ]
+        );
     }
 
     #[test]

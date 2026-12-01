@@ -275,7 +275,7 @@ pre {
 
 @media (prefers-color-scheme: dark) {
   .brand img {
-    content: url("brand/app-icon.svg");
+    content: url("brand/app-icon-margin.svg");
   }
 }
 

@@ -128,8 +128,9 @@ copy, which had no Copy as CLI button in its dialogs; they still fit later versi
 
 **Store logos:** none is required; without them the Store uses the package's logos. Poster art
 and box art are left empty: Microsoft's page says they're for games (and Xbox, which BeeZip
-doesn't target). The three "Store display images" are uploaded, all made from
-`packaging/brand/app-icon.svg` by `cargo xtask icons`, so the listing matches the package:
+doesn't target). The three "Store display images" are uploaded, all made by
+`cargo xtask icons` (the 150 px tiles from `packaging/brand/app-icon-margin.svg`, the 71 px one
+from `app-icon.svg`), so the listing matches the package:
 - 300×300: `packaging/windows/store/Assets/Square150x150Logo.scale-200.png`;
 - 150×150: `packaging/windows/store/Assets/Square150x150Logo.scale-100.png`;
 - 71×71: `apps/desktop/src-tauri/icons/Square71x71Logo.png`.

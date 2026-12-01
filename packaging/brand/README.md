@@ -7,7 +7,8 @@ The sources the app's icons and in-app art are made from. Colours are the app's 
 | File | What it is | Where it goes |
 |---|---|---|
 | `logo.svg` | The logo: a top-down bee in an amber-outlined comb cell. | The installer, About, the README. |
-| `app-icon.svg` | The logo with its cell filled white, so the ink bee reads on a dark taskbar. | Every app icon from 24 px up. |
+| `app-icon.svg` | The logo with its cell filled white, so the ink bee reads on a dark taskbar, grown until the cell reaches the top and bottom edges, as Windows' app icons do. | Every Windows and Linux app icon from 24 px up, and the website's favicon. |
+| `app-icon-margin.svg` | The same at the logo's size, the cell spanning 84% of the height. | macOS's `icon.icns` (Apple's icon grid leaves a margin) and the 150 px tiles, which Windows 10 shows on a plate; the website's header in dark mode. |
 | `app-icon-16.svg` | The bee alone, cropped to fill the square, with a white edge for dark taskbars. | The 16 px image in `icon.ico`. |
 | `comb-lifted.svg` | Seven comb cells, one lifted out of the rosette: a file leaving the archive. | The job window while it extracts (the cell comes out, again and again, and rests out), and the website. |
 | `comb-placing.svg` | The same comb, the ink cell going back into its outlined place: a file going into an archive. | The job window while it compresses or adds (the cell goes in, and rests in), and the website. |
@@ -20,8 +21,8 @@ too.
 
 ## The app's icons
 
-`apps/desktop/src-tauri/icons` is made from `app-icon.svg` and `app-icon-16.svg`, never edited by
-hand:
+`apps/desktop/src-tauri/icons` and the Store package's logos in `packaging/windows/store/Assets`
+are made from `app-icon.svg`, `app-icon-margin.svg` and `app-icon-16.svg`, never edited by hand:
 
 ```powershell
 pnpm --dir apps/desktop install    # once: Tauri's CLI renders the SVGs
