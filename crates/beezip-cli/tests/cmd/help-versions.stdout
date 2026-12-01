@@ -1,0 +1,40 @@
+List the versions of a .bhive that was edited in place: each edit appends to the file and
+keeps the version before it readable, until `archive.compact` drops them. Says when an edit
+was cut short. `version` on `archive.list`, `archive.extract`, `archive.test`,
+`archive.info` and `archive.verify` reads an earlier one.
+
+Usage: beezip versions [OPTIONS] <ARCHIVE>
+
+Arguments:
+  <ARCHIVE>
+          The archive
+
+Options:
+  -p, --password <PASSWORD>
+          The password or recovery key that opens it, if none of your keys does
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Global options:
+      --output <FORMAT>
+          How to print results; ndjson streams every job event
+
+          Possible values:
+          - human:  Text for people
+          - json:   One JSON document on stdout: the output, or `{"error": {...}}`
+          - ndjson: Every job event as a JSON line on stdout, ending with `Finished`, `Failed` or
+            `Cancelled`
+          
+          [default: human]
+
+  -i, --identity <FILE>
+          A key file that opens encrypted .bhive archives (age identities, PEM and PKCS #8 keys,
+          .pfx files on Windows and macOS); repeatable
+
+      --password-stdin
+          Read the password or recovery key from the first line of stdin, where other programs can't
+          see it as they can the command line
+
+  -q, --quiet
+          No progress bars or info messages; warnings still print

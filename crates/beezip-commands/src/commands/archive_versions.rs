@@ -62,8 +62,7 @@ pub struct ArchiveVersions;
 impl Command for ArchiveVersions {
     const NAME: &'static str = "archive.versions";
     const EFFECT: Effect = Effect::ReadOnly;
-    // M15 (docs/M15.md §8): on no surface until `m15-append` builds the versions.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    const SURFACES: Surfaces = Surfaces::ALL;
     const CLI: Option<CliSpec> = Some(CliSpec {
         name: "versions",
         aliases: &[],
@@ -95,7 +94,7 @@ impl Command for ArchiveVersions {
                         input.archive.display()
                     )));
                 };
-                let history = reader.history();
+                let history = reader.history(cx)?;
                 let versions = reader.versions(cx)?;
                 let count = versions.len();
                 Ok(ArchiveVersionsOutput {

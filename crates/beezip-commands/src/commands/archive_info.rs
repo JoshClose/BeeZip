@@ -192,14 +192,13 @@ impl Command for ArchiveInfo {
                     .reader
                     .as_any_mut()
                     .downcast_mut::<beezip_core::format::bhive::BhiveReader>()
-                    .map(|b| {
-                        let h = b.history();
-                        HistoryInfo {
-                            version: h.version,
-                            versions: h.versions,
-                            earlier_bytes: h.earlier_bytes,
-                            cut_short: h.cut_short,
-                        }
+                    .map(|b| b.history(cx))
+                    .transpose()?
+                    .map(|h| HistoryInfo {
+                        version: h.version,
+                        versions: h.versions,
+                        earlier_bytes: h.earlier_bytes,
+                        cut_short: h.cut_short,
                     });
                 let out = ArchiveInfoOutput {
                     protection,
@@ -312,6 +311,27 @@ impl Command for ArchiveInfo {
         }
         if let Some(c) = &out.comment {
             s.push_str(&format!("\n  comment: {c}"));
+        }
+        // A .bhive edited in place (docs/M15.md §3, §5).
+        if let Some(h) = out
+            .history
+            .as_ref()
+            .filter(|h| h.versions > 1 || h.earlier_bytes > 0)
+        {
+            s.push_str(&format!("\n  version {} of {}", h.version, h.versions));
+            if h.earlier_bytes > 0 {
+                s.push_str(&format!(
+                    "; {} only earlier versions use (`compact` drops it)",
+                    human_size(h.earlier_bytes)
+                ));
+            }
+        }
+        if let Some(cut) = out.history.as_ref().and_then(|h| h.cut_short) {
+            s.push_str(&format!(
+                "\n  the last edit was cut short: {} after this version aren't part of the \
+                 archive (`repair` cuts them off)",
+                human_size(cut)
+            ));
         }
         if out.levels.len() > 1 {
             s.push_str(&format!("\n  levels: {}", out.levels.join(" > ")));
