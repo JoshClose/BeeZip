@@ -14,8 +14,8 @@ use crate::{
 /// Rename an entry of an archive, or a folder and everything under it (zip, bhive, 7z, tar,
 /// cpio and ar, and tar and cpio under any codec). `to` is the new full path, so a rename can also move an entry. The new
 /// name mustn't be taken, unless only its case differs. Entries are copied without decoding,
-/// encrypted ones included; renamed names are stored in UTF-8. A new archive is written beside
-/// the old one and swapped in.
+/// encrypted ones included; renamed names are stored in UTF-8. A .bhive gets a new index
+/// appended; any other archive is written anew beside the old one and swapped in.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]

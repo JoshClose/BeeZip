@@ -1,0 +1,743 @@
+{
+  "fixtures": [
+    {
+      "file": "versions-plain.bhive",
+      "versions": [
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            }
+          ],
+          "length": 7103
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7470
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7749
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 8018
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "6e884889242ec0befd53253681bab223a62de09480e758c0adeefc7427b7a4d5",
+              "size": 12490
+            }
+          ],
+          "length": 8979
+        }
+      ]
+    },
+    {
+      "cut_short": 12000,
+      "file": "cut-cell.bhive",
+      "versions": [
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            }
+          ],
+          "length": 7103
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7470
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7749
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 8018
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "6e884889242ec0befd53253681bab223a62de09480e758c0adeefc7427b7a4d5",
+              "size": 12490
+            }
+          ],
+          "length": 8979
+        }
+      ],
+      "what": "versions-plain.bhive and an add cut inside its second cell"
+    },
+    {
+      "cut_short": 273,
+      "file": "cut-index.bhive",
+      "versions": [
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            }
+          ],
+          "length": 7103
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7470
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 7749
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 8018
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/bee.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "6e884889242ec0befd53253681bab223a62de09480e758c0adeefc7427b7a4d5",
+              "size": 12490
+            }
+          ],
+          "length": 8979
+        }
+      ],
+      "what": "versions-plain.bhive and a rename whose footer wasn't written"
+    },
+    {
+      "file": "versions-sealed.bhive",
+      "passwords": [
+        "honey"
+      ],
+      "recovery_key": "000011-000022-000033-000044-000055-000066-000077-000088",
+      "versions": [
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            }
+          ],
+          "length": 7873
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 8543
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 9021
+        }
+      ]
+    },
+    {
+      "cut_short": 30661,
+      "file": "cut-sealed.bhive",
+      "passwords": [
+        "honey"
+      ],
+      "recovery_key": "000011-000022-000033-000044-000055-000066-000077-000088",
+      "versions": [
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            }
+          ],
+          "length": 7873
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "file",
+              "path": "tree/c.txt",
+              "sha256": "999d1d048ee9123272dd9b718680551c83e867935b47c2650e6906dc22674e47",
+              "size": 8
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 8543
+        },
+        {
+          "entries": [
+            {
+              "kind": "folder",
+              "path": "tree"
+            },
+            {
+              "kind": "file",
+              "path": "tree/a.txt",
+              "sha256": "e16534fee5e73d1eb0b18098fa6d926361425ff62a22893a22699089ba64c14a",
+              "size": 12490
+            },
+            {
+              "kind": "file",
+              "path": "tree/b.bin",
+              "sha256": "a0a87c1fc8d0b7aa6e6eaa3051ae0a88108e9fe237797cda24ec5f2e38d46394",
+              "size": 6000
+            },
+            {
+              "kind": "folder",
+              "path": "tree/empty"
+            },
+            {
+              "kind": "file",
+              "path": "tree/d.txt",
+              "sha256": "673953e0ad7fc53247f4feadc2c2d4506396840d1f8796526f48d47333ac7652",
+              "size": 6
+            }
+          ],
+          "length": 9021
+        }
+      ],
+      "what": "versions-sealed.bhive and an add cut inside its index"
+    }
+  ],
+  "note": "Written by `write_the_fixtures` (crates/beezip-core/tests/bhive_versions.rs), run by hand. Each record lists every version, the first first: the file's length up to its footer and its entries. A cut- file is its versions- file with one more append cut short: `cut_short` bytes follow its last complete version."
+}

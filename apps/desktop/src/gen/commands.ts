@@ -32,9 +32,10 @@ profile: string, };
 /**
  * Add files and folders to an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio
  * under any codec). Each input is stored under its own name, as `archive.create` stores them, in `dir` if
- * given; an ar holds files only. The archive
- * isn't written in place: a new one is written beside it and swapped in, so a failed or
- * cancelled add leaves it as it was. Entries that stay are copied without decoding. An archive
+ * given; an ar holds files only. A .bhive is added to in place: the new files and an index are
+ * appended, and the version before stays readable (`archive.versions`). Any other archive is
+ * written anew beside it and swapped in, its entries copied without decoding. Either way a
+ * failed or cancelled add leaves it as it was. An archive
  * whose entries are encrypted needs a password for the new files, unless `unencrypted`.
  */
 export type ArchiveAddInput = {
@@ -120,8 +121,9 @@ dry_run?: boolean, };
 /**
  * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
  * and keep each version before them readable, so it grows until it's compacted. Keeps the
- * latest `keep_versions` earlier versions (none by default). A new file is written beside it
- * and swapped in, as an edit of another format is; the cells it keeps are copied as they are.
+ * latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+ * is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+ * copied as they are. An archive with nothing to drop is left as it is.
  */
 export type ArchiveCompactInput = {
 /**
@@ -129,7 +131,8 @@ export type ArchiveCompactInput = {
  */
 archive: string,
 /**
- * Earlier versions to keep, the latest of them [default: 0, only the current one].
+ * Earlier versions to keep, the latest of them [default: 0, only the current one]. A signed
+ * version whose cells move loses its signatures, and compacting says which.
  */
 keep_versions?: number,
 /**
@@ -853,11 +856,11 @@ post_quantum: boolean, };
 /**
  * Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio under
  * any codec). A folder takes
- * everything under it. A new archive is written beside the old one and swapped in, so a failed
- * or cancelled removal leaves it as it was; the entries that stay are copied without decoding,
- * except the rest of a 7z solid block that loses one, and what is left of a .bhive cell
- * that lost more than half its bytes, which are encoded again. Fails with
- * `NotFound` when nothing matches.
+ * everything under it. A .bhive gets a new index appended, and its bytes stay in the file for
+ * the versions before (`archive.compact` drops them). Any other archive is written anew beside
+ * it and swapped in, the entries that stay copied without decoding, except the rest of a 7z
+ * solid block that loses one. Either way a failed or cancelled removal leaves it as it was.
+ * Fails with `NotFound` when nothing matches.
  */
 export type ArchiveRemoveInput = {
 /**
@@ -896,8 +899,8 @@ dry_run?: boolean, };
  * Rename an entry of an archive, or a folder and everything under it (zip, bhive, 7z, tar,
  * cpio and ar, and tar and cpio under any codec). `to` is the new full path, so a rename can also move an entry. The new
  * name mustn't be taken, unless only its case differs. Entries are copied without decoding,
- * encrypted ones included; renamed names are stored in UTF-8. A new archive is written beside
- * the old one and swapped in.
+ * encrypted ones included; renamed names are stored in UTF-8. A .bhive gets a new index
+ * appended; any other archive is written anew beside the old one and swapped in.
  */
 export type ArchiveRenameInput = {
 /**
@@ -937,7 +940,12 @@ export type ArchiveRepairInput = {
 /**
  * The archive.
  */
-archive: string, };
+archive: string,
+/**
+ * The password or recovery key that opens it, if none of your keys does: an encrypted
+ * archive's versions are checked before anything is cut.
+ */
+password?: Secret, };
 
 export type ArchiveRepairOutput = { archive: string, bytes_before: number, bytes_after: number,
 /**
@@ -2747,17 +2755,19 @@ export type CommandMap = {
   /**
    * Add files and folders to an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio
    * under any codec). Each input is stored under its own name, as `archive.create` stores them, in `dir` if
-   * given; an ar holds files only. The archive
-   * isn't written in place: a new one is written beside it and swapped in, so a failed or
-   * cancelled add leaves it as it was. Entries that stay are copied without decoding. An archive
+   * given; an ar holds files only. A .bhive is added to in place: the new files and an index are
+   * appended, and the version before stays readable (`archive.versions`). Any other archive is
+   * written anew beside it and swapped in, its entries copied without decoding. Either way a
+   * failed or cancelled add leaves it as it was. An archive
    * whose entries are encrypted needs a password for the new files, unless `unencrypted`.
    */
   "archive.add": { input: ArchiveAddInput; output: EditOutput };
   /**
    * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
    * and keep each version before them readable, so it grows until it's compacted. Keeps the
-   * latest `keep_versions` earlier versions (none by default). A new file is written beside it
-   * and swapped in, as an edit of another format is; the cells it keeps are copied as they are.
+   * latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+   * is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+   * copied as they are. An archive with nothing to drop is left as it is.
    */
   "archive.compact": { input: ArchiveCompactInput; output: ArchiveCompactOutput };
   /**
@@ -2813,19 +2823,19 @@ export type CommandMap = {
   /**
    * Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio under
    * any codec). A folder takes
-   * everything under it. A new archive is written beside the old one and swapped in, so a failed
-   * or cancelled removal leaves it as it was; the entries that stay are copied without decoding,
-   * except the rest of a 7z solid block that loses one, and what is left of a .bhive cell
-   * that lost more than half its bytes, which are encoded again. Fails with
-   * `NotFound` when nothing matches.
+   * everything under it. A .bhive gets a new index appended, and its bytes stay in the file for
+   * the versions before (`archive.compact` drops them). Any other archive is written anew beside
+   * it and swapped in, the entries that stay copied without decoding, except the rest of a 7z
+   * solid block that loses one. Either way a failed or cancelled removal leaves it as it was.
+   * Fails with `NotFound` when nothing matches.
    */
   "archive.remove": { input: ArchiveRemoveInput; output: EditOutput };
   /**
    * Rename an entry of an archive, or a folder and everything under it (zip, bhive, 7z, tar,
    * cpio and ar, and tar and cpio under any codec). `to` is the new full path, so a rename can also move an entry. The new
    * name mustn't be taken, unless only its case differs. Entries are copied without decoding,
-   * encrypted ones included; renamed names are stored in UTF-8. A new archive is written beside
-   * the old one and swapped in.
+   * encrypted ones included; renamed names are stored in UTF-8. A .bhive gets a new index
+   * appended; any other archive is written anew beside the old one and swapped in.
    */
   "archive.rename": { input: ArchiveRenameInput; output: EditOutput };
   /**

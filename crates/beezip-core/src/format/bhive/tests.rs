@@ -155,10 +155,19 @@ fn a_file_added_to_in_place_reads() {
     assert_eq!(read(&mut r, 3).unwrap(), b"hello bee world");
     assert!(r.cells[2].offset > first.len() as u64);
 
-    // Without its last footer the records still list everything, the old index stepped over.
+    // Without its last footer, the version before it is read, and said so (docs/bhive.md §3.3).
     let cut = &bytes[..bytes.len() - 1];
-    assert_eq!(open(cut).err().map(|e| e.kind), Some(ErrorKind::Corrupt));
-    let (mut r, cx) = open_with(cut, &recovering()).unwrap();
+    let (r, cx) = open_with(cut, &OpenOptions::default()).unwrap();
+    assert_eq!(r.entries.len(), 6);
+    assert_eq!(r.cut_short(), Some((cut.len() - first.len()) as u64));
+    assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
+    assert!(r.recovered().is_none());
+    // With its first footer damaged too, no version is complete: the records still list
+    // everything (§8), the old index stepped over.
+    let mut cut = cut.to_vec();
+    cut[first.len() - 1] ^= 1;
+    assert_eq!(open(&cut).err().map(|e| e.kind), Some(ErrorKind::Corrupt));
+    let (mut r, cx) = open_with(&cut, &recovering()).unwrap();
     assert!(r.recovered().is_some());
     assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
     assert_eq!(r.entries.len(), 7);
@@ -646,5 +655,37 @@ fn hand_built_cells_of_every_coder_read() {
         assert_eq!(b.cells[0].coder, super::build::coder_of(level));
         let mut r = open(&b.finish()).unwrap();
         assert_eq!(read(&mut r, 0).unwrap(), text[10..4010]);
+    }
+}
+
+/// A file whose last append was cut short (`tests/fixtures/bhive-m15/cut-*.bhive`): the records
+/// that §8's recovery walks reach the same cells as its last complete version, then the whole
+/// cells the cut append left after it (docs/bhive.md §3.3, §8).
+#[test]
+fn recovery_reaches_the_cells_of_a_cut_short_file() {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/bhive-m15");
+    for (name, answer, more) in [
+        ("cut-cell.bhive", None, 1),
+        ("cut-index.bhive", None, 0),
+        ("cut-sealed.bhive", Some("honey"), 4),
+    ] {
+        let mut cx = match answer {
+            Some(a) => SimpleCtx::new().with_password(a),
+            None => SimpleCtx::new(),
+        };
+        let path = dir.join(name);
+        let source = Source::new(&path, Vec::new(), &OpenOptions::default()).unwrap();
+        let r = BhiveReader::open(source, &mut cx).unwrap();
+        assert!(r.cut_short().is_some(), "{name}");
+        let mut input = r.source.input().unwrap();
+        let sealed = r.crypt.unlocked.as_deref().map(|u| (u, r.key_block_len));
+        let (cells, items, ids) =
+            super::read::recover(&mut input, &r.source.limits, sealed, &mut cx).unwrap();
+        assert_eq!(cells.len(), r.cells.len() + more, "{name}");
+        assert_eq!(cells[..r.cells.len()], r.cells[..], "{name}");
+        assert_eq!(ids[..r.crypt.ids.len()], r.crypt.ids[..], "{name}");
+        // Every entry an edit ever completed, removed and renamed ones too, each in one journal.
+        assert!(items.items.len() >= r.entries.len(), "{name}");
     }
 }

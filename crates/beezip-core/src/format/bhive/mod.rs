@@ -8,12 +8,16 @@
 //!   stored before becomes an extent into the cell that holds it (`chunk.rs`, `write.rs`).
 //! - **The index** comes last, with a footer that points to it; a record before each cell
 //!   repeats enough to list and extract the cells before a cut (`read.rs`).
+//! - **An edit appends** a new version: its cells, a new index and a footer, the earlier
+//!   versions kept readable (`append.rs`, `history.rs`; docs/M15.md §3).
 
+pub(crate) mod append;
 #[doc(hidden)]
 pub mod build;
 mod check;
 mod chunk;
 mod coder;
+mod compact;
 pub mod crypt;
 pub mod hashes;
 mod history;

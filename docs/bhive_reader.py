@@ -13,6 +13,7 @@ that a typed secret or a key file gives, and checks signatures (§13).
     python bhive_reader.py slots   ARCHIVE [options]
     python bhive_reader.py hashes  ARCHIVE [options]
     python bhive_reader.py comment ARCHIVE [options]
+    python bhive_reader.py versions ARCHIVE [options]
 
 `list` prints one entry a line: kind, size, modification time and creation time (seconds and
 nanoseconds since 1970, or `-`), Unix mode and DOS attributes (octal and hex, or `-`), path, and
@@ -23,15 +24,22 @@ prints a line for each signature: `checked`, `failed` or `unchecked` (it couldn'
 why), its algorithm, the signer's fingerprint, the time the signer claims, and the signer.
 `slots` prints an encrypted archive's ways in, and their labels once it is open. `hashes` prints
 each entry's SHA-256 from section 4 (or `-`) and its path, separated by a tab; `comment` prints the
-archive's comment (section 6, §6.2), if it has one. What isn't printable in a path, a name, a label
-or the comment is escaped, as `\\n` for a newline.
+archive's comment (section 6, §6.2), if it has one. `versions` prints a line for each version of an
+archive added to in place (§3.3, §6.3), the first first: its number, when it was written (seconds
+and nanoseconds since 1970, or `-` for the first), its entries, the file's length up to its
+footer, and `signed` or `-`. What isn't printable in a path, a name, a label or the comment is
+escaped, as `\\n` for a newline.
+
+A file that doesn't end in a complete version (an edit in place cut short) is read at its last
+complete version, and the reader says how many bytes follow it (§3.3).
 
 A signature is checked against the index, whose cell digests it signs; a signature says
 `checked` only once every cell matches its digest, so `verify`, `test` and `extract` read them
 all. `list` reads no cell, and says that its signatures were checked against the index alone.
 
 Options:
-    --recover               rebuild what the records hold when the index is lost (§8)
+    --recover               rebuild what the records hold when no version is complete (§8)
+    --version N             read version N of an archive added to in place, from 1 (§6.3)
     --password TEXT         open an encrypted archive with this password
     --password-file FILE    ... with the first line of FILE (`-` reads standard input)
     --recovery-key DIGITS   ... with this recovery key
@@ -2146,8 +2154,16 @@ def check_signature(record, manifest, digests_whole):
     return sig
 
 
+class Version:
+    """A version's index, read and checked (§5, §6, §9), and where it lies."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
 class Archive:
-    def __init__(self, path, recover=False, keys=None, unlock=True):
+    def __init__(self, path, recover=False, keys=None, unlock=True, version=None):
+        wanted = version  # the header's version is read below
         self.f = open(path, "rb")
         self.len = os.fstat(self.f.fileno()).st_size
         header = self.f.read(16)
@@ -2160,6 +2176,9 @@ class Archive:
         self.keyblock = self.envelope = self.incomplete = self.level = None
         self.digests = self.descriptions = self.comment = None
         self.cells, self.entries, self.sections, self.entry_bytes, self.raw = [], [], [], b"", None
+        # The version read (§3.3): where its index block starts and its footer ends, its section 7,
+        # and the bytes after the last complete version when an edit was cut short.
+        self.offset = self.end = self.previous = self.cut_short = None
         self.cache = (None, None)
         # The cells whose stored bytes were read, and the first that didn't open or match its digest.
         self.read_cells, self.changed = set(), None
@@ -2172,12 +2191,26 @@ class Archive:
                 return
             self.envelope = self.keyblock.unlock(self, keys or Keys())
         try:
-            self.read_index()
+            self.read_index(self.len)
         except Bad as e:
-            if not recover:
+            # An edit in place cut short: the last complete version is read (§3.3).
+            end = self.look_back()
+            if end is not None:
+                self.cut_short = self.len - end
+                self.read_index(end)
+            elif not recover:
                 raise
-            self.incomplete = str(e)
-            self.recover()
+            else:
+                self.incomplete = str(e)
+                self.recover()
+        if wanted is not None:
+            if self.incomplete:
+                raise Bad(f"no complete version, so no version {wanted}")
+            chain = self.versions()
+            if not 1 <= wanted <= len(chain):
+                raise Usage(f"the archive has no version {wanted}: it has {len(chain)}, from 1")
+            if wanted < len(chain):
+                self.read_index(chain[wanted - 1].end)
 
     def __del__(self):
         # The file closes with the archive, also one that failed to open.
@@ -2191,19 +2224,38 @@ class Archive:
             raise Bad("the file ends too soon")
         return data
 
-    def read_index(self):
-        if self.len < self.start + 48:
+    def read_index(self, end):
+        """Reads the version whose footer ends at `end`: the file's length for the current one."""
+        v = self.index_at(end)
+        self.offset, self.end, self.previous, self.raw = v.offset, v.end, v.previous, v.raw
+        self.cells, self.entries, self.entry_bytes, self.sections = v.cells, v.entries, v.entry_bytes, v.sections
+        sections = {ident: body for ident, _, body in self.sections}
+        self.level = sections[1][0] if len(sections.get(1, b"")) == 1 else None
+        self.digests = None
+        if 2 in sections and len(sections[2]) == 32 * len(self.cells):
+            self.digests = [sections[2][32 * i : 32 * i + 32] for i in range(len(self.cells))]
+        self.descriptions = None
+        if self.keyblock and 5 in sections:
+            self.descriptions = self.read_descriptions(sections[5])
+        for e, sha in zip(self.entries, self.read_hashes(sections.get(4)) or []):
+            e.sha256 = sha
+        self.comment = sections[6].decode("utf-8", "replace") if sections.get(6) else None
+
+    def index_at(self, end):
+        """The index of the version whose footer ends at `end`, checked (§5, §6, §9). An earlier
+        version's cells must lie before its own index block (§6.3)."""
+        if end < self.start + 48 or end > self.len:
             raise Bad("the file is too short to hold an index")
-        footer = self.at(self.len - 16, 16)
+        footer = self.at(end - 16, 16)
         if footer[8:] != MAGIC:
             raise Bad("the file doesn't end with a footer")
         offset = _u64(footer, 0)
-        if offset < self.start or offset > self.len - 48:
+        if offset < self.start or offset > end - 48:
             raise Bad("the footer points outside the file")
         if self.envelope is None:
             head = self.at(offset, 32)
             coder, stored, raw_len, checksum = self.index_head(head)
-            if offset + 32 + stored + 16 != self.len:
+            if offset + 32 + stored + 16 != end:
                 raise Bad("the index and the footer don't end the file")
             raw = self.at(offset + 32, stored)
             row = 26
@@ -2211,7 +2263,7 @@ class Archive:
             # The sealed index (§12.7): a salt, then the inner index block sealed in segments.
             head = self.at(offset, 48)
             sealed = _u64(head, 8)
-            if head[:4] != b"BHIE" or sealed > self.len or offset + 48 + sealed + 16 != self.len:
+            if head[:4] != b"BHIE" or sealed > end or offset + 48 + sealed + 16 != end:
                 raise Bad("not an encrypted index block, or one that doesn't end the file with the footer")
             key = hkdf(self.envelope.file_key, head[16:48], b"bhive1 index")
             plain = open_segments(key, self.at(offset + 48, sealed), self.envelope.mac + head, "the index")
@@ -2226,45 +2278,112 @@ class Archive:
             raw = unzstd(raw, raw_len, "the index")
         if xxh3_64(raw) != checksum:
             raise Bad("the index fails its checksum")
-        self.raw = raw
 
         b = Bytes(raw)
         count = b.uvarint()
         if count > b.left() // row:
             raise Bad("a cell table larger than the index")
-        self.cells, end = [], self.start
+        cells, last = [], self.start
         for n in range(count):
             fields_ = b.take(row)
             cell = Cell(*struct.unpack_from("<QIIBBQ", fields_), cid=fields_[26:] if row == 58 else None)
-            if cell.offset < end + self.gap or cell.offset + cell.size() > offset:
+            if cell.offset < last + self.gap or cell.offset + cell.size() > offset:
                 raise Bad(f"cell {n} overlaps what is around it")
-            end = cell.offset + cell.size()
-            self.cells.append(cell)
+            last = cell.offset + cell.size()
+            cells.append(cell)
         count = b.uvarint()
         if count > b.left() // 2:
             raise Bad("more entries than the index has bytes for")
         start = b.pos
-        self.entries = [Entry(b, self.cells) for _ in range(count)]
-        self.entry_bytes = raw[start : b.pos]
+        entries = [Entry(b, cells) for _ in range(count)]
+        entry_bytes = raw[start : b.pos]
         # Sections (§6): strictly increasing ids; the head bytes kept for the manifest (§13.1).
-        self.sections = []
+        sections = []
         while b.left():
             at = b.pos
             ident, body = b.uvarint(), b.block()
-            if self.sections and ident <= self.sections[-1][0]:
+            if sections and ident <= sections[-1][0]:
                 raise Bad("index sections out of order")
-            self.sections.append((ident, raw[at : b.pos - len(body)], body))
-        sections = {ident: body for ident, _, body in self.sections}
-        if len(sections.get(1, b"")) == 1:
-            self.level = sections[1][0]
-        if 2 in sections and len(sections[2]) == 32 * len(self.cells):
-            self.digests = [sections[2][32 * i : 32 * i + 32] for i in range(len(self.cells))]
-        if self.keyblock and 5 in sections:
-            self.descriptions = self.read_descriptions(sections[5])
-        for e, sha in zip(self.entries, self.read_hashes(sections.get(4)) or []):
-            e.sha256 = sha
-        if sections.get(6):
-            self.comment = sections[6].decode("utf-8", "replace")
+            sections.append((ident, raw[at : b.pos - len(body)], body))
+        # Section 7 (§6.3): the version before this one, and when this one was written.
+        previous = None
+        body = next((body for ident, _, body in sections if ident == 7), None)
+        if body is not None and len(body) >= 8:
+            try:
+                p = Bytes(body[8:])
+                previous = (_u64(body, 0), p.stamp())
+                if p.left():
+                    previous = None
+            except Bad:
+                previous = None
+        return Version(
+            offset=offset, end=end, raw=raw, cells=cells, entries=entries, entry_bytes=entry_bytes,
+            sections=sections, previous=previous, signed=any(ident == 3 for ident, _, _ in sections),
+        )  # fmt: skip
+
+    def look_back(self):
+        """Where the last complete version ends, in a file that doesn't end in one (§3.3): the
+        largest p at which a footer's magic lies, whose index block ends at the footer and passes
+        every check. None when no version is complete."""
+        hi = self.len
+        while hi > self.start:
+            lo = max(self.start, hi - (1 << 20))
+            window = self.at(lo, min(self.len, hi + 7) - lo)
+            at = len(window)
+            while (at := window.rfind(MAGIC, 0, at + 7)) >= 0:
+                p = lo + at
+                if p < hi and p - 8 >= self.start and p + 8 <= self.len:
+                    try:
+                        self.index_at(p + 8)
+                        return p + 8
+                    except Bad:
+                        pass
+                if at == 0:
+                    break
+                at -= 1
+            hi = lo
+        return None
+
+    def version_end(self, at, limit):
+        """Where the version whose index block starts at `at` ends, its index block and footer
+        lying before `limit`; None when they don't."""
+        if self.envelope is None:
+            if at + 32 > limit:
+                return None
+            try:
+                stored = self.index_head(self.at(at, 32))[1]
+            except Bad:
+                return None
+            end = at + 32 + stored + 16
+        else:
+            if at + 48 > limit:
+                return None
+            head = self.at(at, 48)
+            if head[:4] != b"BHIE":
+                return None
+            end = at + 48 + _u64(head, 8) + 16
+        return end if end <= limit else None
+
+    def versions(self):
+        """Every version from the current one back to the first, the first first, following
+        section 7 (§6.3). The chain stops at a version without it, at an offset that isn't before
+        the index naming it, or at an index that doesn't check out."""
+        v = self.index_at(self.len - (self.cut_short or 0))
+        chain = [v]
+        while v.previous is not None:
+            prev = v.previous[0]
+            end = self.version_end(prev, v.offset) if prev < v.offset else None
+            if end is None:
+                break
+            try:
+                w = self.index_at(end)
+            except Bad:
+                break
+            if w.offset != prev:
+                break
+            chain.append(w)
+            v = w
+        return chain[::-1]
 
     @staticmethod
     def index_head(head):
@@ -2464,12 +2583,17 @@ OPTIONS = ("--password", "--password-file", "--recovery-key", "--identity", "--k
 
 
 def parse(argv):
-    """(command, archive, directory or None, --recover, Keys), or Usage."""
-    words, values, recover = [], {o: [] for o in OPTIONS}, False
+    """(command, archive, directory or None, --recover, Keys, --version), or Usage."""
+    words, values, recover, version = [], {o: [] for o in OPTIONS}, False, None
     args = iter(argv[1:])
     for a in args:
         if a == "--recover":
             recover = True
+        elif a == "--version":
+            value = next(args, None)
+            if value is None or not value.isdigit():
+                raise Usage("--version needs a number")
+            version = int(value)
         elif a in values:
             value = next(args, None)
             if value is None:
@@ -2479,7 +2603,9 @@ def parse(argv):
             raise Usage(f"an option this reader doesn't know: {a}")
         else:
             words.append(a)
-    commands = {"list": 2, "test": 2, "extract": 3, "verify": 2, "slots": 2, "hashes": 2, "comment": 2}
+    commands = {
+        "list": 2, "test": 2, "extract": 3, "verify": 2, "slots": 2, "hashes": 2, "comment": 2, "versions": 2,
+    }  # fmt: skip
     if not words or commands.get(words[0]) != len(words):
         raise Usage("a command and its arguments, as below")
     keys = Keys()
@@ -2504,18 +2630,21 @@ def parse(argv):
     password = values["--key-password"][-1] if values["--key-password"] else None
     for name in values["--identity"]:
         keys.add_file(name, password)
-    return words[0], words[1], words[2] if len(words) > 2 else None, recover, keys
+    return words[0], words[1], words[2] if len(words) > 2 else None, recover, keys, version
 
 
 def main(argv):
     sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")  # paths and § in any console
     try:
-        command, path, root, recover, keys = parse(argv)
+        command, path, root, recover, keys, version = parse(argv)
     except Usage as e:
         print(f"bhive_reader: {e}\n{__doc__}", file=sys.stderr)
         return 2
     try:
-        archive = Archive(path, recover, keys, unlock=command != "slots" or keys.any())
+        archive = Archive(path, recover, keys, unlock=command != "slots" or keys.any(), version=version)
+    except Usage as e:
+        print(f"bhive_reader: {e}", file=sys.stderr)
+        return 2
     except Locked as e:
         print(f"bhive_reader: {e}", file=sys.stderr)
         return 3
@@ -2524,8 +2653,25 @@ def main(argv):
         return 1
     if archive.incomplete:
         print(f"bhive_reader: the archive is incomplete ({archive.incomplete})", file=sys.stderr)
+    if archive.cut_short:
+        print(
+            f"bhive_reader: the last edit was cut short: {archive.cut_short} bytes follow the last "
+            "complete version, which is read (§3.3)",
+            file=sys.stderr,
+        )
     out = open(sys.stdout.fileno(), "w", encoding="utf-8", newline="\n", closefd=False)
     failed = 0
+
+    if command == "versions":
+        if archive.incomplete:
+            out.flush()
+            return 1
+        for n, v in enumerate(archive.versions(), 1):
+            written = stamp(v.previous[1]) if v.previous else "-"
+            fields_ = (str(n), written, str(len(v.entries)), str(v.end), "signed" if v.signed else "-")
+            out.write("\t".join(fields_) + "\n")
+        out.flush()
+        return 0
 
     if command == "slots":
         if archive.keyblock is None:

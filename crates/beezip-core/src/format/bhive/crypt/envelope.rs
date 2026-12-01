@@ -192,6 +192,27 @@ impl Envelope {
         )
     }
 
+    /// For an edit in place (bhive.md §3.3): the archive's file key, key block and archive id as
+    /// they are, so the new cell blocks' records seal under its record key and the new index
+    /// under its header MAC. The key block is built again and must be the one the file has.
+    pub fn in_place(unlocked: &Unlocked) -> Result<Self> {
+        let env = Self::assemble_as(
+            unlocked.file_key.clone(),
+            unlocked.key_id,
+            usize::from(unlocked.slot_count),
+            unlocked.slots.clone(),
+            unlocked.descriptions.get().cloned(),
+            unlocked.archive_id,
+        )?;
+        if !prim::same(&env.header_mac, &unlocked.header_mac) {
+            return Err(Error::new(
+                ErrorKind::Io,
+                "bhive: the key block built again isn't the archive's",
+            ));
+        }
+        Ok(env)
+    }
+
     /// The archive's slots less `remove`, and a slot for each of `add`, under its file key.
     fn changed(from: &Unlocked, remove: &[usize], add: &[Labelled]) -> Result<Self> {
         let old = split_slots(&from.slots);
@@ -250,6 +271,19 @@ impl Envelope {
         slots: Vec<u8>,
         descriptions: Option<Vec<u8>>,
     ) -> Result<Self> {
+        let archive_id: [u8; 32] = prim::random()?;
+        Self::assemble_as(file_key, key_id, count, slots, descriptions, archive_id)
+    }
+
+    /// The key block of `count` slots and its MAC, under `archive_id`.
+    fn assemble_as(
+        file_key: FileKey,
+        key_id: [u8; KEY_ID_LEN],
+        count: usize,
+        slots: Vec<u8>,
+        descriptions: Option<Vec<u8>>,
+        archive_id: [u8; 32],
+    ) -> Result<Self> {
         if count == 0 {
             return Err(Error::invalid_args(
                 "bhive: an encrypted archive needs a way in",
@@ -262,7 +296,6 @@ impl Envelope {
                 slots.len()
             )));
         }
-        let archive_id: [u8; 32] = prim::random()?;
         let mut kb = Vec::with_capacity(KEY_BLOCK_HEAD_LEN + slots.len() + 32);
         kb.extend_from_slice(&KEY_TAG);
         kb.extend_from_slice(&[SUITE_1, 0]);

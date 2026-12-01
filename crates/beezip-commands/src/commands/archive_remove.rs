@@ -13,11 +13,11 @@ use crate::{
 
 /// Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio under
 /// any codec). A folder takes
-/// everything under it. A new archive is written beside the old one and swapped in, so a failed
-/// or cancelled removal leaves it as it was; the entries that stay are copied without decoding,
-/// except the rest of a 7z solid block that loses one, and what is left of a .bhive cell
-/// that lost more than half its bytes, which are encoded again. Fails with
-/// `NotFound` when nothing matches.
+/// everything under it. A .bhive gets a new index appended, and its bytes stay in the file for
+/// the versions before (`archive.compact` drops them). Any other archive is written anew beside
+/// it and swapped in, the entries that stay copied without decoding, except the rest of a 7z
+/// solid block that loses one. Either way a failed or cancelled removal leaves it as it was.
+/// Fails with `NotFound` when nothing matches.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]
