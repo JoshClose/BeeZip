@@ -16,6 +16,7 @@ use beezip_menu::clsid;
 use serde_json::Value;
 
 use crate::dist::{Os, associations};
+use crate::filetypes::{ICO_SIZES, STORE_DIR};
 use crate::icons::{STORE_ASSETS, STORE_ASSETS_DIR};
 use crate::sparse::{package_version, run, sdk_tool};
 
@@ -60,10 +61,12 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
                 "        <uap:Extension Category=\"windows.fileTypeAssociation\">\n\
                  \x20         <uap:FileTypeAssociation Name=\"{name}\">\n\
                  \x20           <uap:DisplayName>{}</uap:DisplayName>\n\
+                 \x20           <uap:Logo>Assets\\{STORE_DIR}\\{}.png</uap:Logo>\n\
                  \x20           <uap:SupportedFileTypes><uap:FileType>.{}</uap:FileType></uap:SupportedFileTypes>\n\
                  \x20         </uap:FileTypeAssociation>\n\
                  \x20       </uap:Extension>",
                 xml_text(description),
+                xml_text(&ext),
                 xml_text(&ext),
             ));
         }
@@ -122,14 +125,15 @@ pub fn program_files(version: &str) -> Vec<String> {
 }
 
 /// Lays out the package in `layout`, emptied first: the programs from `stage` (the portable
-/// copy's), the logos, the manifest and `resources.pri`. `work` holds the copy of the logos
-/// makepri indexes.
+/// copy's), the logos, each file type's icons from `file_icons` (`filetypes::render`'s output),
+/// the manifest and `resources.pri`. `work` holds the copy of the logos makepri indexes.
 pub fn layout(
     root: &Path,
     stage: &Path,
     version: &str,
     layout: &Path,
     work: &Path,
+    file_icons: &Path,
 ) -> anyhow::Result<()> {
     for dir in [layout, work] {
         if dir.exists() {
@@ -154,6 +158,23 @@ pub fn layout(
                 .with_context(|| format!("copying {}: run `cargo xtask icons`", from.display()))?;
         }
     }
+    // Each file type's icon, as plain target-size images: what Explorer draws for a file.
+    let associations = associations(Os::Windows)?;
+    for dir in [layout.join("Assets"), indexed.join("Assets")] {
+        let dir = dir.join(STORE_DIR);
+        std::fs::create_dir_all(&dir)?;
+        for a in &associations {
+            let ext = a["ext"][0]
+                .as_str()
+                .context("an association without an extension")?;
+            for size in ICO_SIZES {
+                let name = format!("{ext}.targetsize-{size}.png");
+                let from = file_icons.join("store").join(&name);
+                std::fs::copy(&from, dir.join(&name))
+                    .with_context(|| format!("copying {}", from.display()))?;
+            }
+        }
+    }
     let manifest_path = layout.join("AppxManifest.xml");
     std::fs::write(
         &manifest_path,
@@ -161,7 +182,7 @@ pub fn layout(
             root,
             version,
             &crate::dist::dll_name(version),
-            &associations(Os::Windows)?,
+            &associations,
         )?,
     )?;
 
@@ -203,20 +224,28 @@ pub fn pack(layout: &Path, msix: &Path) -> anyhow::Result<()> {
     .context("makeappx pack")
 }
 
-/// The package for `version` in `out` (`bundle/store`), from the portable copy's `stage`, with
-/// its layout beside it. A pre-release gets none.
+/// The package for `version` in `out` (`bundle/store`), from the portable copy's `stage` and the
+/// file types' icons in `file_icons`, with its layout beside it. A pre-release gets none.
 pub fn build(
     root: &Path,
     stage: &Path,
     version: &str,
     out: &Path,
+    file_icons: &Path,
 ) -> anyhow::Result<Option<PathBuf>> {
     if !has_store_version(version) {
         println!("no Store package for {version}: a pre-release has no Store version");
         return Ok(None);
     }
     let layout_dir = out.join("layout");
-    layout(root, stage, version, &layout_dir, &out.join("work"))?;
+    layout(
+        root,
+        stage,
+        version,
+        &layout_dir,
+        &out.join("work"),
+        file_icons,
+    )?;
     let msix = out.join(msix_name(version));
     pack(&layout_dir, &msix)?;
     println!("Store package: {}", msix.display());
@@ -291,6 +320,10 @@ mod tests {
         assert!(xml.contains(r#"Name="tar""#));
         assert!(xml.contains("<uap:FileType>.001</uap:FileType>"));
         assert!(xml.contains("Tar &amp; such &lt;archive&gt;"));
+        // Each type's own icon, between its name and its extension, as the schema orders them.
+        assert!(xml.contains(
+            "<uap:DisplayName>7z archive</uap:DisplayName>\n            <uap:Logo>Assets\\FileTypes\\7z.png</uap:Logo>\n            <uap:SupportedFileTypes>"
+        ), "{xml}");
         assert!(associations_xml(&[]).is_err());
     }
 

@@ -236,7 +236,10 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         sparse: &sparse,
         msix: msix.as_deref(),
     };
-    let mut config = config(&root, &cli, &dll, version, &package)?;
+    // Each file type's icon, for the installer and the Store package.
+    let file_icons = dir.join("filetypes");
+    crate::filetypes::render(&root, &crate::filetypes::windows_exts()?, &file_icons)?;
+    let mut config = config(&root, &cli, &dll, version, &package, &file_icons)?;
     if mode != Mode::None {
         config["bundle"]["windows"]["signCommand"] = sign::sign_command(&root);
     }
@@ -301,6 +304,7 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         &dir.join("portable"),
         version,
         &bundles.join("store"),
+        &file_icons,
     )?;
 
     write_latest_json(
@@ -465,6 +469,7 @@ fn config(
     dll: &Path,
     version: &str,
     package: &Package,
+    file_icons: &Path,
 ) -> anyhow::Result<Value> {
     let mut config = template(root, "windows")?;
     let bundle = config
@@ -488,8 +493,18 @@ fn config(
     if let Some(msix) = package.msix {
         resources.insert(slashes(msix), json!(MSIX));
     }
-    bundle["resources"] = Value::Object(resources);
     let associations = associations(Os::Windows)?;
+    for a in &associations {
+        let ext = a["ext"][0]
+            .as_str()
+            .context("an association without an extension")?;
+        let icon = file_icons.join(format!("{ext}.ico"));
+        if !icon.is_file() {
+            bail!("no icon for .{ext} at {}", icon.display());
+        }
+        resources.insert(slashes(&icon), json!(format!("filetypes/{ext}.ico")));
+    }
+    bundle["resources"] = Value::Object(resources);
     let hooks = hooks(root, &associations, version)?;
     bundle["fileAssociations"] = Value::Array(associations);
     bundle["windows"]["nsis"]["installerHooks"] = json!(slashes(&hooks));

@@ -196,7 +196,7 @@ pub fn with_margin(file: &str) -> bool {
 
 /// `pnpm tauri icon` from `apps/desktop`: every icon, or with `sizes` only those PNGs
 /// (`<n>x<n>.png`).
-fn tauri_icon(root: &Path, source: &Path, out: &Path, sizes: &[u32]) -> anyhow::Result<()> {
+pub fn tauri_icon(root: &Path, source: &Path, out: &Path, sizes: &[u32]) -> anyhow::Result<()> {
     let mut cmd = pnpm();
     cmd.current_dir(root.join("apps/desktop"))
         .args(["tauri", "icon"])

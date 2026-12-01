@@ -4,6 +4,7 @@ mod bigzip;
 mod codegen;
 mod devcert;
 mod dist;
+mod filetypes;
 mod fixtures;
 mod icons;
 mod notices;
@@ -41,6 +42,9 @@ const USAGE: &str = "usage: cargo xtask <task>
                         image and app-icon-margin.svg for macOS and the 150 px tiles
                         (`pnpm tauri icon`, after pnpm install)
   icons --check         fail if the committed icons are out of date
+  file-icons [DIR]      render the icon of every file type BeeZip registers on Windows into DIR
+                        [default: target/file-icons], as `dist` does for the installer and
+                        the Store package
   bigzip [PATH]         write a zip of a million entries [default: target/bigzip.zip]
   notices               regenerate THIRD_PARTY_NOTICES.md from Cargo.lock and the frontend bundle
                         (cargo-about 0.9.3, after `pnpm --dir apps/desktop build`)
@@ -134,6 +138,8 @@ fn main() -> ExitCode {
         },
         ["icons"] => icons::run(false),
         ["icons", "--check"] => icons::run(true),
+        ["file-icons"] => filetypes::run(None),
+        ["file-icons", dir] => filetypes::run(Some(dir)),
         ["bigzip"] => bigzip::run(None),
         ["bigzip", path] => bigzip::run(Some(path)),
         ["notices"] => notices::run(false),

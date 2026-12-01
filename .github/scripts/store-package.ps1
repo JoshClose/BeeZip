@@ -69,6 +69,19 @@ if ($manifest.OuterXml -match 'AppListEntry') { Fail 'the package hides an appli
 $aliasExe = @($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.appExecutionAlias' }).Executable
 if ($aliasExe -ne 'bin\beezip.exe') { Fail "the beezip alias starts '$aliasExe', not bin\beezip.exe" }
 Write-Host 'one application, BeeZip, whose beezip alias starts bin\beezip.exe'
+# Each file type's own icon (xtask's filetypes.rs): a logo whose plain target-size images, what
+# Explorer draws for a file, are all in the package.
+$types = @($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.fileTypeAssociation' })
+if ($types.Count -lt 40) { Fail "the package associates only $($types.Count) file types" }
+foreach ($t in $types) {
+  $ext = "$($t.FileTypeAssociation.SupportedFileTypes.FileType)".TrimStart('.')
+  $logo = $t.FileTypeAssociation.Logo
+  if ($logo -ne "Assets\FileTypes\$ext.png") { Fail ".$ext's logo is '$logo', not Assets\FileTypes\$ext.png" }
+  foreach ($size in 16, 24, 32, 48, 256) {
+    if (-not $inMsix.ContainsKey("Assets/FileTypes/$ext.targetsize-$size.png")) { Fail "the package has no $size px icon for .$ext" }
+  }
+}
+Write-Host "each of its $($types.Count) file types has its own icon"
 
 $programs = 'BeeZip.exe', 'bin/beezip.exe', "beezip_shell_$version.dll", 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md'
 foreach ($f in $programs) {

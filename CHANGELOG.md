@@ -15,6 +15,11 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   icons of other programs do, so it's no longer smaller than them on the taskbar, in Start and
   on the desktop. At 16 px it's still the bee alone. On macOS it keeps the margin every Mac
   app's icon has.
+- **Archives get icons of their own on Windows.** Every type BeeZip opens shows a page with
+  BeeZip's cell on it and, at Medium icons and larger, its extension: ZIP, 7Z, RAR, GZ and the
+  rest. A folder of archives no longer looks like a folder of copies of the app, and `.bhive`
+  files show the comb. The Microsoft Store copy shows them once BeeZip opens that type by
+  default, as Windows has it for every app from the Store.
 
 ## 0.9.0
 
