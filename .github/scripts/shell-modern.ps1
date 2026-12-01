@@ -27,6 +27,19 @@ if ($p.ExitCode) { Fail "the installer exited with $($p.ExitCode)" }
 foreach ($f in 'beezip-sparse.msix', 'sparse\AppxManifest.xml', 'BeeZip.exe', 'bin\beezip.exe') {
   if (-not (Test-Path (Join-Path $dir $f))) { Fail "the install has no $f" }
 }
+# Each file type's own icon (xtask's filetypes.rs): its class points at filetypes\<ext>.ico, which
+# holds the five sizes, in place of BeeZip.exe's icon that Tauri gives every type.
+$hkcu = [Microsoft.Win32.Registry]::CurrentUser
+$types = '7z', 'bhive', 'tar', '001'
+foreach ($ext in $types) {
+  $key = $hkcu.OpenSubKey("Software\Classes\BeeZip.$ext\DefaultIcon")
+  $icon = if ($key) { $key.GetValue('') }
+  $file = Join-Path $dir "filetypes\$ext.ico"
+  if ($icon -ne "`"$file`",0") { Fail ".$ext's icon is '$icon', not `"$file`",0" }
+  $count = [BitConverter]::ToUInt16([IO.File]::ReadAllBytes($file), 4)
+  if ($count -ne 5) { Fail "$file has $count images, not 5" }
+}
+Write-Host "each file type has its own icon: $($types -join ', ') checked"
 $status = & $beezip --output json shell status | ConvertFrom-Json
 if ($LASTEXITCODE) { Fail "shell status failed: exit $LASTEXITCODE" }
 & $beezip shell status
@@ -91,9 +104,8 @@ foreach ($i in 1..60) { if (-not (Test-Path $beezip)) { break }; Start-Sleep -Mi
 $saved = $env:PSModulePath; $env:PSModulePath = $null
 try { $left = powershell.exe -NoProfile -Command '(Get-AppxPackage -Name BeeZip).PackageFullName' } finally { $env:PSModulePath = $saved }
 if ($left) { Fail "the uninstaller left the package $left" }
-$hkcu = [Microsoft.Win32.Registry]::CurrentUser
-foreach ($key in 'Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell') {
+foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell') + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
   if ($hkcu.OpenSubKey($key)) { Fail "the uninstaller left HKCU\$key" }
 }
 if (Get-ChildItem $dir -Filter 'beezip_shell_*.dll' -ErrorAction SilentlyContinue) { Fail 'the uninstaller left the DLL' }
-Write-Host 'the uninstaller removed the package, the keys and the DLL'
+Write-Host 'the uninstaller removed the package, the keys, the file types and the DLL'

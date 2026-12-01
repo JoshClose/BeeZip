@@ -21,6 +21,16 @@
   ; or has Windows delete them at the next sign-in while Explorer still holds them (§5.6).
   nsExec::ExecToLog `"$INSTDIR\bin\beezip.exe" shell install --dll "$INSTDIR\${BEEZIP_SHELL_DLL}" --app "$INSTDIR\BeeZip.exe"`
   Pop $0
+  ; Each file type's own icon, which `cargo xtask dist` renders into filetypes\ (BEEZIP_FILE_ICON),
+  ; then Explorer told the associations changed, so it draws them without a restart.
+  !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_FILE_ICON
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+; Tauri's APP_ASSOCIATE gives every file type BeeZip.exe's own icon; this gives each its icon in
+; filetypes\, a page labelled with its extension. Uninstalling deletes the class, icon and all.
+!macro BEEZIP_FILE_ICON EXT FILECLASS
+  WriteRegStr SHCTX "Software\Classes\${FILECLASS}\DefaultIcon" "" `"$INSTDIR\filetypes\${EXT}.ico",0`
 !macroend
 
 ; File associations. On uninstall, Tauri's APP_UNASSOCIATE writes back the default it saved at
