@@ -20,7 +20,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use super::{
@@ -29,7 +29,7 @@ use super::{
     crypt::{Protection, envelope::Envelope},
     layout::{
         self, Cell, Extent, IndexHead, ItemRef, Kind, MAX_CELL, Record, SECTION_DIGESTS,
-        SECTION_LEVEL, SECTION_SIGNATURES, SECTION_SLOTS, checksum, stamp,
+        SECTION_LEVEL, SECTION_PREVIOUS, SECTION_SIGNATURES, SECTION_SLOTS, checksum, stamp,
     },
     mem,
     read::BhiveReader,
@@ -341,17 +341,38 @@ pub struct BhiveWriter {
     signing: Option<Signing>,
     /// The signatures of the archive copied from, kept while the contents stay the same.
     carried: Option<sign::Carried>,
+    /// Writing in place: the version this one follows (docs/bhive.md §3.3).
+    in_place: Option<InPlace>,
+}
+
+/// What an edit in place starts from (docs/bhive.md §3.3): the archive's cells and where the
+/// file ends, and its index, which the new one follows.
+pub(super) struct Base {
+    /// The cell table of the version the file ends with: every cell block in the file.
+    pub cells: Vec<Cell>,
+    /// An encrypted archive's cell ids, by number.
+    pub ids: Vec<[u8; 32]>,
+    /// Each cell's digest when the new index is signed, else none.
+    pub digests: Vec<[u8; 32]>,
+    /// The file's length: where the first new block goes.
+    pub end: u64,
+    /// Where the index block of the version the file ends with starts, for section 7.
+    pub previous: u64,
+    /// When the new version is written, for section 7.
+    pub written: SystemTime,
+}
+
+/// An edit in place under way: how many cells the archive had, and section 7's link.
+struct InPlace {
+    cells: usize,
+    previous: u64,
+    written: SystemTime,
 }
 
 impl BhiveWriter {
     /// Writes the header to `out`.
     pub fn new(mut out: Box<dyn WriteSeek>, opts: &BhiveWriteOptions) -> Result<Self> {
-        let cell_size = opts.cell_size.unwrap_or(opts.level.cell_size());
-        if cell_size == 0 || cell_size > MAX_CELL {
-            return Err(Error::invalid_args(format!(
-                "bhive: a cell of {cell_size} bytes; cells hold 1 byte to 256 MiB"
-            )));
-        }
+        cell_size(opts)?;
         let signing = opts.signing.clone().filter(|s| !s.is_empty());
         if let Some(signing) = &signing {
             sign::ready(signing)?;
@@ -368,6 +389,47 @@ impl BhiveWriter {
             start.extend_from_slice(env.key_block());
         }
         out.write_all(&start).map_err(|e| write_error(&e))?;
+        Self::begin(out, opts, envelope, signing, start.len() as u64)
+    }
+
+    /// A writer that adds a version to an archive in place (docs/bhive.md §3.3): `out` is the
+    /// archive's file at its end, `envelope` keeps an encrypted archive's archive id and header
+    /// MAC ([`Envelope::in_place`]), and cells are numbered on from the archive's. The entries
+    /// it keeps are given to [`ArchiveWriter::copy_from`] and stay where they are.
+    pub(super) fn appending(
+        out: Box<dyn WriteSeek>,
+        opts: &BhiveWriteOptions,
+        envelope: Option<Arc<Envelope>>,
+        base: Base,
+    ) -> Result<Self> {
+        cell_size(opts)?;
+        let signing = opts.signing.clone().filter(|s| !s.is_empty());
+        if let Some(signing) = &signing {
+            sign::ready(signing)?;
+        }
+        let mut w = Self::begin(out, opts, envelope, signing, base.end)?;
+        w.sealed = u32::try_from(base.cells.len())
+            .map_err(|_| Error::limit("bhive: more than 2^32 cells"))?;
+        w.in_place = Some(InPlace {
+            cells: base.cells.len(),
+            previous: base.previous,
+            written: base.written,
+        });
+        w.cells = base.cells;
+        w.ids = base.ids;
+        w.digests = base.digests;
+        Ok(w)
+    }
+
+    /// The writer, with what is written so far `pos` bytes long.
+    fn begin(
+        out: Box<dyn WriteSeek>,
+        opts: &BhiveWriteOptions,
+        envelope: Option<Arc<Envelope>>,
+        signing: Option<Signing>,
+        pos: u64,
+    ) -> Result<Self> {
+        let cell_size = cell_size(opts)?;
         let finish = Arc::new(Finish {
             digests: signing.is_some(),
             envelope,
@@ -375,7 +437,7 @@ impl BhiveWriter {
         let workers = resolve_threads(opts.threads) as usize;
         Ok(Self {
             out,
-            pos: start.len() as u64,
+            pos,
             level: opts.level,
             cell_size: cell_size as usize,
             workers,
@@ -396,7 +458,22 @@ impl BhiveWriter {
             ids: Vec::new(),
             signing,
             carried: None,
+            in_place: None,
         })
+    }
+
+    /// Remembers that a chunk whose BLAKE3 is `hash` is stored at `at`, so a file placed after
+    /// it that has the chunk gets an extent there: an edit in place seeds this with the chunks
+    /// of the files it replaces (docs/M15.md §5).
+    pub(super) fn remember(&mut self, hash: [u8; 32], at: Extent) {
+        if self.seen.len() < MAX_SEEN {
+            self.seen.entry(Id(hash)).or_insert(at);
+        }
+    }
+
+    /// Whether the level shares chunks: only then are they looked up.
+    pub(super) fn shares(&self) -> bool {
+        self.level.shares()
     }
 
     /// The most a loader reads of a file before the planner has it: a whole cell, to the next
@@ -777,6 +854,12 @@ impl BhiveWriter {
         if let Some(descriptions) = envelope.as_ref().and_then(|e| e.descriptions.clone()) {
             sections.push((SECTION_SLOTS, descriptions));
         }
+        // Written in place: the version before this one, and when (docs/bhive.md §6.3).
+        if let Some(ip) = &self.in_place {
+            let body = layout::previous_section(ip.previous, stamp(ip.written));
+            sections.push((SECTION_PREVIOUS, body));
+        }
+        sections.sort_by_key(|(id, _)| *id);
         let sections: Vec<(u64, &[u8])> =
             sections.iter().map(|(id, b)| (*id, b.as_slice())).collect();
         let ids = envelope.as_ref().map(|_| self.ids.as_slice());
@@ -806,8 +889,57 @@ impl BhiveWriter {
                 self.write(&stored)?;
             }
         }
+        // In place, the cells and the index are on the disk before the footer that makes them
+        // the archive: a file never ends in a footer whose index isn't there (§3.3).
+        if self.in_place.is_some() {
+            self.out.flush().map_err(|e| write_error(&e))?;
+        }
         self.write(&layout::footer(offset))
     }
+
+    /// Keeps entries of the archive being edited in place where they are: their items go into
+    /// the new index as they are, under their new paths, and no cell is copied or written. They
+    /// are in the records of the cells they were written with already (docs/bhive.md §3.3).
+    fn keep_in_place(&mut self, source: &mut dyn ArchiveReader, keep: &[Keep]) -> Result<Copied> {
+        let cells = self.in_place.as_ref().map_or(0, |ip| ip.cells);
+        let Some(r) = source.as_any_mut().downcast_mut::<BhiveReader>() else {
+            return Err(Error::new(
+                ErrorKind::Io,
+                "bhive: an edit in place keeps entries of another archive",
+            ));
+        };
+        if r.cells[..] != self.cells[..cells] || keep.iter().any(|k| k.id >= r.entries.len()) {
+            return Err(Error::new(
+                ErrorKind::Io,
+                "bhive: an edit in place keeps entries of another version",
+            ));
+        }
+        let mut item = Vec::new();
+        for k in keep {
+            item.clear();
+            layout::put_item(&mut item, &kept(r, k, r.extents_of(k.id)));
+            self.items.extend_from_slice(&item);
+            self.entries += 1;
+        }
+        // M15 PR `m15-hashes`: the kept entries' file hashes (section 4) come from `r` here, and
+        // seed whole-file dedup, as on the rewrite path's copy.
+        Ok(Copied {
+            rest: Vec::new(),
+            copied: keep.len() as u64,
+            recompressed: 0,
+        })
+    }
+}
+
+/// The most raw bytes a cell of `opts` holds, checked.
+fn cell_size(opts: &BhiveWriteOptions) -> Result<u32> {
+    let cell_size = opts.cell_size.unwrap_or(opts.level.cell_size());
+    if cell_size == 0 || cell_size > MAX_CELL {
+        return Err(Error::invalid_args(format!(
+            "bhive: a cell of {cell_size} bytes; cells hold 1 byte to 256 MiB"
+        )));
+    }
+    Ok(cell_size)
 }
 
 /// The chunks of a file's bytes, when the level shares them.
@@ -1132,6 +1264,9 @@ impl ArchiveWriter for BhiveWriter {
         keep: &[Keep],
         cx: &mut dyn Ctx,
     ) -> Result<Copied> {
+        if self.in_place.is_some() {
+            return self.keep_in_place(source, keep);
+        }
         let empty = self.sealed == 0 && self.cell.is_empty() && self.entries == 0;
         let Some(r) = source.as_any_mut().downcast_mut::<BhiveReader>() else {
             return Ok(Copied::nothing(keep));

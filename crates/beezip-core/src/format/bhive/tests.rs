@@ -155,10 +155,19 @@ fn a_file_added_to_in_place_reads() {
     assert_eq!(read(&mut r, 3).unwrap(), b"hello bee world");
     assert!(r.cells[2].offset > first.len() as u64);
 
-    // Without its last footer the records still list everything, the old index stepped over.
+    // Without its last footer, the version before it is read, and said so (docs/bhive.md §3.3).
     let cut = &bytes[..bytes.len() - 1];
-    assert_eq!(open(cut).err().map(|e| e.kind), Some(ErrorKind::Corrupt));
-    let (mut r, cx) = open_with(cut, &recovering()).unwrap();
+    let (r, cx) = open_with(cut, &OpenOptions::default()).unwrap();
+    assert_eq!(r.entries.len(), 6);
+    assert_eq!(r.cut_short(), Some((cut.len() - first.len()) as u64));
+    assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
+    assert!(r.recovered().is_none());
+    // With its first footer damaged too, no version is complete: the records still list
+    // everything (§8), the old index stepped over.
+    let mut cut = cut.to_vec();
+    cut[first.len() - 1] ^= 1;
+    assert_eq!(open(&cut).err().map(|e| e.kind), Some(ErrorKind::Corrupt));
+    let (mut r, cx) = open_with(&cut, &recovering()).unwrap();
     assert!(r.recovered().is_some());
     assert_eq!(cx.warnings.len(), 1, "{:?}", cx.warnings);
     assert_eq!(r.entries.len(), 7);

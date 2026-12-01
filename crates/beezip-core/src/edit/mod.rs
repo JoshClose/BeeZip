@@ -1,8 +1,9 @@
-//! Editing (docs/M5.md §3). Nothing writes into an archive: every edit writes a new one beside
-//! it and swaps it in ([`swap`]). [`rewrite`] writes an archive from a source's entries, copied
-//! as they are where the writer can ([`crate::ArchiveWriter::copy_from`]) and decoded
-//! otherwise ([`generic`]), then new files from disk. [`edit`] adds, removes or renames entries
-//! of an archive; [`convert`] writes its entries to another.
+//! Editing (docs/M5.md §3). An edit writes a new archive beside the old one and swaps it in
+//! ([`swap`]), except a `.bhive`'s, which is added to in place when it keeps its level and its
+//! keys (docs/M15.md §3). [`rewrite`] writes an archive from a source's entries, copied as they
+//! are where the writer can ([`crate::ArchiveWriter::copy_from`]) and decoded otherwise
+//! ([`generic`]), then new files from disk. [`edit`] adds, removes or renames entries of an
+//! archive; [`convert`] writes its entries to another.
 
 pub mod generic;
 pub mod sign;
@@ -19,7 +20,7 @@ use crate::{
     format::{
         ArchiveReader, ArchiveWriter, Encryption, Entry, EntryKind, FormatId, Keep, NewEntry,
         NewKind, Selection,
-        bhive::BhiveReader,
+        bhive::{BhiveReader, append::Append},
         caps_for, link_target, normalize,
         sevenz::SevenZReader,
         zip::{ZipReader, ZipWriter},
@@ -431,13 +432,20 @@ pub fn editable(name: &str, opened: &mut Opened, cx: &mut dyn Ctx) -> Result<Arc
             )));
         }
     };
-    if let Some(b) = opened.reader.as_any_mut().downcast_mut::<BhiveReader>()
-        && b.recovered().is_some()
-    {
-        return Err(Error::unsupported(format!(
-            "{name} is incomplete: it is listed from what is left of it. Extract that, and \
-             create the archive again."
-        )));
+    if let Some(b) = opened.reader.as_any_mut().downcast_mut::<BhiveReader>() {
+        if b.recovered().is_some() {
+            return Err(Error::unsupported(format!(
+                "{name} is incomplete: it is listed from what is left of it. Extract that, and \
+                 create the archive again."
+            )));
+        }
+        // What the cut-short edit left would be in the way of the next one (docs/M15.md §3).
+        if b.cut_short().is_some() {
+            return Err(Error::unsupported(format!(
+                "{name}'s last edit was cut short. Repair it first (`repair`), which cuts off \
+                 what that edit left, then edit it."
+            )));
+        }
     }
     if let Some(z) = opened.reader.as_any_mut().downcast_mut::<ZipReader>()
         && z.has_duplicate_names()
@@ -805,6 +813,11 @@ pub fn edit(
     opts: &EditOptions,
     cx: &mut dyn Ctx,
 ) -> Result<EditReport> {
+    if opts.open.version.is_some() {
+        return Err(Error::invalid_args(
+            "an earlier version of an archive can't be edited: only the current one",
+        ));
+    }
     let target = swap::Target::check(archive)?;
     let name = target.name.clone();
     let mut opened = open(&target.path, &opts.open, cx)?;
@@ -853,6 +866,8 @@ pub fn edit(
     let unencrypted = matches!(op, EditOp::Add(a) if a.unencrypted);
     let info = opened.reader.info(cx)?;
     let encrypted = info.encryption != Encryption::None;
+    // A .bhive that keeps its level and its keys is added to in place (docs/M15.md §3).
+    let mut in_place = false;
     match &mut spec {
         WriteSpec::Zip(o) => {
             if unencrypted {
@@ -885,6 +900,7 @@ pub fn edit(
             // No level was chosen: the archive keeps the one it was made at.
             let r = opened.reader.as_any_mut().downcast_mut::<BhiveReader>();
             let own = r.as_ref().and_then(|r| r.level());
+            in_place = r.is_some() && o.protection.is_none() && (o.inherit || own == Some(o.level));
             if let (true, Some(level)) = (o.inherit, own) {
                 o.level = level;
             }
@@ -906,6 +922,26 @@ pub fn edit(
         report.unencrypted = new_files;
     }
 
+    if let (true, WriteSpec::Bhive(o)) = (in_place, &spec) {
+        let replaced = replaced(&entries, &plan.items);
+        let Some(r) = opened.reader.as_any_mut().downcast_mut::<BhiveReader>() else {
+            return Err(Error::new(ErrorKind::Io, "bhive: no archive to add to"));
+        };
+        let append = Append::start(&target.path, &name, &target.stamp, r)?;
+        let writer = append.writer(r, o, &replaced, cx)?;
+        let written = rewrite(&mut *opened.reader, &plan.items, writer, true, cx)?;
+        report.bytes_after = append.done()?;
+        report.copied = written.copied;
+        report.recompressed = written.recompressed;
+        report.in_place = true;
+        report.earlier_bytes = opened
+            .reader
+            .as_any_mut()
+            .downcast_mut::<BhiveReader>()
+            .and_then(|r| r.earlier_bytes_now(cx).ok());
+        return Ok(report);
+    }
+
     let partial = target.partial()?;
     let writer = file_writer(&spec, partial.try_clone()?, &target.path)?;
     let written = rewrite(&mut *opened.reader, &plan.items, writer, true, cx)?;
@@ -914,7 +950,36 @@ pub fn edit(
     report.recompressed = written.recompressed;
     target.swap(partial, cx)?;
     report.bytes_after = fs::metadata(&target.path).map(|m| m.len()).unwrap_or(0);
+    // A .bhive written anew has one version, and nothing only earlier ones use.
+    if kind == ArchiveKind::Bhive {
+        report.earlier_bytes = Some(0);
+    }
     Ok(report)
+}
+
+/// The files of `entries` that `items` replace with new files of the same path: what a changed
+/// file's new version dedups against when the archive is added to in place (docs/M15.md §5).
+fn replaced(entries: &[Entry], items: &[Item]) -> Vec<usize> {
+    let kept: HashSet<usize> = items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Keep(k) => Some(k.id),
+            Item::New(_) => None,
+        })
+        .collect();
+    let new: HashSet<String> = items
+        .iter()
+        .filter_map(|i| match i {
+            Item::New(p) if p.entry.kind == NewKind::File => Some(key(&p.entry.path)),
+            _ => None,
+        })
+        .collect();
+    entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::File && !kept.contains(&e.id))
+        .filter(|e| new.contains(&key(&e.path)))
+        .map(|e| e.id)
+        .collect()
 }
 
 /// Warns that an edit of `name`, a `.bhive` with `signatures`, drops them (docs/M14.md §11).

@@ -29,6 +29,7 @@ use super::{
         TAG_LEN,
         envelope::{KeyBlock, Unlocked},
     },
+    history,
     layout::{
         self, CELL_TAG, Cell, Coder, Extent, FOOTER_LEN, HEADER_LEN, INDEX_HEAD_LEN, INDEX_TAG,
         Index, IndexHead, Items, Kind, RECORD_LEN, Record, SEALED_CELL_HEAD_LEN, SEALED_CELL_TAG,
@@ -79,18 +80,47 @@ fn memory_limit(what: &str, need: u64, limits: &Limits) -> Result<()> {
     Ok(())
 }
 
-/// The index, found from the footer and checked, and its signatures checked against it.
-fn read_index(
-    input: &mut Input,
-    header: &[u8; HEADER_LEN],
-    limits: &Limits,
-    unlocked: Option<&Unlocked>,
-    key_block_len: u64,
-) -> Result<(Index, sign::Checked)> {
-    if let Some(unlocked) = unlocked {
-        return read_sealed_index(input, header, limits, unlocked, key_block_len);
+/// What a version of the archive is read with: the header, and an encrypted archive's keys and
+/// where its key block ends.
+pub(super) struct Frame<'a> {
+    pub header: &'a [u8; HEADER_LEN],
+    pub limits: &'a Limits,
+    pub unlocked: Option<&'a Unlocked>,
+    pub key_block_len: u64,
+}
+
+impl Frame<'_> {
+    /// Where cell blocks may start: after the header, or after the key block.
+    pub fn start(&self) -> u64 {
+        HEADER_LEN as u64 + self.key_block_len
     }
-    let len = input.len();
+}
+
+/// Where a version of the archive lies in the file (docs/bhive.md §3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Place {
+    /// Where its index block starts.
+    pub index: u64,
+    /// The end of its footer: the file's length when the version was written.
+    pub end: u64,
+}
+
+/// A version's index, checked, its signatures checked against it, and where it lies.
+pub(super) struct Found {
+    pub index: Index,
+    pub checked: sign::Checked,
+    pub place: Place,
+}
+
+/// The index of the version whose footer ends at `end`, found from that footer and checked, and
+/// its signatures checked against it. For the current version `end` is the file's length; an
+/// earlier one's index names only cells before its own index block (docs/bhive.md §6.3).
+pub(super) fn read_index(input: &mut Input, frame: &Frame<'_>, end: u64) -> Result<Found> {
+    if let Some(unlocked) = frame.unlocked {
+        return read_sealed_index(input, frame, unlocked, end);
+    }
+    let (header, limits) = (frame.header, frame.limits);
+    let len = end.min(input.len());
     let least = (HEADER_LEN + INDEX_HEAD_LEN + FOOTER_LEN) as u64;
     if len < least {
         return Err(bad("the file is too short to hold an index"));
@@ -115,8 +145,15 @@ fn read_index(
     let stored = read_at(input, offset + INDEX_HEAD_LEN as u64, head.stored as usize)?;
     let raw = index_raw(&head, stored)?;
     let index = layout::parse_index(&raw, offset, limits.max_entries)?;
-    let report = sign::checked(header, &raw, &index);
-    Ok((index, report))
+    let checked = sign::checked(header, &raw, &index);
+    Ok(Found {
+        index,
+        checked,
+        place: Place {
+            index: offset,
+            end: len,
+        },
+    })
 }
 
 /// An index's raw bytes from its stored ones, checked.
@@ -138,17 +175,17 @@ fn u64_of(b: &[u8]) -> u64 {
     u64::from_le_bytes(w)
 }
 
-/// An encrypted archive's index (docs/bhive.md §12.7): the `BHIE` block the footer points to,
-/// opened, then read as §5's index block with a sealed table.
+/// An encrypted archive's index (docs/bhive.md §12.7): the `BHIE` block the footer ending at
+/// `end` points to, opened, then read as §5's index block with a sealed table.
 fn read_sealed_index(
     input: &mut Input,
-    header: &[u8; HEADER_LEN],
-    limits: &Limits,
+    frame: &Frame<'_>,
     unlocked: &Unlocked,
-    key_block_len: u64,
-) -> Result<(Index, sign::Checked)> {
-    let len = input.len();
-    let start = HEADER_LEN as u64 + key_block_len;
+    end: u64,
+) -> Result<Found> {
+    let (header, limits) = (frame.header, frame.limits);
+    let len = end.min(input.len());
+    let start = frame.start();
     let least = start + (SEALED_INDEX_HEAD_LEN + TAG_LEN + INDEX_HEAD_LEN + FOOTER_LEN) as u64;
     if len < least {
         return Err(bad("the file is too short to hold a sealed index"));
@@ -186,8 +223,15 @@ fn read_sealed_index(
     if let Some(body) = index.section(layout::SECTION_SLOTS) {
         unlocked.set_descriptions(body);
     }
-    let report = sign::checked(header, &raw, &index);
-    Ok((index, report))
+    let checked = sign::checked(header, &raw, &index);
+    Ok(Found {
+        index,
+        checked,
+        place: Place {
+            index: offset,
+            end: len,
+        },
+    })
 }
 
 /// What the records before the cells still list (docs/bhive.md §8): the cells that are whole,
@@ -758,18 +802,24 @@ pub struct BhiveReader {
     /// Each entry's times as its item has them: a system's own time can't hold every one
     /// (Windows keeps 100 ns, and nothing before 1601), and an edit must keep them all.
     pub(super) stamps: Vec<(Option<Stamp>, Option<Stamp>)>,
+    /// The file's header, and an encrypted archive's key block length: what reading another
+    /// version of it takes.
+    pub(super) header: [u8; HEADER_LEN],
+    pub(super) key_block_len: u64,
+    /// Where the open version lies; `None` for an archive listed from its records.
+    pub(super) place: Option<Place>,
+    /// Its section 7: the version before it, and when it was written (docs/bhive.md §6.3).
+    pub(super) previous: Option<(u64, Stamp)>,
+    /// Bytes after the last complete version, when the last edit was cut short (§3.3).
+    pub(super) cut_short: Option<u64>,
+    /// Every version from the current one back, the first first, once followed; and the open
+    /// one's number among them.
+    pub(super) chain: Option<Vec<history::Link>>,
+    pub(super) number: Option<u32>,
 }
 
 impl BhiveReader {
     pub fn open(source: Source, cx: &mut dyn Ctx) -> Result<Self> {
-        // Earlier versions: M15 PR `m15-append` reads them (docs/bhive.md §6.3).
-        if let Some(n) = source.version
-            && n != 1
-        {
-            return Err(Error::invalid_args(format!(
-                "this archive has no version {n}: it has 1"
-            )));
-        }
         let mut input = source.input()?;
         if input.len() < HEADER_LEN as u64 {
             return Err(bad("the file is too short to be a .bhive"));
@@ -788,14 +838,60 @@ impl BhiveReader {
         } else {
             (None, 0)
         };
-        let (index, recovered, checked) = match read_index(
-            &mut input,
-            &head,
-            &source.limits,
-            unlocked.as_deref(),
+        let frame = Frame {
+            header: &head,
+            limits: &source.limits,
+            unlocked: unlocked.as_deref(),
             key_block_len,
-        ) {
-            Ok((index, checked)) => (index, None, checked),
+        };
+        let len = input.len();
+        // The file ends in the current version; or an edit in place was cut short, and the
+        // last complete version is read, said so (docs/bhive.md §3.3).
+        let mut cut_short = None;
+        let current = match read_index(&mut input, &frame, len) {
+            Err(e) if e.kind == ErrorKind::Corrupt => {
+                match history::last_complete(&mut input, &frame, cx)? {
+                    Some(found) => {
+                        let after = len - found.place.end;
+                        cx.warn(history::cut_short_note(after));
+                        cut_short = Some(after);
+                        Ok(found)
+                    }
+                    None => Err(e),
+                }
+            }
+            other => other,
+        };
+        // An earlier version: the chain of section 7 is followed from the current one to
+        // number them (§6.3).
+        let (mut chain, mut number) = (None, None);
+        let current = match (current, source.version) {
+            (Ok(found), Some(n)) => {
+                let links = history::chain(&mut input, &frame, &found, cx)?;
+                let count = links.len() as u32;
+                if n == 0 || n > count {
+                    return Err(Error::invalid_args(format!(
+                        "this archive has no version {n}: it has {count}, from 1"
+                    )));
+                }
+                let found = match n == count {
+                    true => found,
+                    false => read_index(&mut input, &frame, links[n as usize - 1].place.end)?,
+                };
+                (chain, number) = (Some(links), Some(n));
+                Ok(found)
+            }
+            (Err(e), Some(n)) if e.kind == ErrorKind::Corrupt => {
+                return Err(Error::corrupt(format!(
+                    "{}: the archive has no complete version, so there is no version {n} to \
+                     open. Opened with `recover`, it lists what is left of it.",
+                    e.message
+                )));
+            }
+            (current, _) => current,
+        };
+        let (index, recovered, checked, place) = match current {
+            Ok(found) => (found.index, None, found.checked, Some(found.place)),
             Err(e) if e.kind == ErrorKind::Corrupt && source.recover => {
                 let sealed = unlocked.as_deref().map(|u| (u, key_block_len));
                 let (cells, items, ids) = recover(&mut input, &source.limits, sealed, cx)?;
@@ -811,7 +907,7 @@ impl BhiveReader {
                     ids,
                     ..Index::default()
                 };
-                (index, Some(e.message), sign::Checked::default())
+                (index, Some(e.message), sign::Checked::default(), None)
             }
             Err(e) if e.kind == ErrorKind::Corrupt => {
                 return Err(Error::corrupt(format!(
@@ -822,6 +918,9 @@ impl BhiveReader {
             }
             Err(e) => return Err(e),
         };
+        let previous = index
+            .section(layout::SECTION_PREVIOUS)
+            .and_then(layout::parse_previous);
         let (entries, spans) = entries_of(&index.items, &index.cells);
         let stamps = index
             .items
@@ -852,7 +951,19 @@ impl BhiveReader {
             input: Some(input),
             touched: Counter::new(),
             stamps,
+            header: head,
+            key_block_len,
+            place,
+            previous,
+            cut_short,
+            chain,
+            number,
         })
+    }
+
+    /// Where the open version lies, unless the archive was listed from its records.
+    pub(super) fn place(&self) -> Option<Place> {
+        self.place
     }
 
     /// The archive's signatures, checked when it was opened (docs/bhive.md §13). Whether to
@@ -1013,7 +1124,7 @@ impl BhiveReader {
         threads.min(fit).max(1)
     }
 
-    fn input(&mut self) -> Result<&mut Input> {
+    pub(super) fn input(&mut self) -> Result<&mut Input> {
         if self.input.is_none() {
             self.input = Some(self.source.input()?);
         }
