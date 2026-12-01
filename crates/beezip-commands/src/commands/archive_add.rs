@@ -16,9 +16,10 @@ use crate::{
 
 /// Add files and folders to an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio
 /// under any codec). Each input is stored under its own name, as `archive.create` stores them, in `dir` if
-/// given; an ar holds files only. The archive
-/// isn't written in place: a new one is written beside it and swapped in, so a failed or
-/// cancelled add leaves it as it was. Entries that stay are copied without decoding. An archive
+/// given; an ar holds files only. A .bhive is added to in place: the new files and an index are
+/// appended, and the version before stays readable (`archive.versions`). Any other archive is
+/// written anew beside it and swapped in, its entries copied without decoding. Either way a
+/// failed or cancelled add leaves it as it was. An archive
 /// whose entries are encrypted needs a password for the new files, unless `unencrypted`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]

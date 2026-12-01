@@ -10,11 +10,18 @@ Commands:
   version       Show the BeeZip version and build information.
   add           Add files and folders to an archive (zip, bhive, 7z, tar, cpio and ar, and tar and
                 cpio under any codec). Each input is stored under its own name, as `archive.create`
-                stores them, in `dir` if given; an ar holds files only. The archive isn't written in
-                place: a new one is written beside it and swapped in, so a failed or cancelled add
-                leaves it as it was. Entries that stay are copied without decoding. An archive whose
-                entries are encrypted needs a password for the new files, unless `unencrypted`.
-                [alias: a]
+                stores them, in `dir` if given; an ar holds files only. A .bhive is added to in
+                place: the new files and an index are appended, and the version before stays
+                readable (`archive.versions`). Any other archive is written anew beside it and
+                swapped in, its entries copied without decoding. Either way a failed or cancelled
+                add leaves it as it was. An archive whose entries are encrypted needs a password for
+                the new files, unless `unencrypted`. [alias: a]
+  compact       Write a .bhive again without what only its earlier versions use: edits append to a
+                .bhive and keep each version before them readable, so it grows until it's compacted.
+                Keeps the latest `keep_versions` earlier versions (none by default), each reading as
+                it did. A new file is written beside it and swapped in, as an edit of another format
+                is; the cells it keeps are copied as they are. An archive with nothing to drop is
+                left as it is.
   convert       Write an archive's entries to a new archive in another format, or with other
                 options: zip, bhive, 7z, tar, cpio, ar, cab, ISO, squashfs or DMG, tar and cpio
                 under a codec too, from any archive BeeZip reads (RAR, packages, disk images and
@@ -51,18 +58,22 @@ Commands:
                 quantum computers. Needs a way in: the archive's descriptions of its ways in are
                 encrypted too.
   remove        Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio
-                under any codec). A folder takes everything under it. A new archive is written
-                beside the old one and swapped in, so a failed or cancelled removal leaves it as it
-                was; the entries that stay are copied without decoding, except the rest of a 7z
-                solid block that loses one, and what is left of a .bhive cell that lost more than
-                half its bytes, which are encoded again. Fails with `NotFound` when nothing matches.
-                [alias: d]
+                under any codec). A folder takes everything under it. A .bhive gets a new index
+                appended, and its bytes stay in the file for the versions before (`archive.compact`
+                drops them). Any other archive is written anew beside it and swapped in, the entries
+                that stay copied without decoding, except the rest of a 7z solid block that loses
+                one. Either way a failed or cancelled removal leaves it as it was. Fails with
+                `NotFound` when nothing matches. [alias: d]
   rename        Rename an entry of an archive, or a folder and everything under it (zip, bhive, 7z,
                 tar, cpio and ar, and tar and cpio under any codec). `to` is the new full path, so a
                 rename can also move an entry. The new name mustn't be taken, unless only its case
                 differs. Entries are copied without decoding, encrypted ones included; renamed names
-                are stored in UTF-8. A new archive is written beside the old one and swapped in.
-                [alias: rn]
+                are stored in UTF-8. A .bhive gets a new index appended; any other archive is
+                written anew beside the old one and swapped in. [alias: rn]
+  repair        Cut a .bhive back to its last complete version, after an edit in place was cut short
+                (the program was killed, or the machine lost power while it appended). What the
+                cut-short edit wrote is lost; the archive as it was before it is kept. An archive
+                that ends in a complete version is left as it is.
   sign          Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who
                 made the archive's contents and that they haven't changed since; changing who can
                 open it keeps it, changing the contents drops it. Signing reads every cell once, to
@@ -76,6 +87,10 @@ Commands:
                 (yourself, a contact, or a certificate the system trusts). Fails with
                 `SignatureRequired` when the archive isn't signed that way or changed after it was
                 signed, and `Corrupt` when a cell doesn't match the digest that was signed.
+  versions      List the versions of a .bhive that was edited in place: each edit appends to the
+                file and keeps the version before it readable, until `archive.compact` drops them.
+                Says when an edit was cut short. `version` on `archive.list`, `archive.extract`,
+                `archive.test`, `archive.info` and `archive.verify` reads an earlier one.
   bench         Benchmark the codecs: compress and decompress a sample in memory with each codec at
                 the levels and thread counts of a grid, and report the size, the speed and the
                 memory each way. Every round trip is checked against the sample; one that doesn't

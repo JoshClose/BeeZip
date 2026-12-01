@@ -1306,8 +1306,10 @@ fn index_of(data: &[u8]) -> Option<(Vec<u8>, u64)> {
     Some((raw, offset))
 }
 
-// Editing (docs/M13.md §5, decision 14): an edit writes a new archive, copying the cells it
-// keeps as they are stored and storing again what is left of a cell that lost most of its bytes.
+// Editing (docs/M13.md §5, decision 14; docs/M15.md §3): an edit that keeps the archive's level
+// and keys appends to it, leaving its cells where they are; compacting, and an edit that changes
+// the level, write a new archive, copying the cells kept as they are stored and storing again
+// what is left of a cell that lost most of its bytes.
 
 fn edit_spec(cell_size: u32) -> WriteSpec {
     spec(Level::Balanced, 2, Some(cell_size))
@@ -1334,6 +1336,16 @@ fn rename(from: &str, to: &str) -> beezip_core::EditOp {
         from: from.into(),
         to: to.into(),
     }
+}
+
+/// Compacts `archive`: what only earlier versions use is dropped.
+fn compact(archive: &Path) -> beezip_core::format::bhive::CompactReport {
+    beezip_core::format::bhive::compact(
+        archive,
+        &beezip_core::format::bhive::CompactOptions::default(),
+        &mut SimpleCtx::new(),
+    )
+    .unwrap()
 }
 
 /// Every file of an archive, by path.
@@ -1480,8 +1492,9 @@ fn an_edit_keeps_the_archives_level() {
     assert_eq!(level(&archive), Some(Level::Fast));
 }
 
-/// A cell that keeps at least half its bytes is copied with the dead ones; one that keeps less
-/// is decoded and what is left stored again; one that keeps nothing is dropped.
+/// A remove in place writes an index and nothing else. Compacting then copies a cell that keeps
+/// at least half its bytes with the dead ones, decodes one that keeps less and stores what is
+/// left again, and drops one that keeps nothing.
 #[test]
 fn a_remove_copies_drops_or_stores_again() {
     let root = tempfile::tempdir().unwrap();
@@ -1496,9 +1509,21 @@ fn a_remove_copies_drops_or_stores_again() {
         8 << 10,
     );
     assert_eq!(r.removed, 3);
+    assert!(r.in_place, "{r:?}");
     for gone in ["in/f1.bin", "in/f4.bin", "in/f5.bin"] {
         want.remove(gone);
     }
+    assert_eq!(contents(&archive), want);
+    // In place: every cell where it was, an index after the old footer.
+    assert_eq!(stored_cells(&archive), before);
+    let grown = fs::metadata(&archive).unwrap().len();
+    assert_eq!(grown, r.bytes_after);
+    assert!(grown > size && grown < size + 1000, "{size} → {grown}");
+    // The emptied cell, and the first index and footer.
+    assert!(r.earlier_bytes.unwrap() > 6000, "{r:?}");
+
+    let c = compact(&archive);
+    assert_eq!((c.bytes_before, c.versions), (grown, 1));
     assert_eq!(contents(&archive), want);
     let after = stored_cells(&archive);
     assert_eq!(after.len(), before.len() - 1, "the emptied cell is gone");
@@ -1507,8 +1532,8 @@ fn a_remove_copies_drops_or_stores_again() {
             .iter()
             .all(|(sum, data)| before.get(sum) == Some(data))
     );
-    assert_eq!(r.recompressed, 0);
     let smaller = fs::metadata(&archive).unwrap().len();
+    assert_eq!(smaller, c.bytes_after);
     assert!(smaller < size - 5000, "{smaller} of {size}");
 
     // A big file and a small one in one cell: without the big one, the small one's bytes are
@@ -1527,7 +1552,9 @@ fn a_remove_copies_drops_or_stores_again() {
     create(&archive, &input, &edit_spec(8 << 10));
     let before = stored_cells(&archive);
     let r = edit(&archive, &remove(&["two/a big.bin"]), 8 << 10);
-    assert_eq!((r.removed, r.recompressed), (1, 1), "{r:?}");
+    assert_eq!((r.removed, r.recompressed), (1, 0), "{r:?}");
+    assert_eq!(stored_cells(&archive), before);
+    compact(&archive);
     let after = stored_cells(&archive);
     assert!(after.len() == before.len() && after != before);
     let got = contents(&archive);
@@ -1619,8 +1646,8 @@ fn an_edit_keeps_times_exactly() {
     assert_eq!(after[3].modified, Some((1_767_225_600, 1)));
 }
 
-/// After edits the records still list every entry, in order, each in a record no earlier than
-/// its bytes: cut anywhere, the edited archive recovers a first part of its entries, whole.
+/// After edits and compacting, the records still list every entry, in order, each in a record no
+/// earlier than its bytes: cut anywhere, the archive recovers a first part of its entries, whole.
 #[test]
 fn an_edited_archive_still_recovers() {
     let root = tempfile::tempdir().unwrap();
@@ -1641,7 +1668,10 @@ fn an_edited_archive_still_recovers() {
         }),
         8 << 10,
     );
+    let edited = contents(&archive);
+    compact(&archive);
     let whole = contents(&archive);
+    assert_eq!(whole, edited);
     let all: Vec<String> = reader(&archive, &OpenOptions::default())
         .entries(&mut SimpleCtx::new())
         .unwrap()
@@ -2011,25 +2041,37 @@ fn edit_sealed(archive: &Path, op: &beezip_core::EditOp) -> beezip_core::EditRep
     .unwrap()
 }
 
-/// An edit keeps the file key, the key id and every slot byte for byte, with a new archive id,
-/// and copies the cells it keeps sealed as they are (docs/M14.md decision 7).
+/// An edit in place keeps the key block as it is, archive id and all (docs/bhive.md §12.2); one
+/// that writes a new file (compacting) keeps the file key, the key id and every slot byte for
+/// byte, with a new archive id. Both keep the cells sealed as they are (docs/M14.md decision 7).
 #[test]
 fn edits_keep_the_key_and_the_slots() {
     let root = tempfile::tempdir().unwrap();
     let (archive, mut want) = ten_sealed(root.path());
     let before = slots(&archive);
     let key = key_block(&archive);
+    let start = fs::read(&archive).unwrap()[..16 + key.len()].to_vec();
     let cells = sealed_cells(&archive, HONEY);
 
-    edit_sealed(&archive, &rename("in/f3.bin", "in/three.bin"));
+    let r = edit_sealed(&archive, &rename("in/f3.bin", "in/three.bin"));
+    assert!(r.in_place);
     let moved = want.remove("in/f3.bin").unwrap();
     want.insert("in/three.bin".into(), moved);
+    assert_eq!(contents_as(&archive, Some(HONEY)), want);
+    assert_eq!(fs::read(&archive).unwrap()[..start.len()], start[..]);
+    // Every cell, sealed bytes and all.
+    assert_eq!(sealed_cells(&archive, HONEY), cells);
+    beezip_core::format::bhive::compact(
+        &archive,
+        &beezip_core::format::bhive::CompactOptions::default(),
+        &mut ctx(Some(HONEY)),
+    )
+    .unwrap();
     assert_eq!(contents_as(&archive, Some(HONEY)), want);
     assert_eq!(slots(&archive), before);
     let after = key_block(&archive);
     assert_eq!(after.key_id, key.key_id);
     assert_ne!(after.archive_id, key.archive_id);
-    // Every cell, sealed bytes and all.
     assert_eq!(sealed_cells(&archive, HONEY), cells);
 
     edit_sealed(&archive, &remove(&["in/f0.bin", "in/f1.bin"]));

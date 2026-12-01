@@ -13,15 +13,17 @@ use crate::{
 
 /// Write a .bhive again without what only its earlier versions use: edits append to a .bhive
 /// and keep each version before them readable, so it grows until it's compacted. Keeps the
-/// latest `keep_versions` earlier versions (none by default). A new file is written beside it
-/// and swapped in, as an edit of another format is; the cells it keeps are copied as they are.
+/// latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+/// is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+/// copied as they are. An archive with nothing to drop is left as it is.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]
 pub struct ArchiveCompactInput {
     /// The archive.
     pub archive: PathBuf,
-    /// Earlier versions to keep, the latest of them [default: 0, only the current one].
+    /// Earlier versions to keep, the latest of them [default: 0, only the current one]. A signed
+    /// version whose cells move loses its signatures, and compacting says which.
     #[arg(long, value_name = "N")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_versions: Option<u32>,
@@ -50,8 +52,7 @@ pub struct ArchiveCompact;
 impl Command for ArchiveCompact {
     const NAME: &'static str = "archive.compact";
     const EFFECT: Effect = Effect::Destructive;
-    // M15 (docs/M15.md §8): on no surface until `m15-append` builds it.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    const SURFACES: Surfaces = Surfaces::ALL;
     const CLI: Option<CliSpec> = Some(CliSpec {
         name: "compact",
         aliases: &[],
@@ -99,6 +100,12 @@ impl Command for ArchiveCompact {
     }
 
     fn human(out: &ArchiveCompactOutput) -> Option<String> {
+        if out.bytes_before == out.bytes_after {
+            return Some(format!(
+                "{} has no earlier versions or unused bytes: nothing to compact",
+                out.archive.display()
+            ));
+        }
         Some(format!(
             "Compacted {}: {} → {}, {} {}",
             out.archive.display(),

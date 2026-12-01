@@ -1,0 +1,49 @@
+Write a .bhive again without what only its earlier versions use: edits append to a .bhive
+and keep each version before them readable, so it grows until it's compacted. Keeps the
+latest `keep_versions` earlier versions (none by default), each reading as it did. A new file
+is written beside it and swapped in, as an edit of another format is; the cells it keeps are
+copied as they are. An archive with nothing to drop is left as it is.
+
+Usage: beezip compact [OPTIONS] <ARCHIVE>
+
+Arguments:
+  <ARCHIVE>
+          The archive
+
+Options:
+      --keep-versions <N>
+          Earlier versions to keep, the latest of them [default: 0, only the current one]. A signed
+          version whose cells move loses its signatures, and compacting says which
+
+  -p, --password <PASSWORD>
+          The password or recovery key that opens it, if none of your keys does
+
+      --threads <THREADS>
+          Compression threads, for cells that are encoded again; 0 is one per core [default: from
+          config]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Global options:
+      --output <FORMAT>
+          How to print results; ndjson streams every job event
+
+          Possible values:
+          - human:  Text for people
+          - json:   One JSON document on stdout: the output, or `{"error": {...}}`
+          - ndjson: Every job event as a JSON line on stdout, ending with `Finished`, `Failed` or
+            `Cancelled`
+          
+          [default: human]
+
+  -i, --identity <FILE>
+          A key file that opens encrypted .bhive archives (age identities, PEM and PKCS #8 keys,
+          .pfx files on Windows and macOS); repeatable
+
+      --password-stdin
+          Read the password or recovery key from the first line of stdin, where other programs can't
+          see it as they can the command line
+
+  -q, --quiet
+          No progress bars or info messages; warnings still print
