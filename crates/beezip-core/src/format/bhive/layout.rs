@@ -172,7 +172,7 @@ impl Cell {
 }
 
 /// A run of a file's bytes in one cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Extent {
     pub cell: u32,
     pub offset: u32,

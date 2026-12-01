@@ -292,21 +292,34 @@ fn the_archive_is_the_same_however_many_threads_write_it() {
     }
 }
 
-/// Repeated content is stored once from Fast up, and not at None.
+/// Repeated content is stored once from Fast up, and not at None; a whole file that repeats
+/// another is stored once at every level (docs/bhive.md §10).
 #[test]
 fn repeated_content_is_stored_once() {
     let content = noise(600_000, 21);
-    let files: Vec<_> = (0..5)
+    let copies: Vec<_> = (0..5)
         .map(|i| file(&format!("copy{i}.bin"), content.clone()))
         .collect();
-    let size = |level| {
-        let root = round_trip(&files, &spec(level, 2, None));
+    // Each the content with a few bytes of its own in front: no two files are the same.
+    let shifted: Vec<_> = (0..5)
+        .map(|i| {
+            let mut data = vec![i as u8; 100];
+            data.extend_from_slice(&content);
+            file(&format!("shifted{i}.bin"), data)
+        })
+        .collect();
+    let size = |files: &[(String, Vec<u8>)], level| {
+        let root = round_trip(files, &spec(level, 2, None));
         let len = fs::metadata(root.join("out.bhive")).unwrap().len();
         fs::remove_dir_all(root).unwrap();
         len
     };
-    let none = size(Level::None);
-    let fast = size(Level::Fast);
+    for level in [Level::None, Level::Fast] {
+        let copies = size(&copies, level);
+        assert!(copies < 700_000, "{level:?}: {copies}");
+    }
+    let none = size(&shifted, Level::None);
+    let fast = size(&shifted, Level::Fast);
     assert!(none > 3_000_000, "{none}");
     assert!(fast < 700_000, "{fast}");
 }

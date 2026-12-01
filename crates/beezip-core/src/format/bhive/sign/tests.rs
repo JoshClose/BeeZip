@@ -35,6 +35,7 @@ use crate::{
             mldsa::{HybridKey, HybridSigner},
             sig,
         },
+        hashes::{SECTION_COMMENT, SECTION_FILE_HASHES},
         layout::{
             self, HEADER_LEN, INDEX_HEAD_LEN, IndexHead, RECORD_LEN, Record, checksum, parse_index,
         },
@@ -640,6 +641,62 @@ fn signatures_survive_a_change_of_layout() {
     );
 }
 
+/// Sections 4 and 6 are even: a signature covers each file's hash and the comment
+/// (docs/bhive.md §6.1, §6.2, §13.1), and they are read back as they were signed.
+#[test]
+fn the_file_hashes_and_the_comment_are_signed() {
+    let t = tree();
+    let WriteSpec::Bhive(mut o) = spec(Some(signing(vec![hybrid()]))) else {
+        panic!("a .bhive's spec")
+    };
+    o.comment = Some("Made by the bees.\nSigned.".into());
+    let path = t.dir.path().join("commented.bhive");
+    crate::ops::create(
+        &path,
+        &t.inputs,
+        &WriteSpec::Bhive(o),
+        &CreateOptions::default(),
+        &mut SimpleCtx::new(),
+    )
+    .unwrap();
+    let (r, report) = open_report(&path, &OpenOptions::default()).unwrap();
+    assert_eq!(statuses(&report), [Status::Valid]);
+    assert_eq!(r.comment(), Some("Made by the bees.\nSigned."));
+    for (id, input) in t.inputs.iter().enumerate() {
+        let data = std::fs::read(input).unwrap();
+        assert_eq!(
+            r.sha256(id),
+            Some(crate::format::bhive::hashes::sha256(&data))
+        );
+    }
+
+    let bytes = std::fs::read(&path).unwrap();
+    let (header, raw, index) = index_of(&bytes);
+    assert!(index.section(SECTION_FILE_HASHES).is_some());
+    let offset = layout::parse_footer(&bytes[bytes.len() - 16..]).unwrap();
+    let checked = |raw: &[u8]| {
+        let index = parse_index(raw, offset, None).unwrap();
+        statuses(&check(&header, raw, &index))
+    };
+    assert_eq!(checked(&raw), [Status::Valid]);
+    for (id, at) in [(SECTION_FILE_HASHES, 1), (SECTION_COMMENT, 0)] {
+        let mut sections = sections_of(&index);
+        sections.iter_mut().find(|s| s.0 == id).unwrap().1[at] ^= 1;
+        assert_eq!(
+            checked(&with_sections(&raw, &index, &sections)),
+            [Status::Invalid],
+            "section {id}"
+        );
+    }
+    // An odd section isn't covered: one added leaves the signature as it was.
+    let mut sections = sections_of(&index);
+    sections.push((7, vec![0; 9]));
+    assert_eq!(
+        checked(&with_sections(&raw, &index, &sections)),
+        [Status::Valid]
+    );
+}
+
 #[test]
 fn any_change_to_the_contents_fails_them() {
     let t = tree();
@@ -684,16 +741,19 @@ fn any_change_to_the_contents_fails_them() {
     changed.cells[2].param ^= 1;
     assert_eq!(statuses(&check(&header, &raw, &changed)), invalid);
 
-    // A digest in section 2, an even section added, the header's version.
+    // A digest in section 2, a file's hash in section 4 (docs/bhive.md §6.1), an even section
+    // added, the header's version.
+    for (id, at) in [(SECTION_DIGESTS, 40), (SECTION_FILE_HASHES, 5)] {
+        let mut sections = sections_of(&index);
+        sections.iter_mut().find(|s| s.0 == id).unwrap().1[at] ^= 1;
+        assert_eq!(
+            checked(&with_sections(&raw, &index, &sections)),
+            invalid,
+            "section {id}"
+        );
+    }
     let mut sections = sections_of(&index);
-    sections
-        .iter_mut()
-        .find(|s| s.0 == SECTION_DIGESTS)
-        .unwrap()
-        .1[40] ^= 1;
-    assert_eq!(checked(&with_sections(&raw, &index, &sections)), invalid);
-    let mut sections = sections_of(&index);
-    sections.push((4, b"new contents".to_vec()));
+    sections.push((8, b"new contents".to_vec()));
     assert_eq!(checked(&with_sections(&raw, &index, &sections)), invalid);
     let mut other = header;
     other[8] = 2;

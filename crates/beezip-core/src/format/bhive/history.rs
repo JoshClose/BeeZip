@@ -1,5 +1,5 @@
 //! A `.bhive`'s versions, file hashes, compacting and repair (docs/M15.md §3–§5; docs/bhive.md
-//! §3.3, §6.1, §6.3). `m15-hashes` fills in the file hashes.
+//! §3.3, §6.1, §6.3). The file hashes are section 4's (`hashes.rs`).
 //!
 //! - **Versions:** each index the file has ended with is one. Section 7 links each to the one
 //!   before it, and following that chain from the current one numbers them (§6.3).
@@ -631,8 +631,8 @@ impl BhiveReader {
     }
 
     /// The SHA-256 section 4 gives entry `id`'s bytes, when it has one (docs/bhive.md §6.1).
-    pub fn sha256(&self, _id: usize) -> Option<[u8; 32]> {
-        None
+    pub fn sha256(&self, id: usize) -> Option<[u8; 32]> {
+        self.hashes.get(id).copied().flatten()
     }
 }
 

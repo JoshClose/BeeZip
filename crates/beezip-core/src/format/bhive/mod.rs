@@ -14,9 +14,11 @@
 pub(crate) mod append;
 #[doc(hidden)]
 pub mod build;
+mod check;
 mod chunk;
 mod coder;
 pub mod crypt;
+pub mod hashes;
 mod history;
 pub mod layout;
 mod mem;

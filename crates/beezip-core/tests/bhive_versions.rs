@@ -327,10 +327,11 @@ fn rename_and_remove_write_only_an_index() {
     assert_eq!(reader_at(&e.archive, Some(3), None).cells().len(), second);
     assert_eq!(reader_at(&e.archive, Some(4), None).cells().len(), second);
     assert!(cells > second);
-    // The rename's and the remove's appends are an index block and a footer each.
+    // The rename's and the remove's appends are an index block and a footer each: four
+    // entries, three files' hashes, sections 1 and 7.
     for n in [2, 3] {
         let grew = e.lengths[n] - e.lengths[n - 1];
-        assert!(grew < 400, "version {}: {grew} bytes", n + 1);
+        assert!(grew < 600, "version {}: {grew} bytes", n + 1);
     }
 }
 
@@ -976,4 +977,120 @@ fn the_python_reader_reads_every_version() {
             run(&["test", "--version", &v], fx);
         }
     }
+}
+
+// File hashes and the comment (docs/bhive.md §6.1, §6.2) through edits in place.
+
+/// Each file's SHA-256 as section 4 gives it, by path, and whether every file has one.
+fn hashes_of(archive: &Path) -> BTreeMap<String, Option<String>> {
+    let mut r = reader_at(archive, None, None);
+    let entries = r.entries(&mut SimpleCtx::new()).unwrap().to_vec();
+    entries
+        .iter()
+        .filter(|e| e.kind == EntryKind::File)
+        .map(|e| {
+            let hex = r
+                .sha256(e.id)
+                .map(|h| h.iter().map(|b| format!("{b:02x}")).collect());
+            (e.path.clone(), hex)
+        })
+        .collect()
+}
+
+/// An edit in place keeps every kept file's hash, and gives the new ones theirs; a new file that
+/// is a copy of one the archive holds stores nothing (whole-file dedup across the edit).
+#[test]
+fn an_edit_in_place_keeps_the_hashes_and_finds_copies() {
+    let e = edited(&spec(Level::Balanced, 8 << 10), None);
+    let want: BTreeMap<String, Option<String>> = contents(&e.archive, None, None)
+        .into_iter()
+        .map(|(path, data)| (path, Some(sha256(&data))))
+        .collect();
+    assert_eq!(hashes_of(&e.archive), want);
+
+    // A copy of d.bin under another name: no new bytes, only a record for its entry.
+    let copies = e._root.path().join("copies");
+    write_tree(&copies, &[("same.bin", noise(9000, 4))]);
+    let cells_before = reader_at(&e.archive, None, None).cells().to_vec();
+    let r = edit(
+        &e.archive,
+        &add(&[copies.join("same.bin")], "in"),
+        &spec(Level::Balanced, 8 << 10),
+        None,
+    );
+    assert!(r.in_place && r.added == 1, "{r:?}");
+    let after = reader_at(&e.archive, None, None);
+    let new_cells = &after.cells()[cells_before.len()..];
+    assert!(new_cells.iter().all(|c| c.raw == 0), "{new_cells:?}");
+    let got = hashes_of(&e.archive);
+    assert_eq!(got["in/same.bin"], got["in/d.bin"]);
+    assert_eq!(got.len(), want.len() + 1);
+    assert!(got.values().all(Option::is_some));
+    assert_eq!(
+        contents(&e.archive, None, None)["in/same.bin"],
+        noise(9000, 4)
+    );
+}
+
+/// The comment survives an edit in place, and a comment given to an edit replaces it; an empty
+/// one clears it. Each version keeps the comment it was written with.
+#[test]
+fn the_comment_survives_an_edit_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join("in");
+    write_tree(
+        &input,
+        &[("a.txt", b"alpha".to_vec()), ("b.txt", b"bravo".to_vec())],
+    );
+    let archive = root.path().join("c.bhive");
+    let with = |comment: Option<&str>| match spec(Level::Fast, 8 << 10) {
+        WriteSpec::Bhive(o) => WriteSpec::Bhive(BhiveWriteOptions {
+            comment: comment.map(str::to_owned),
+            ..o
+        }),
+        _ => unreachable!(),
+    };
+    create(&archive, std::slice::from_ref(&input), &with(Some("first")));
+    let comment = |v: Option<u32>| reader_at(&archive, v, None).comment().map(str::to_owned);
+    assert_eq!(comment(None).as_deref(), Some("first"));
+    assert!(
+        edit(
+            &archive,
+            &rename("in/a.txt", "in/aa.txt"),
+            &with(None),
+            None
+        )
+        .in_place
+    );
+    assert_eq!(comment(None).as_deref(), Some("first"));
+    assert!(
+        edit(
+            &archive,
+            &remove(&["in/b.txt"]),
+            &with(Some("second")),
+            None
+        )
+        .in_place
+    );
+    assert_eq!(comment(None).as_deref(), Some("second"));
+    assert!(
+        edit(
+            &archive,
+            &rename("in/aa.txt", "in/a.txt"),
+            &with(Some("")),
+            None
+        )
+        .in_place
+    );
+    assert_eq!(comment(None), None);
+    let all: Vec<Option<String>> = (1..=4).map(|v| comment(Some(v))).collect();
+    assert_eq!(
+        all,
+        [
+            Some("first".into()),
+            Some("first".into()),
+            Some("second".into()),
+            None
+        ]
+    );
 }

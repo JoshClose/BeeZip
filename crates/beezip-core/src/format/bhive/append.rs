@@ -172,8 +172,8 @@ impl Append {
         if w.shares() {
             seed(&mut w, r, replaced, cx)?;
         }
-        // M15 PR `m15-hashes`: whole-file dedup ((size, SHA-256) → extents) is seeded from the
-        // kept entries in `BhiveWriter::keep_in_place`, as the rewrite path seeds it in its copy.
+        // Whole-file dedup ((size, SHA-256) → extents) is seeded from the kept entries in
+        // `BhiveWriter::keep_in_place`, with their hashes, as the rewrite path seeds it.
         Ok(Box::new(w))
     }
 

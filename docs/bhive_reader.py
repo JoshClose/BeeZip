@@ -11,18 +11,24 @@ that a typed secret or a key file gives, and checks signatures (§13).
     python bhive_reader.py extract ARCHIVE DIRECTORY [options]
     python bhive_reader.py verify  ARCHIVE [options]
     python bhive_reader.py slots   ARCHIVE [options]
+    python bhive_reader.py hashes  ARCHIVE [options]
+    python bhive_reader.py comment ARCHIVE [options]
     python bhive_reader.py versions ARCHIVE [options]
 
 `list` prints one entry a line: kind, size, modification time and creation time (seconds and
 nanoseconds since 1970, or `-`), Unix mode and DOS attributes (octal and hex, or `-`), path, and
-a link's target, separated by tabs. `test` reads every cell and checks the signatures. `verify`
+a link's target, separated by tabs. `test` reads every cell, checks every file that has a SHA-256
+(index section 4, §6.1) against it, and checks the signatures; `extract` checks each file it writes
+against its SHA-256 too, and leaves out one that doesn't match. `verify`
 prints a line for each signature: `checked`, `failed` or `unchecked` (it couldn't be checked, and
 why), its algorithm, the signer's fingerprint, the time the signer claims, and the signer.
-`slots` prints an encrypted archive's ways in, and their labels once it is open. `versions` prints
-a line for each version of an archive added to in place (§3.3, §6.3), the first first: its number,
-when it was written (seconds and nanoseconds since 1970, or `-` for the first), its entries, the
-file's length up to its footer, and `signed` or `-`. What isn't printable in a path, a name or a
-label is escaped, as `\\n` for a newline.
+`slots` prints an encrypted archive's ways in, and their labels once it is open. `hashes` prints
+each entry's SHA-256 from section 4 (or `-`) and its path, separated by a tab; `comment` prints the
+archive's comment (section 6, §6.2), if it has one. `versions` prints a line for each version of an
+archive added to in place (§3.3, §6.3), the first first: its number, when it was written (seconds
+and nanoseconds since 1970, or `-` for the first), its entries, the file's length up to its
+footer, and `signed` or `-`. What isn't printable in a path, a name, a label or the comment is
+escaped, as `\\n` for a newline.
 
 A file that doesn't end in a complete version (an edit in place cut short) is read at its last
 complete version, and the reader says how many bytes follow it (§3.3).
@@ -1773,6 +1779,7 @@ class Entry:
         self.mode = b.u32("a Unix mode") if flags & 16 else None
         self.attributes = b.u32("DOS attributes") if flags & 32 else None
         self.extents, self.size, self.target = [], 0, None
+        self.sha256 = None  # from index section 4 (§6.1), when the archive has one for it
         if self.kind == "file":
             count = b.uvarint()
             if count > b.left() // 3:
@@ -2167,7 +2174,7 @@ class Archive:
             raise Bad(f"version {version} with features {features:#x}: not for this reader")
         self.version, self.features = version, features
         self.keyblock = self.envelope = self.incomplete = self.level = None
-        self.digests = self.descriptions = None
+        self.digests = self.descriptions = self.comment = None
         self.cells, self.entries, self.sections, self.entry_bytes, self.raw = [], [], [], b"", None
         # The version read (§3.3): where its index block starts and its footer ends, its section 7,
         # and the bytes after the last complete version when an edit was cut short.
@@ -2230,6 +2237,9 @@ class Archive:
         self.descriptions = None
         if self.keyblock and 5 in sections:
             self.descriptions = self.read_descriptions(sections[5])
+        for e, sha in zip(self.entries, self.read_hashes(sections.get(4)) or []):
+            e.sha256 = sha
+        self.comment = sections[6].decode("utf-8", "replace") if sections.get(6) else None
 
     def index_at(self, end):
         """The index of the version whose footer ends at `end`, checked (§5, §6, §9). An earlier
@@ -2384,6 +2394,25 @@ class Archive:
             raise Bad("a stored index with two lengths")
         return head[4], stored, raw_len, checksum
 
+    def read_hashes(self, body):
+        """Section 4 (§6.1): each entry's SHA-256, or None for one without. None for them all when
+        the archive has no section 4, or one that breaks its rules, which isn't an error."""
+        if body is None:
+            return None
+        out, at = [], 0
+        for e in self.entries:
+            if at >= len(body):
+                return None
+            value, at = body[at], at + 1
+            if value == 0:
+                out.append(None)
+            elif value == 1 and e.kind == "file" and at + 32 <= len(body):
+                out.append(body[at : at + 32])
+                at += 32
+            else:
+                return None
+        return out if at == len(body) else None
+
     def read_descriptions(self, body):
         """Section 5 (§12.9): each slot's fields, or None when it doesn't describe these slots."""
         try:
@@ -2398,6 +2427,7 @@ class Archive:
     def recover(self):
         """What the records before the cells still list (§8, and §12.10 for an encrypted archive)."""
         self.cells, self.entries, self.level, self.sections, self.digests = [], [], None, [], None
+        self.comment = None
         pos = self.start
         while pos + 4 <= self.len:
             tag = self.at(pos, 4)
@@ -2573,7 +2603,9 @@ def parse(argv):
             raise Usage(f"an option this reader doesn't know: {a}")
         else:
             words.append(a)
-    commands = {"list": 2, "test": 2, "extract": 3, "verify": 2, "slots": 2, "versions": 2}
+    commands = {
+        "list": 2, "test": 2, "extract": 3, "verify": 2, "slots": 2, "hashes": 2, "comment": 2, "versions": 2,
+    }  # fmt: skip
     if not words or commands.get(words[0]) != len(words):
         raise Usage("a command and its arguments, as below")
     keys = Keys()
@@ -2685,12 +2717,35 @@ def main(argv):
                 fields_.append(shown(e.target))
             out.write("\t".join(fields_) + "\n")
         out.flush()
+    elif command == "hashes":
+        warn("against the index: the cells aren't read, and `test` or `verify` reads them")
+        for e in archive.entries:
+            out.write(("-" if e.sha256 is None else e.sha256.hex()) + "\t" + shown(e.path) + "\n")
+        out.flush()
+    elif command == "comment":
+        warn("against the index: the cells aren't read, and `test` or `verify` reads them")
+        if archive.comment is not None:
+            out.write(shown(archive.comment) + "\n")
+        out.flush()
     elif command == "test":
         for n in range(len(archive.cells)):
             try:
                 archive.cell(n)
             except Bad as e:
                 print(f"bhive_reader: {e}", file=sys.stderr)
+                failed += 1
+        # Each file against its SHA-256 (§6.1). One with bytes in a cell that failed failed above.
+        for e in archive.entries:
+            if e.sha256 is None:
+                continue
+            h = hashlib.sha256()
+            try:
+                for piece in archive.read(e):
+                    h.update(piece)
+            except Bad:
+                continue
+            if h.digest() != e.sha256:
+                print(f"bhive_reader: {shown(e.path)}: doesn't match its SHA-256 (§6.1)", file=sys.stderr)
                 failed += 1
         archive.unchanged(signatures)
         warn()
@@ -2717,9 +2772,13 @@ def main(argv):
                 os.symlink(e.target, target)
                 continue
             try:
+                h = hashlib.sha256()
                 with open(target, "wb") as f:
                     for piece in archive.read(e):
+                        h.update(piece)
                         f.write(piece)
+                if e.sha256 is not None and h.digest() != e.sha256:
+                    raise Bad("doesn't match its SHA-256 (§6.1)")
             except Bad as bad:
                 print(f"bhive_reader: {shown(e.path)}: {bad}", file=sys.stderr)
                 os.remove(target)
