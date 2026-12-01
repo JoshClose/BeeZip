@@ -14,6 +14,7 @@
     <tr><td><code>add</code></td><td><code>a</code></td><td>Adds files to an archive</td></tr>
     <tr><td><code>remove</code></td><td><code>d</code></td><td>Removes entries from an archive</td></tr>
     <tr><td><code>rename</code></td><td><code>rn</code></td><td>Renames or moves an entry</td></tr>
+    <tr><td><code>update</code></td><td><code>u</code></td><td>Brings an archive up to date with folders on disk</td></tr>
   </tbody>
 </table></div>
 <ul>
@@ -93,10 +94,13 @@ beezip add backup.7z new-photos              # a folder and all it holds
 beezip remove backup.zip docs/old.txt        # an entry
 beezip remove backup.7z --glob "*.tmp" --dry-run
 beezip rename backup.zip docs papers         # a folder and everything in it
-beezip rename backup.zip a.txt notes/a.txt   # renaming can move, too</code></pre>
+beezip rename backup.zip a.txt notes/a.txt   # renaming can move, too
+beezip update backup.zip src --delete        # new and changed files in, gone ones out
+beezip update backup.7z src --compare content --dry-run</code></pre>
 <ul>
   <li><strong>Which archives:</strong> zip, .bhive, 7z, tar, cpio and ar, and tar and cpio under any compressor. Others (RAR, CAB, the disk images, packages, split and self-extracting archives) can't be changed; <code>convert</code> makes one that can.</li>
   <li><strong>Entries already there:</strong> <code>add</code> asks, or follows <code>--overwrite</code>.</li>
+  <li><strong><code>update</code></strong> stores each folder under its own name, as <code>add</code> does, and changes only what's under it: new files are added, changed ones replaced, and the rest left as they are. A file has changed when its size does, or its modification time by more than the format keeps (two seconds in a zip from older tools, one in tar, cpio and ar); <code>--compare content</code> compares the bytes instead, slower but sure. <code>--delete</code> also takes out entries whose files are gone. Files <code>--exclude</code> leaves out are neither added nor taken out. With <code>--dry-run</code> it lists what would change, so <code>--compare content --dry-run</code> checks an archive against a folder.</li>
   <li><strong>Encrypted archives:</strong> adding to one needs <code>-p</code> for the new files, or <code>--unencrypted</code> to add them in the clear. An encrypted .bhive keeps its key and its ways in: <code>-p</code>, or one of your keys, is the way in, and the new files are sealed with the rest.</li>
   <li><strong>Signed .bhive archives</strong> lose their signatures when their files change, and BeeZip says so first. <code>add --sign</code> signs again as it adds; after a removal or a rename, <code>beezip sign</code> does.</li>
   <li><strong>Nothing is changed in place:</strong> a new archive is written beside the old one and swapped in, so a failed or cancelled change leaves it as it was. What stays is copied without being compressed again.</li>

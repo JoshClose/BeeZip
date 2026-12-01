@@ -124,7 +124,7 @@
   <div class="wrap split">
     <div>
       <h2>Change archives without starting over</h2>
-      <p class="lead">Add files, delete entries and rename folders in zip, .bhive, 7z, tar, cpio and ar archives. What stays is copied as it is, not compressed again. Open a file from an archive, change it, and when you come back BeeZip offers to put it back in.</p>
+      <p class="lead">Add files, delete entries, rename folders and bring an archive up to date with a folder, in zip, .bhive, 7z, tar, cpio and ar archives. What stays is copied as it is, not compressed again. Open a file from an archive, change it, and when you come back BeeZip offers to put it back in.</p>
       <p><a href="docs/app.html">The desktop app</a></p>
     </div>
     <pre><code># Add a file, into the archive's docs folder
@@ -135,6 +135,9 @@ beezip rename backup.zip docs papers
 
 # See what would go, then remove it
 beezip remove backup.7z "*.tmp" --dry-run
+
+# New and changed files in, gone ones out
+beezip update backup.zip src --delete
 
 # Any archive BeeZip reads, as a 7z
 beezip convert old.rar new.7z</code></pre>

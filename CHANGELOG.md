@@ -9,6 +9,22 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ## 1.0.0
 
+### Updating an archive
+
+- **`beezip update` brings an archive up to date with folders on disk.** New files go in,
+  changed ones are replaced, and the rest are left as they are. `--delete` also takes out
+  entries whose files are gone. Each folder is stored under its own name, as `add` stores it,
+  and only what's under it changes. It works on every archive BeeZip changes: zip, `.bhive`, 7z,
+  tar, cpio and ar.
+- **Changed means a different size or modification time,** allowing for what each format keeps:
+  two seconds for a zip from older tools, one for tar, cpio and ar. `--compare content` compares
+  the bytes instead: slower, but it catches a file changed without its time changing.
+- **`--dry-run` lists what would change,** and the result counts what was added, replaced,
+  removed and left unchanged. With `--compare content` it's a way to check an archive against a
+  folder.
+- **Assistants can update archives too,** through the MCP server's `archive_update`, writing
+  only under its roots as its other tools do.
+
 ### The desktop app
 
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the
