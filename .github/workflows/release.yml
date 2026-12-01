@@ -109,6 +109,15 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The Azure CLI's sign-in is GitHub's OIDC token, which expires 5 minutes after azure/login,
+      # and the CLI needs it again to get each resource's first access token. Signing starts after
+      # the build, about 10 minutes later (AADSTS700024), so Artifact Signing's token is fetched
+      # now: it lasts an hour or more, and the CLI hands the dlib its cached copy for every file.
+      - name: Artifact Signing's access token, while the sign-in is fresh
+        if: steps.sign.outputs.mode == 'artifact'
+        run: |
+          expires=$(az account get-access-token --resource https://codesigning.azure.net --query expiresOn --output tsv)
+          echo "Artifact Signing's token expires $expires"
       - name: Artifact Signing's signtool plugin (Microsoft.ArtifactSigning.Client 1.0.151, checked)
         if: steps.sign.outputs.mode == 'artifact'
         shell: pwsh
