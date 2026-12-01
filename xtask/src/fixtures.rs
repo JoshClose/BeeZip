@@ -44,7 +44,48 @@ pub fn run(check: bool) -> anyhow::Result<()> {
         .collect();
     sync(DIR, &malicious, check)?;
     // The `.bhive` fixtures: one for each level and feature, and their manifest (docs/M13.md §8).
-    sync(bhive::DIR, &bhive::fixtures()?, check)
+    // Version 1 as 0.8 and 0.9 wrote it, kept as they are (their README).
+    keep(bhive::DIR, &bhive::fixtures()?, check)?;
+    // M15's: file hashes and a comment (docs/M15.md §4, §6).
+    sync(bhive::M15_DIR, &bhive::m15_fixtures()?, check)
+}
+
+/// [`sync`] for fixtures that stay as they were first written: one that is there is never
+/// written again, and one that this BeeZip would write differently is only named (a later writer
+/// adds what earlier ones didn't, as M15's file hashes); one that isn't there is written, or with
+/// `check` fails.
+fn keep(dir_name: &str, files: &[(String, Vec<u8>)], check: bool) -> anyhow::Result<()> {
+    let dir = workspace_root().join(dir_name);
+    let (mut missing, mut differ) = (Vec::new(), Vec::new());
+    for (name, bytes) in files {
+        let path = dir.join(name);
+        match std::fs::read(&path) {
+            Ok(current) if current == *bytes => {}
+            Ok(_) => differ.push(name.as_str()),
+            Err(_) if check => missing.push(name.as_str()),
+            Err(_) => {
+                std::fs::create_dir_all(&dir)
+                    .with_context(|| format!("creating {}", dir.display()))?;
+                std::fs::write(&path, bytes)
+                    .with_context(|| format!("writing {}", path.display()))?;
+                println!("wrote {dir_name}/{name}");
+            }
+        }
+    }
+    if !missing.is_empty() {
+        bail!(
+            "{} missing from {dir_name}; run `cargo xtask gen-fixtures`",
+            missing.join(", ")
+        );
+    }
+    if !differ.is_empty() {
+        println!(
+            "{dir_name}: kept as they are, though this BeeZip writes them differently: {}",
+            differ.join(", ")
+        );
+    }
+    println!("{dir_name}: {} files there", files.len());
+    Ok(())
 }
 
 /// Writes `files` into `dir`, or with `check` fails if any of them differs from what is there.

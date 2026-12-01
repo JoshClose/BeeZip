@@ -311,7 +311,10 @@ impl Command for ArchiveInfo {
             }
         }
         if let Some(c) = &out.comment {
-            s.push_str(&format!("\n  comment: {c}"));
+            // Text from the archive, which nothing vouches for: each line under the first, and
+            // what would move the cursor or turn text around shown escaped (docs/bhive.md §6.2).
+            let lines: Vec<String> = c.lines().map(shown_line).collect();
+            s.push_str(&format!("\n  comment: {}", lines.join("\n           ")));
         }
         if out.levels.len() > 1 {
             s.push_str(&format!("\n  levels: {}", out.levels.join(" > ")));
@@ -331,6 +334,19 @@ impl Command for ArchiveInfo {
     }
 }
 
+/// A line of untrusted text as a terminal can show it: control characters other than a tab, and
+/// the characters that turn text around, escaped.
+fn shown_line(line: &str) -> String {
+    line.chars()
+        .map(|ch| match ch {
+            '\t' => ch.to_string(),
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ch.escape_unicode().to_string(),
+            _ if ch.is_control() => ch.escape_default().to_string(),
+            _ => ch.to_string(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,5 +357,12 @@ mod tests {
             &["a.zip"],
             serde_json::json!({ "archive": "a.zip" }),
         );
+    }
+
+    #[test]
+    fn a_comment_is_shown_safely() {
+        assert_eq!(shown_line("a\tb é"), "a\tb é");
+        assert_eq!(shown_line("\u{1b}[2J\r"), "\\u{1b}[2J\\r");
+        assert_eq!(shown_line("x\u{202e}y"), "x\\u{202e}y");
     }
 }

@@ -8,6 +8,10 @@
 //!   job's thread writes them in order, each behind its record.
 //! - **Loaders** ([`ArchiveWriter::add_all`]) read the files ahead of the planner, cut them into
 //!   chunks and hash those: for a folder of small files, reading is most of the work.
+//! - **Every file gets a SHA-256** (docs/bhive.md §6.1): a file that fits in a cell on the loader
+//!   that reads it, a bigger one on a thread beside the planner, fed the segments the planner
+//!   reads ([`FileDigest`]). A file whose size and hash match a file the archive already holds
+//!   takes that one's extents and stores nothing (`hashes::WholeFiles`).
 //! - **Nothing is seeked:** the index block and footer are written last.
 
 use std::{
@@ -18,6 +22,7 @@ use std::{
     sync::{
         Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     thread::JoinHandle,
     time::Duration,
@@ -27,6 +32,10 @@ use super::{
     chunk::{self, Chunk, MIN_SHARED, SEGMENT},
     coder::{self, Level},
     crypt::{Protection, envelope::Envelope},
+    hashes::{
+        FileHasher, FileHashes, SECTION_COMMENT, SECTION_FILE_HASHES, Sha, WholeFiles,
+        check_comment, head_print, sha256,
+    },
     layout::{
         self, Cell, Extent, IndexHead, ItemRef, Kind, MAX_CELL, Record, SECTION_DIGESTS,
         SECTION_LEVEL, SECTION_SIGNATURES, SECTION_SLOTS, checksum, stamp,
@@ -77,8 +86,9 @@ pub struct BhiveWriteOptions {
     /// Sign it (docs/bhive.md §13). A rewrite that keeps the contents keeps the signatures
     /// the archive had, and these join them; an edit that changes the contents drops them.
     pub signing: Option<Signing>,
-    /// The archive's comment (docs/bhive.md §6.2): `Some("")` clears an edited archive's,
-    /// `None` keeps it. M15 PR `m15-hashes` writes it.
+    /// The archive's comment (docs/bhive.md §6.2), at most 64 KiB: `Some("")` clears an
+    /// edited archive's, `None` keeps it (the archive kept from, [`ArchiveWriter::copy_from`]'s
+    /// source, gives it).
     pub comment: Option<String>,
 }
 
@@ -341,6 +351,14 @@ pub struct BhiveWriter {
     signing: Option<Signing>,
     /// The signatures of the archive copied from, kept while the contents stay the same.
     carried: Option<sign::Carried>,
+    /// Section 4 so far: each entry's SHA-256 (docs/bhive.md §6.1).
+    file_hashes: FileHashes,
+    /// The files written and kept so far, by size and hash, for whole-file dedup.
+    whole: WholeFiles,
+    /// The thread that hashes big files beside the planner, once there is one.
+    beside: Option<Beside>,
+    /// Section 6: `None` until given or kept from the archive copied.
+    comment: Option<String>,
 }
 
 impl BhiveWriter {
@@ -355,6 +373,9 @@ impl BhiveWriter {
         let signing = opts.signing.clone().filter(|s| !s.is_empty());
         if let Some(signing) = &signing {
             sign::ready(signing)?;
+        }
+        if let Some(comment) = &opts.comment {
+            check_comment(comment)?;
         }
         let envelope = match &opts.protection {
             Some(p) => Some(Arc::new(Envelope::new(p)?)),
@@ -396,6 +417,10 @@ impl BhiveWriter {
             ids: Vec::new(),
             signing,
             carried: None,
+            file_hashes: FileHashes::default(),
+            whole: WholeFiles::new(u64::from(cell_size)),
+            beside: None,
+            comment: opts.comment.clone(),
         })
     }
 
@@ -606,8 +631,16 @@ impl BhiveWriter {
     }
 
     /// The entry is complete: its item goes into the journal of the cell being filled, and
-    /// into the index.
-    fn complete(&mut self, entry: &NewEntry, extents: &[Extent], cx: &mut dyn Ctx) -> Result<()> {
+    /// into the index, with a file's SHA-256 (and [`head_print`], for one bigger than a cell);
+    /// and a file is one later files may be found to be ([`WholeFiles`]).
+    fn complete(
+        &mut self,
+        entry: &NewEntry,
+        extents: &[Extent],
+        sha: Option<Sha>,
+        print: Option<u64>,
+        cx: &mut dyn Ctx,
+    ) -> Result<()> {
         let path = normalize(&entry.path);
         let (kind, target) = match &entry.kind {
             NewKind::File => (Kind::File, ""),
@@ -626,7 +659,33 @@ impl BhiveWriter {
                 target: target.as_bytes(),
             },
             cx,
-        )
+        )?;
+        self.entry_hash(sha, extents, print);
+        Ok(())
+    }
+
+    /// Section 4 and whole-file dedup for the entry whose item just joined the index: its
+    /// SHA-256 goes into section 4 in the entries' order (`None` for a folder, a link, or a file
+    /// kept from an archive that had none for it), and a file with one is one later files may
+    /// be found to be, at `extents` in the file being written (docs/bhive.md §6.1, §10).
+    /// `print` is a written file's [`head_print`]; `None` for one kept. Every entry gets one
+    /// call: those written here in [`BhiveWriter::complete`], those kept by
+    /// [`ArchiveWriter::copy_from`] and by an edit in place, with the kept entry's
+    /// [`BhiveReader::sha256`].
+    pub(super) fn entry_hash(&mut self, sha: Option<Sha>, extents: &[Extent], print: Option<u64>) {
+        self.file_hashes.push(sha.as_ref());
+        if let Some(sha) = &sha {
+            let size = extents.iter().map(|x| u64::from(x.len)).sum();
+            self.whole.insert(size, sha, extents, print);
+        }
+    }
+
+    /// The comment of the archive entries are kept from (docs/bhive.md §6.2), unless the writer
+    /// was given one: `None` in [`BhiveWriteOptions::comment`] keeps an edited archive's.
+    pub(super) fn keep_comment(&mut self, comment: Option<&str>) {
+        if self.comment.is_none() {
+            self.comment = comment.map(str::to_owned);
+        }
     }
 
     /// An item into the journal of the cell being filled, and into the index.
@@ -643,24 +702,38 @@ impl BhiveWriter {
     }
 
     /// A file's bytes from `data`, already begun with `head` (and its chunks, when a loader cut
-    /// them): bigger than a cell, so it fills cells. `tasks` has loaders hash the segments read
-    /// ahead; without it they are hashed here.
+    /// them, and `hashed` with `head` hashed into it, when a loader hashed it): bigger than a
+    /// cell, so it fills cells. `tasks` has loaders hash the segments read ahead; without it
+    /// they are hashed here. Its SHA-256 is worked out beside this thread ([`FileDigest`]).
+    #[allow(clippy::too_many_arguments)]
     fn stream(
         &mut self,
         entry: &NewEntry,
         head: Vec<u8>,
         head_chunks: Option<Vec<Chunk>>,
+        hashed: Option<FileHasher>,
         data: Option<&mut dyn Read>,
         tasks: Option<&Tasks<'_>>,
         cx: &mut dyn Ctx,
     ) -> Result<()> {
         let shares = self.level.shares();
         let mut extents = Vec::new();
+        let print = head_print(&head);
         let chunks = match head_chunks {
             Some(c) => c,
             None => cut(&head, shares),
         };
-        self.place(&head, &chunks, &mut extents, cx)?;
+        let head = Arc::new(Segment {
+            data: head,
+            chunks: OnceLock::from(chunks),
+        });
+        let fed = hashed.is_some();
+        let mut digest = self.digest(hashed.unwrap_or_default());
+        if !fed {
+            digest.feed(&head);
+        }
+        let chunks = head.chunks.get().map_or(&[][..], Vec::as_slice);
+        self.place(&head.data, chunks, &mut extents, cx)?;
         drop(head);
         if let Some(data) = data {
             let mut ahead: VecDeque<Arc<Segment>> = VecDeque::new();
@@ -675,6 +748,7 @@ impl BhiveWriter {
                             data: block,
                             chunks: OnceLock::new(),
                         });
+                        digest.feed(&segment);
                         match tasks {
                             Some(t) if shares => t.hash(segment.clone()),
                             _ => {
@@ -706,7 +780,36 @@ impl BhiveWriter {
                 self.place(&segment.data, chunks, &mut extents, cx)?;
             }
         }
-        self.complete(entry, &extents, cx)
+        let sha = self.digested(digest)?;
+        self.complete(entry, &extents, Some(sha), Some(print), cx)
+    }
+
+    /// A file read whole, of at most a cell, and its SHA-256: no bytes stored when the archive
+    /// already holds a file of its size and hash ([`WholeFiles`]); otherwise placed as
+    /// [`BhiveWriter::place_whole`] places it, cut into `chunks` (or here, when `None`).
+    fn add_whole(
+        &mut self,
+        entry: &NewEntry,
+        data: &[u8],
+        chunks: Option<&[Chunk]>,
+        sha: Sha,
+        cx: &mut dyn Ctx,
+    ) -> Result<()> {
+        if let Some(found) = self.whole.find(data.len() as u64, &sha) {
+            let found = found.to_vec();
+            return self.complete(entry, &found, Some(sha), None, cx);
+        }
+        let cut_here;
+        let chunks = match chunks {
+            Some(c) => c,
+            None => {
+                cut_here = cut(data, self.level.shares());
+                &cut_here
+            }
+        };
+        let mut extents = Vec::new();
+        self.place_whole(data, chunks, &mut extents, cx)?;
+        self.complete(entry, &extents, Some(sha), None, cx)
     }
 
     /// A file from a reader, on this thread: all of it at once when it fits in a cell.
@@ -721,20 +824,107 @@ impl BhiveWriter {
             eof = read_up_to(data, &mut head, step).map_err(|e| read_error(&e))?;
         }
         if eof && head.len() <= self.cell_size {
-            let chunks = cut(&head, self.level.shares());
-            let mut extents = Vec::new();
-            self.place_whole(&head, &chunks, &mut extents, cx)?;
-            return self.complete(entry, &extents, cx);
+            let sha = sha256(&head);
+            return self.add_whole(entry, &head, None, sha, cx);
         }
-        self.stream(entry, head, None, (!eof).then_some(data), None, cx)
+        // The archive may hold it already, as `add_all` asks: hashed through first, and read
+        // again from its file to be stored when it doesn't. Only a file from disk can be read
+        // again; one decoded from another archive goes this way on any number of threads.
+        if let Some(source) = &entry.source
+            && self.whole.might_hold(entry.size, head_print(&head))
+        {
+            if let Some((found, sha)) = self.held(head, (!eof).then_some(data), cx)? {
+                return self.complete(entry, &found, Some(sha), None, cx);
+            }
+            let mut again = std::fs::File::open(source)
+                .map_err(|e| Error::io(format!("reading {}", source.display()), &e))?;
+            let (head, eof) = read_head(&mut again)?;
+            let rest = (!eof).then_some(&mut again as &mut dyn Read);
+            return self.stream(entry, head, None, None, rest, None, cx);
+        }
+        self.stream(entry, head, None, None, (!eof).then_some(data), None, cx)
     }
 
-    /// The index block and the footer. A signed archive's index gets the cells' digests and
-    /// the signatures; an encrypted one's has its cell ids and slot descriptions, and is sealed
-    /// (docs/bhive.md §12.7, §13).
+    /// Where a big file's SHA-256 is worked out, from `start`: beside this thread when the
+    /// writer has workers, else here.
+    fn digest(&mut self, start: FileHasher) -> FileDigest {
+        if self.workers < 2 {
+            return FileDigest::Here(start);
+        }
+        let beside = self.beside.take().unwrap_or_else(Beside::spawn);
+        if beside.tx.send(ShaJob::Start(start)).is_err() {
+            // The thread is gone (it can only have panicked): a new one next time.
+            return FileDigest::Lost;
+        }
+        FileDigest::Beside(beside)
+    }
+
+    /// The SHA-256 a [`BhiveWriter::digest`] came to. The thread beside is kept for the next
+    /// file.
+    fn digested(&mut self, digest: FileDigest) -> Result<Sha> {
+        let lost = || Error::new(ErrorKind::Io, "bhive: hashing a file failed unexpectedly");
+        match digest {
+            FileDigest::Here(h) => Ok(h.finish()),
+            FileDigest::Beside(beside) => {
+                beside.tx.send(ShaJob::Done).map_err(|_| lost())?;
+                let sha = beside.done.recv().map_err(|_| lost())?;
+                self.beside = Some(beside);
+                Ok(sha)
+            }
+            FileDigest::Lost => Err(lost()),
+        }
+    }
+
+    /// Whether the archive already holds a big file (bigger than a cell, begun with `head` and
+    /// going on in `rest`): it is read through and hashed, and the extents of a file of its size
+    /// and hash are returned with the hash. Asked only when [`WholeFiles::might_hold`] says one
+    /// may be there; when none is, the caller reads the file again to store it.
+    fn held(
+        &mut self,
+        head: Vec<u8>,
+        rest: Option<&mut dyn Read>,
+        cx: &mut dyn Ctx,
+    ) -> Result<Option<(Vec<Extent>, Sha)>> {
+        let mut size = head.len() as u64;
+        let mut digest = self.digest(FileHasher::default());
+        digest.feed(&Arc::new(Segment {
+            data: head,
+            chunks: OnceLock::new(),
+        }));
+        if let Some(rest) = rest {
+            loop {
+                cx.check()?;
+                let mut block = Vec::with_capacity(SEGMENT);
+                let eof = read_up_to(rest, &mut block, SEGMENT).map_err(|e| read_error(&e))?;
+                size += block.len() as u64;
+                if !block.is_empty() {
+                    digest.feed(&Arc::new(Segment {
+                        data: block,
+                        chunks: OnceLock::new(),
+                    }));
+                }
+                if eof {
+                    break;
+                }
+            }
+        }
+        let sha = self.digested(digest)?;
+        Ok(self.whole.find(size, &sha).map(|x| (x.to_vec(), sha)))
+    }
+
+    /// The index block and the footer. Its sections: the level; the files' hashes and the
+    /// comment (docs/bhive.md §6.1, §6.2); in a signed archive the cells' digests and the
+    /// signatures, over every even section; in an encrypted one, the slot descriptions. An
+    /// encrypted archive's index has its cell ids, and is sealed (docs/bhive.md §12.7, §13).
     fn write_index(&mut self, cx: &mut dyn Ctx) -> Result<()> {
         let level = [self.level.number()];
         let mut sections: Vec<(u64, Vec<u8>)> = vec![(SECTION_LEVEL, level.to_vec())];
+        if let Some(hashes) = std::mem::take(&mut self.file_hashes).into_section() {
+            sections.push((SECTION_FILE_HASHES, hashes));
+        }
+        if let Some(comment) = self.comment.as_deref().filter(|c| !c.is_empty()) {
+            sections.push((SECTION_COMMENT, comment.as_bytes().to_vec()));
+        }
         // The signatures of an archive copied whole are carried over while its manifest stays
         // the one they were made over: every cell copied as it is stored, in order, and every
         // entry as it was (docs/M14.md §11). Section 2 then comes from the cells copied.
@@ -747,6 +937,8 @@ impl BhiveWriter {
                 return Err(Error::new(ErrorKind::Io, "bhive: a cell has no digest"));
             }
             sections.push((SECTION_DIGESTS, self.digests.concat()));
+            // In the index's order, which the manifest follows (docs/bhive.md §13.1).
+            sections.sort_by_key(|(id, _)| *id);
             let covered: Vec<(u64, &[u8])> = sections
                 .iter()
                 .filter(|(id, _)| id % 2 == 0)
@@ -768,15 +960,15 @@ impl BhiveWriter {
             match sign::section_with(self.signing.as_ref(), carried.as_ref(), &manifest, cx)? {
                 Some(section) => sections.push((SECTION_SIGNATURES, section)),
                 // Nothing to carry and nothing new: no signatures, and no digests for them.
-                None => {
-                    sections.pop();
-                }
+                None => sections.retain(|(id, _)| *id != SECTION_DIGESTS),
             }
         }
         let envelope = self.finish.envelope.clone();
         if let Some(descriptions) = envelope.as_ref().and_then(|e| e.descriptions.clone()) {
             sections.push((SECTION_SLOTS, descriptions));
         }
+        // Each id once, in increasing order (docs/bhive.md §6).
+        sections.sort_by_key(|(id, _)| *id);
         let sections: Vec<(u64, &[u8])> =
             sections.iter().map(|(id, b)| (*id, b.as_slice())).collect();
         let ids = envelope.as_ref().map(|_| self.ids.as_slice());
@@ -912,6 +1104,13 @@ fn kept<'a>(r: &'a BhiveReader, k: &'a Keep, extents: &'a [Extent]) -> ItemRef<'
     }
 }
 
+/// A big file's first segment, and whether the file ended in it.
+fn read_head(data: &mut dyn Read) -> Result<(Vec<u8>, bool)> {
+    let mut head = Vec::with_capacity(SEGMENT);
+    let eof = read_up_to(data, &mut head, SEGMENT).map_err(|e| read_error(&e))?;
+    Ok((head, eof))
+}
+
 /// Reads until `buf` holds `len` bytes or `r` ends, and says whether it ended.
 fn read_up_to(r: &mut dyn Read, buf: &mut Vec<u8>, len: usize) -> io::Result<bool> {
     let want = len.saturating_sub(buf.len());
@@ -925,10 +1124,74 @@ struct Segment {
     chunks: OnceLock<Vec<Chunk>>,
 }
 
+/// What the thread beside the planner is asked: to begin a file from its digest so far, to
+/// hash a segment of it, or to say what the file came to.
+enum ShaJob {
+    Start(FileHasher),
+    Data(Arc<Segment>),
+    Done,
+}
+
+/// The thread that hashes big files beside the planner, one at a time and in order. On the
+/// planner's own thread the hash made big files a fifth to two fifths slower at None and Fast
+/// (docs/M15.md §7's spike); here it costs a few percent. It gets the segments the planner
+/// read, not copies, and is never more than [`SEGMENTS_AHEAD`] behind. It ends when the writer
+/// drops it.
+struct Beside {
+    tx: mpsc::SyncSender<ShaJob>,
+    done: mpsc::Receiver<Sha>,
+}
+
+impl Beside {
+    fn spawn() -> Self {
+        let (tx, jobs) = mpsc::sync_channel::<ShaJob>(SEGMENTS_AHEAD);
+        let (said, done) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut h = FileHasher::default();
+            for job in jobs {
+                match job {
+                    ShaJob::Start(start) => h = start,
+                    ShaJob::Data(s) => h.update(&s.data),
+                    ShaJob::Done => {
+                        if said.send(std::mem::take(&mut h).finish()).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        Self { tx, done }
+    }
+}
+
+/// A big file's SHA-256 on its way: here, or beside.
+enum FileDigest {
+    Here(FileHasher),
+    Beside(Beside),
+    /// The thread beside went away.
+    Lost,
+}
+
+impl FileDigest {
+    fn feed(&mut self, segment: &Arc<Segment>) {
+        match self {
+            Self::Here(h) => h.update(&segment.data),
+            Self::Beside(b) => {
+                if b.tx.send(ShaJob::Data(segment.clone())).is_err() {
+                    *self = Self::Lost;
+                }
+            }
+            Self::Lost => {}
+        }
+    }
+}
+
 /// A file a loader has read: all of it when `rest` is `None`.
 struct Loaded<'a> {
     data: Vec<u8>,
     chunks: Vec<Chunk>,
+    /// `data` hashed, on the loader.
+    hasher: FileHasher,
     /// The file goes on: it grew since it was planned.
     rest: Option<Box<dyn Read + Send + 'a>>,
 }
@@ -970,7 +1233,7 @@ impl ArchiveWriter for BhiveWriter {
     fn add(&mut self, entry: &NewEntry, data: &mut dyn Read, cx: &mut dyn Ctx) -> Result<()> {
         match entry.kind {
             NewKind::File => self.add_file(entry, data, cx),
-            _ => self.complete(entry, &[], cx),
+            _ => self.complete(entry, &[], None, None, cx),
         }
     }
 
@@ -1006,8 +1269,11 @@ impl ArchiveWriter for BhiveWriter {
             let mut data =
                 Vec::with_capacity(usize::try_from(entries[k].size).unwrap_or(0).min(cap));
             let eof = read_up_to(&mut r, &mut data, cap).map_err(|e| read_error(&e))?;
+            let mut hasher = FileHasher::default();
+            hasher.update(&data);
             Ok(Loaded {
                 chunks: cut(&data, shares),
+                hasher,
                 data,
                 rest: (!eof).then_some(r),
             })
@@ -1074,16 +1340,25 @@ impl ArchiveWriter for BhiveWriter {
                     }
                     tasks.room.notify_all();
                     if entry.kind != NewKind::File {
-                        self.complete(entry, &[], cx)?;
+                        self.complete(entry, &[], None, None, cx)?;
                         continue;
                     }
                     if !small(k) {
                         let mut data = open(k)?;
-                        let mut head = Vec::with_capacity(SEGMENT);
-                        let eof = read_up_to(&mut data, &mut head, SEGMENT)
-                            .map_err(|e| read_error(&e))?;
+                        let (mut head, mut eof) = read_head(&mut data)?;
+                        // The archive may hold it already: hashed through first, and read again
+                        // to be stored only when it doesn't.
+                        if self.whole.might_hold(entry.size, head_print(&head)) {
+                            let rest = (!eof).then_some(&mut data as &mut dyn Read);
+                            if let Some((found, sha)) = self.held(head, rest, cx)? {
+                                self.complete(entry, &found, Some(sha), None, cx)?;
+                                continue;
+                            }
+                            data = open(k)?;
+                            (head, eof) = read_head(&mut data)?;
+                        }
                         let rest = (!eof).then_some(&mut data as &mut dyn Read);
-                        self.stream(entry, head, None, rest, Some(&tasks), cx)?;
+                        self.stream(entry, head, None, None, rest, Some(&tasks), cx)?;
                         continue;
                     }
                     let loaded = loop {
@@ -1098,14 +1373,15 @@ impl ArchiveWriter for BhiveWriter {
                     tasks.room.notify_all();
                     match loaded.rest {
                         None if loaded.data.len() <= self.cell_size => {
-                            let mut extents = Vec::new();
-                            self.place_whole(&loaded.data, &loaded.chunks, &mut extents, cx)?;
-                            self.complete(entry, &extents, cx)?;
+                            let sha = loaded.hasher.finish();
+                            let chunks = Some(loaded.chunks.as_slice());
+                            self.add_whole(entry, &loaded.data, chunks, sha, cx)?;
                         }
                         mut rest => {
                             let rest = rest.as_mut().map(|r| r as &mut dyn Read);
-                            let chunks = Some(loaded.chunks);
-                            self.stream(entry, loaded.data, chunks, rest, Some(&tasks), cx)?;
+                            let (chunks, hashed) = (Some(loaded.chunks), Some(loaded.hasher));
+                            let tasks = Some(&tasks);
+                            self.stream(entry, loaded.data, chunks, hashed, rest, tasks, cx)?;
                         }
                     }
                 }
@@ -1125,7 +1401,9 @@ impl ArchiveWriter for BhiveWriter {
     /// record; a cell that has lost more than half its bytes is decoded, and what is left of
     /// it stored again. Only into an archive that holds nothing yet, and from an archive that
     /// has its index. A signed copy gets each copied cell's digest, and the source's
-    /// signatures stay while the contents do (docs/M14.md §11).
+    /// signatures stay while the contents do (docs/M14.md §11). Each kept file keeps its
+    /// SHA-256, or has none when the source had none (docs/bhive.md §10), and new files can be
+    /// found to be one of them; the comment is the source's unless one was given.
     fn copy_from(
         &mut self,
         source: &mut dyn ArchiveReader,
@@ -1136,6 +1414,7 @@ impl ArchiveWriter for BhiveWriter {
         let Some(r) = source.as_any_mut().downcast_mut::<BhiveReader>() else {
             return Ok(Copied::nothing(keep));
         };
+        self.keep_comment(r.comment());
         if !empty || r.recovered().is_some() || keep.iter().any(|k| k.id >= r.entries.len()) {
             return Ok(Copied::nothing(keep));
         }
@@ -1238,6 +1517,7 @@ impl ArchiveWriter for BhiveWriter {
             self.items.extend_from_slice(&journal[from..]);
             *count += 1;
             self.entries += 1;
+            self.entry_hash(r.sha256(k.id), &extents, None);
         }
 
         // The cells that go as they are, in the order they were in.
@@ -1325,6 +1605,7 @@ impl ArchiveWriter for BhiveWriter {
             recompressed += u64::from(repacked(&fates, r.extents_of(k.id)));
             let item = kept(r, k, &extents);
             self.journal_item(&item, cx)?;
+            self.entry_hash(r.sha256(k.id), &extents, None);
         }
         Ok(Copied {
             rest: Vec::new(),
