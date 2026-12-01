@@ -7,6 +7,15 @@ Write a new section as `## X.Y.Z`, with `###` groups and `- ` items, describing 
 using BeeZip will notice. Leave the date out: the Releases page dates each version by its
 `vX.Y.Z` tag.
 
+## 1.0.0
+
+### The desktop app
+
+- **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the
+  icons of other programs do, so it's no longer smaller than them on the taskbar, in Start and
+  on the desktop. At 16 px it's still the bee alone. On macOS it keeps the margin every Mac
+  app's icon has.
+
 ## 0.9.0
 
 ### Encrypted .bhive archives

@@ -38,7 +38,8 @@ const USAGE: &str = "usage: cargo xtask <task>
                         development package (Developer Mode); --remove takes it away
   icons                 regenerate the app's icons (apps/desktop/src-tauri/icons) from
                         packaging/brand/app-icon.svg, with app-icon-16.svg as icon.ico's 16 px
-                        image (`pnpm tauri icon`, after pnpm install)
+                        image and app-icon-margin.svg for macOS and the 150 px tiles
+                        (`pnpm tauri icon`, after pnpm install)
   icons --check         fail if the committed icons are out of date
   bigzip [PATH]         write a zip of a million entries [default: target/bigzip.zip]
   notices               regenerate THIRD_PARTY_NOTICES.md from Cargo.lock and the frontend bundle

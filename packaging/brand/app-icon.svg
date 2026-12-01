@@ -1,12 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
   <title>BeeZip app icon</title>
-  <!-- The logo (logo.svg) with its cell filled white, so the ink bee reads on a dark taskbar too.
-       `cargo xtask icons` makes every icon from 24 px up from this. -->
+  <!-- The logo (logo.svg) with its cell filled white, so the ink bee reads on a dark taskbar too,
+       and grown by 1.188 so the cell's outline touches the top and bottom edges: a pointy-top
+       cell is 0.87 times as wide as it's tall, so it spans 88% of the width. Windows draws app
+       icons to the edges, and with a margin BeeZip looked smaller than the programs beside it.
+       `cargo xtask icons` makes every Windows and Linux icon from 24 px up from this;
+       app-icon-margin.svg is the same at 84% for macOS and the 150 px tiles. -->
   <defs>
     <clipPath id="body"><ellipse cx="60" cy="70" rx="16" ry="26"/></clipPath>
   </defs>
-  <polygon points="60,14 99.8,37 99.8,83 60,106 20.2,83 20.2,37" fill="#FFFFFF" stroke="#E0A21A" stroke-width="9" stroke-linejoin="round"/>
-  <g transform="translate(18 17.3) scale(0.7)">
+  <polygon points="60,5.35 107.33,32.67 107.33,87.33 60,114.65 12.67,87.33 12.67,32.67" fill="#FFFFFF" stroke="#E0A21A" stroke-width="10.7" stroke-linejoin="round"/>
+  <g transform="translate(10.1 9.27) scale(0.8317)">
     <ellipse cx="40" cy="56" rx="18" ry="10" transform="rotate(-30 40 56)" fill="#FFFFFF" stroke="#1F2023" stroke-width="4"/>
     <ellipse cx="80" cy="56" rx="18" ry="10" transform="rotate(30 80 56)" fill="#FFFFFF" stroke="#1F2023" stroke-width="4"/>
     <ellipse cx="60" cy="70" rx="16" ry="26" fill="#1F2023"/>
