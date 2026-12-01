@@ -1,8 +1,9 @@
 // A tab's listing, fetched in pages of 1 000 as they scroll into view (docs/M3.md §5.2). The
-// engine sorts and keeps each listing in its archive cache, so a page costs a lookup.
+// engine sorts and keeps each listing in its archive cache, so a page costs a lookup. A tab on
+// an earlier version of a .bhive lists that version (docs/M15.md §5).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CmdError, EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab } from "../../lib/archives";
+import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
 import { useJobs } from "../../lib/jobs";
 
 export const PAGE = 1000;
@@ -22,8 +23,8 @@ export type Listing = {
 
 type State = { key: string; total?: number; pages: Map<number, EntryInfo[]>; error?: CmdError };
 
-export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding">): string {
-  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? ""].join("\n");
+export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding" | "atVersion">): string {
+  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? "", tab.atVersion ?? ""].join("\n");
 }
 
 export function useListing(tab: Tab): Listing {
@@ -56,6 +57,7 @@ export function useListing(tab: Tab): Listing {
             offset: page * PAGE,
             limit: PAGE,
             ...archiveArgs(tab),
+            ...versionArgs(tab),
           },
           { title: `Listing ${tab.name}`, quiet: true, tab: tab.id },
         )

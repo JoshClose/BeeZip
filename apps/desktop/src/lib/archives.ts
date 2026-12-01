@@ -2,7 +2,7 @@
 // here, in memory only, and passed to later calls on it, as is the name encoding chosen for it
 // (docs/M5.md §8.4). Rust keeps an encrypted .bhive unlocked for the main window's jobs, however
 // it was opened (a password, a recovery key, a key or device); closing its tab locks it again
-// (docs/M14.md §8).
+// (docs/M14.md §8). A tab can show an earlier version of a .bhive, read-only (docs/M15.md §5).
 import { create } from "zustand";
 import type { ArchiveInfoOutput, EntryInfo, NameEncoding, SortKey } from "../gen/commands";
 import { lock } from "./engine";
@@ -37,6 +37,9 @@ export type Tab = {
   reselect?: string[];
   /** The row being renamed in place, while its name is a field. */
   renaming?: Renaming;
+  /** An earlier version of a .bhive, numbered from 1, which the tab shows read-only
+   * (docs/M15.md §5); unset, the archive as it is now. */
+  atVersion?: number;
 };
 
 export type Renaming = {
@@ -52,7 +55,9 @@ export type Renaming = {
 type ArchivesState = {
   tabs: Tab[];
   active?: string;
-  open: (path: string) => string;
+  /** The tab on `path` (on its earlier `version`, if given), opened if there's none. A new tab
+   * starts with `from`'s password and name encoding: another tab's on the same file. */
+  open: (path: string, version?: number, from?: Pick<Tab, "password" | "encoding">) => string;
   close: (id: string) => void;
   activate: (id: string) => void;
   update: (id: string, patch: Partial<Tab> | ((t: Tab) => Partial<Tab>)) => void;
@@ -69,8 +74,8 @@ const sameFile = (a: string, b: string) => a.replace(/\//g, "\\").toLowerCase() 
 export const useArchives = create<ArchivesState>((set, get) => ({
   tabs: [],
 
-  open(path) {
-    const existing = get().tabs.find((t) => sameFile(t.path, path));
+  open(path, version, from) {
+    const existing = get().tabs.find((t) => sameFile(t.path, path) && t.atVersion === version);
     if (existing) {
       set({ active: existing.id });
       return existing.id;
@@ -78,7 +83,10 @@ export const useArchives = create<ArchivesState>((set, get) => ({
     const tab: Tab = {
       id: `tab-${nextTab++}`,
       path,
-      name: baseName(path),
+      name: version === undefined ? baseName(path) : versionName(path, version),
+      ...(version === undefined ? {} : { atVersion: version }),
+      ...(from?.password ? { password: from.password } : {}),
+      ...(from?.encoding ? { encoding: from.encoding } : {}),
       dir: "",
       reverse: false,
       selected: [],
@@ -154,6 +162,26 @@ export function archiveArgs(tab: Pick<Tab, "id">): { password?: string; name_enc
     ...(t?.password ? { password: t.password } : {}),
     ...(t?.encoding ? { name_encoding: t.encoding } : {}),
   };
+}
+
+/** `version` for the commands that read a .bhive's earlier versions (`archive.list`, `info`,
+ * `extract`, `test` and `verify`), when the tab shows one. `entry.read`, `entry.open` and
+ * `archive.convert` don't take it: an earlier version's tab doesn't preview, open files or
+ * convert, rather than show the current version's. */
+export function versionArgs(tab: Pick<Tab, "atVersion">): { version?: number } {
+  return tab.atVersion === undefined ? {} : { version: tab.atVersion };
+}
+
+/** Why an earlier version's files don't open or preview: `entry.open` and `entry.read` read the
+ * current one. */
+export const NOT_IN_EARLIER = "Files from an earlier version don't open or preview yet: extract them to see them.";
+
+/** Why an earlier version can't be converted: `archive.convert` reads the current one. */
+export const NO_CONVERT_EARLIER = "An earlier version can't be converted yet: extract it, or convert the current version.";
+
+/** A tab's name for an earlier version: "a.bhive (version 3)". */
+export function versionName(path: string, version: number): string {
+  return `${baseName(path)} (version ${version})`;
 }
 
 /** Only the way in kept for the tab, for the commands that take no name encoding:

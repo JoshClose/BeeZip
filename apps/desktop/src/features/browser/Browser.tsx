@@ -1,11 +1,11 @@
 // One archive's view: breadcrumb and actions, folder tree, entry table, preview.
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
 import type { EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives } from "../../lib/archives";
+import { archiveArgs, NO_CONVERT_EARLIER, NOT_IN_EARLIER, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { startDrag } from "../../lib/drag";
 import { editBlocked, registerBrowser, type SelectionByPath } from "../../lib/edit";
 import { archiveParent, describeError, formatSize, normalize } from "../../lib/format";
@@ -42,8 +42,13 @@ export async function pickAndAdd(tab: Tab, directory: boolean) {
   if (inputs.length > 0) useUi.getState().show({ kind: "add", tab: tab.id, inputs, dir: tab.dir });
 }
 
-/** A tab's entry, opened with its app or as a tab (docs/M5.md §8.3). */
+/** A tab's entry, opened with its app or as a tab (docs/M5.md §8.3). `entry.open` reads only
+ * the current version, so an earlier version's tab says to extract the file instead. */
 export function openFile(tab: Tab, entry: EntryInfo) {
+  if (tab.atVersion !== undefined) {
+    toastInfo(`Can't open ${entry.path} here`, NOT_IN_EARLIER);
+    return;
+  }
   openEntry(tab, entry).catch((e) => toastError(e, `Opening ${entry.path}`));
 }
 
@@ -62,7 +67,7 @@ function Why({ reason, children }: { reason?: string; children: ReactNode }) {
 export function testArchive(tab: Tab) {
   useJobs
     .getState()
-    .track("archive.test", { archive: tab.path, ...archiveArgs(tab) }, { title: `Testing ${tab.name}`, tab: tab.id })
+    .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Testing ${tab.name}`, tab: tab.id })
     .then(
       // A format that stores no checksums (a CHM, a compound file): the note says what was checked.
       (out) =>
@@ -111,9 +116,9 @@ export function Browser({ tab }: { tab: Tab }) {
     if (!ready || tab.info) return;
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
       .then((info) => update(tab.id, { info }), () => {});
-  }, [ready, tab.id, tab.path, tab.name, tab.info, tab.password, tab.encoding, update]);
+  }, [ready, tab.id, tab.path, tab.name, tab.info, tab.password, tab.encoding, tab.atVersion, update]);
 
   const selection: Selection = { selected: tab.selected, all: tab.all, anchor: tab.anchor, focus: tab.focus };
 
@@ -152,6 +157,9 @@ export function Browser({ tab }: { tab: Tab }) {
   }, [tab.reselect, ready, listing, tab.id, update]);
 
   const blocked = editBlocked(tab);
+  // An earlier version of a .bhive, read-only (docs/M15.md §5).
+  const earlier = tab.atVersion !== undefined;
+  const history = tab.info?.history;
 
   const open = (index: number) => {
     const e = listing.row(index);
@@ -331,13 +339,15 @@ export function Browser({ tab }: { tab: Tab }) {
               <Trash2 />
             </Button>
           </Why>
-          <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready} aria-label="Convert…" title="Convert to another format…">
-            <ArrowRightLeft />
-          </Button>
+          <Why reason={earlier ? NO_CONVERT_EARLIER : undefined}>
+            <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready || earlier} aria-label="Convert…" title="Convert to another format…">
+              <ArrowRightLeft />
+            </Button>
+          </Why>
           {tab.info?.format === "bhive" && (
             <>
               <span className="mx-1 h-5 w-px bg-rule" aria-hidden />
-              {encryptedBhive(tab.info) && (
+              {encryptedBhive(tab.info) && !earlier && (
                 <Button size="icon" onClick={() => show({ kind: "protection", tab: tab.id })} aria-label="Who can open this" title="Who can open this">
                   <LockKeyhole />
                 </Button>
@@ -394,6 +404,12 @@ export function Browser({ tab }: { tab: Tab }) {
       <div className="tabular flex h-6 shrink-0 items-center gap-4 border-t border-rule px-3 text-[12px] text-muted">
         <span>{ready ? `${total.toLocaleString()} ${total === 1 ? "item" : "items"}` : ""}</span>
         {selected > 0 && <span>{selected.toLocaleString()} selected</span>}
+        {earlier && <span className="shrink-0">{history ? `Version ${history.version} of ${history.versions}` : `Version ${tab.atVersion}`}, read-only</span>}
+        {history?.cut_short !== undefined && (
+          <button className="flex shrink-0 items-center gap-1 text-danger hover:underline" onClick={() => show({ kind: "info", tab: tab.id })}>
+            <TriangleAlert className="size-3.5" /> The last edit was cut short
+          </button>
+        )}
         {tab.info?.not_editable && (
           <span className="min-w-0 truncate" title={tab.info.not_editable}>
             Can't be edited: {tab.info.not_editable}

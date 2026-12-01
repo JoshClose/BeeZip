@@ -4,7 +4,7 @@ import { FileQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import type { CmdError, EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives } from "../../lib/archives";
+import { archiveArgs, NOT_IN_EARLIER, type Tab, useArchives } from "../../lib/archives";
 import {
   base64ToBytes,
   baseName,
@@ -181,7 +181,10 @@ export function Preview({ tab }: { tab: Tab }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {header}
-      {solid && !tab.solidOk ? (
+      {tab.atVersion !== undefined ? (
+        // `entry.read` reads the current version: this one's bytes could be another file's.
+        <p className="p-3 text-muted">{NOT_IN_EARLIER}</p>
+      ) : solid && !tab.solidOk ? (
         <div className="flex flex-col gap-3 p-3">
           <p className="text-muted">
             This archive is solid: previewing a file decodes everything stored before it in its block, which can take a

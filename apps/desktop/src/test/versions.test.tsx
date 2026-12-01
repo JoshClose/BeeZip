@@ -1,0 +1,326 @@
+// A .bhive's versions in the app (docs/M15.md §3, §5): an earlier version open read-only in a
+// tab, the versions in the archive's info with Open, Compact and Repair, each asking first, and
+// the archive's tabs listing again afterwards.
+import { ask } from "@tauri-apps/plugin-dialog";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Browser } from "../features/browser/Browser";
+import { InfoDialog } from "../features/browser/InfoDialog";
+import { compactArgs, repairQuestion } from "../features/browser/Versions";
+import { extractArgs } from "../features/extract/ExtractDialog";
+import { outputSummary } from "../features/jobs/JobsPanel";
+import type { ArchiveInfoOutput, ArchiveVersionsOutput, EntryInfo, HistoryInfo } from "../gen/commands";
+import { formatTime } from "../lib/format";
+import { EARLIER_VERSION, editBlocked } from "../lib/edit";
+import { NOT_IN_EARLIER, type Tab, useArchives, versionArgs } from "../lib/archives";
+import { dragArgs } from "../lib/drag";
+import { dropPaths } from "../lib/drop";
+import { useJobs } from "../lib/jobs";
+import { useToasts } from "../lib/toasts";
+import { useUi } from "../lib/ui";
+import { fake } from "./fakeEngine";
+
+vi.mock("../lib/engine", () => import("./fakeEngine"));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn(async () => null), save: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(async () => {}), listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onCloseRequested: async () => () => {} }) }));
+
+const BHIVE = String.raw`C:\work\backup.bhive`;
+const MiB = 1024 * 1024;
+
+const history = (patch: Partial<HistoryInfo> = {}): HistoryInfo => ({ version: 5, versions: 5, earlier_bytes: 3 * MiB, ...patch });
+
+const info = (patch: Partial<ArchiveInfoOutput> = {}): ArchiveInfoOutput =>
+  ({
+    archive: BHIVE,
+    format: "bhive",
+    chain: "bhive",
+    codecs: [],
+    entries: 3,
+    files: 2,
+    dirs: 1,
+    links: 0,
+    size: 10,
+    packed_size: 5,
+    ratio: 0.5,
+    methods: [],
+    encryption: "none",
+    solid: false,
+    sfx: false,
+    comment: null,
+    volumes: [BHIVE],
+    solid_blocks: null,
+    encrypted_headers: false,
+    locked: false,
+    recovery_record: false,
+    not_editable: null,
+    levels: [],
+    properties: [],
+    notes: [],
+    history: history(),
+    ...patch,
+  }) as ArchiveInfoOutput;
+
+const versions: ArchiveVersionsOutput = {
+  archive: BHIVE,
+  versions: [1, 2, 3, 4, 5].map((n) => ({
+    number: n,
+    written: n === 1 ? null : `2026-11-0${n}T10:00:00Z`,
+    entries: n * 10,
+    length: n * MiB,
+    signed: n === 2,
+    current: n === 5,
+  })),
+  earlier_bytes: 3 * MiB,
+};
+
+const entry = (path: string, kind: EntryInfo["kind"] = "file", patch: Partial<EntryInfo> = {}): EntryInfo => ({
+  id: 1,
+  path,
+  kind,
+  size: kind === "dir" ? null : 10,
+  packed_size: kind === "dir" ? null : 5,
+  modified: null,
+  crc32: null,
+  method: null,
+  encrypted: false,
+  target: null,
+  ...patch,
+});
+
+function openTab(version?: number, patch: Partial<Tab> = {}): Tab {
+  const id = useArchives.getState().open(BHIVE, version);
+  useArchives.getState().update(id, { info: info(version ? { history: history({ version }) } : {}), ...patch });
+  return useArchives.getState().tabs.find((t) => t.id === id)!;
+}
+
+const tabNow = (id: string) => useArchives.getState().tabs.find((t) => t.id === id)!;
+const callsTo = (name: string) => fake.calls.filter((c) => c.name === name);
+
+beforeEach(() => {
+  fake.reset();
+  fake.handlers.set("archive.versions", () => versions);
+  useArchives.setState({ tabs: [], active: undefined });
+  useJobs.setState({ jobs: {}, order: [] });
+  useUi.setState({ dialog: undefined, palette: false });
+  useToasts.setState({ toasts: [] });
+  vi.mocked(ask).mockReset().mockResolvedValue(true);
+});
+
+describe("a tab on an earlier version", () => {
+  it("is a tab of its own, named for the version, with the way in of the tab it came from", () => {
+    const main = useArchives.getState().open(BHIVE);
+    useArchives.getState().update(main, { password: "pw", encoding: "cp932" });
+    const three = useArchives.getState().open(BHIVE, 3, tabNow(main));
+    expect(three).not.toBe(main);
+    expect(tabNow(three)).toMatchObject({ name: "backup.bhive (version 3)", atVersion: 3, password: "pw", encoding: "cp932", path: BHIVE });
+    // Each opens once: the archive's own tab, and each version's.
+    expect(useArchives.getState().open(BHIVE)).toBe(main);
+    expect(useArchives.getState().open("c:/work/BACKUP.bhive", 3)).toBe(three);
+    expect(useArchives.getState().tabs).toHaveLength(2);
+    expect(versionArgs(tabNow(three))).toEqual({ version: 3 });
+    expect(versionArgs(tabNow(main))).toEqual({});
+  });
+
+  it("is read-only, and reads that version when it lists, extracts or drags out", async () => {
+    const tab = openTab(3);
+    expect(editBlocked(tab)).toBe(EARLIER_VERSION);
+    expect(extractArgs(BHIVE, ["a.txt"], { dest: "C:\\out", selectedOnly: true, smart: true, password: "", strip: 0 }, false, undefined, 3)).toMatchObject({ version: 3, entries: ["a.txt"] });
+    expect(dragArgs(tab, { all: true })).toEqual({ archive: BHIVE, version: 3 });
+    // Files dropped on it go into a new archive, saying why.
+    await dropPaths(["C:\\in\\x.txt"], "entries");
+    expect(useUi.getState().dialog).toEqual({ kind: "create", inputs: ["C:\\in\\x.txt"], note: EARLIER_VERSION });
+  });
+});
+
+describe("the browser on an earlier version", () => {
+  // TanStack Virtual sizes the viewport from clientWidth and clientHeight, which jsdom leaves at 0.
+  const sizes = { clientHeight: 600, clientWidth: 1200 };
+  beforeAll(() => {
+    for (const [k, v] of Object.entries(sizes)) Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get: () => v });
+  });
+  afterAll(() => {
+    for (const k of Object.keys(sizes)) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+  });
+
+  function Live({ id }: { id: string }) {
+    const tab = useArchives((s) => s.tabs.find((t) => t.id === id));
+    return tab ? <Browser tab={tab} /> : null;
+  }
+
+  it("lists that version, turns editing off, and doesn't preview or open files", async () => {
+    fake.handlers.set("archive.list", () => ({ entries: [entry("docs", "dir"), entry("a.txt")], total: 2, offset: 0, has_more: false }));
+    fake.handlers.set("archive.info", () => info({ history: history({ version: 3 }) }));
+    const tab = openTab(3, { info: undefined });
+    render(<Live id={tab.id} />);
+    const name = await within(await screen.findByTestId("entry-scroller")).findByText("a.txt");
+    expect(callsTo("archive.list")[0].args).toMatchObject({ archive: BHIVE, version: 3 });
+    await waitFor(() => expect(callsTo("archive.info")[0]?.args).toEqual({ archive: BHIVE, version: 3 }));
+    expect(await screen.findByText("Version 3 of 5, read-only")).toBeInTheDocument();
+
+    for (const label of ["Add files…", "Add folder…", "Rename", "Delete", "Sign…"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button).toBeDisabled();
+      expect(button.parentElement).toHaveAttribute("title", EARLIER_VERSION);
+    }
+    expect(screen.getByRole("button", { name: "Convert…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Extract all/ })).toBeEnabled();
+
+    // entry.read reads the current version, so the preview says why it's empty.
+    fireEvent.mouseDown(name.closest("[role=row]")!, { button: 0 });
+    expect(await screen.findByText(NOT_IN_EARLIER)).toBeInTheDocument();
+    expect(callsTo("entry.read")).toHaveLength(0);
+    fireEvent.keyDown(screen.getByTestId("entry-scroller"), { key: "Enter" });
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Can't open a.txt here", body: NOT_IN_EARLIER });
+    expect(callsTo("entry.open")).toHaveLength(0);
+
+    // Testing reads that version.
+    fake.handlers.set("archive.test", () => ({ entries: 2, bytes: 10, note: null }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Test" }));
+    await waitFor(() => expect(callsTo("archive.test")[0]?.args).toEqual({ archive: BHIVE, version: 3 }));
+  });
+
+  it("says when the last edit was cut short, and the note opens the info", async () => {
+    fake.handlers.set("archive.list", () => ({ entries: [], total: 0, offset: 0, has_more: false }));
+    const tab = openTab(undefined, { info: info({ history: history({ cut_short: 4096 }) }) });
+    render(<Live id={tab.id} />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: /The last edit was cut short/ }));
+    expect(useUi.getState().dialog).toEqual({ kind: "info", tab: tab.id });
+  });
+});
+
+describe("the info of a .bhive with versions", () => {
+  it("lists them, and Open shows one read-only in a tab", async () => {
+    const tab = openTab(undefined, { password: "pw" });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<InfoDialog tab={tab} onClose={onClose} />);
+    expect(screen.getByText("5 of 5")).toBeInTheDocument();
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row");
+    // The newest first, the current one marked and shown here.
+    expect(rows[1]).toHaveTextContent("5 (current)");
+    expect(rows[1]).toHaveTextContent("Shown here");
+    expect(rows[1]).toHaveAttribute("aria-current", "true");
+    expect(within(rows[4]).getAllByRole("cell").map((c) => c.textContent?.trim())).toEqual(["2", formatTime("2026-11-02T10:00:00Z"), "20", "2.0 MiB", "Yes", "Open"]);
+    expect(rows[5]).toHaveTextContent("Not recorded");
+    expect(callsTo("archive.versions")[0]).toMatchObject({ args: { archive: BHIVE, password: "pw" }, forTab: true });
+    expect(screen.getByText("Earlier versions use").parentElement).toHaveTextContent("Earlier versions use 3.0 MiB");
+
+    await user.click(within(rows[3]).getByRole("button", { name: "Open version 3" }));
+    expect(onClose).toHaveBeenCalled();
+    const opened = useArchives.getState().tabs.find((t) => t.atVersion === 3);
+    expect(opened).toMatchObject({ name: "backup.bhive (version 3)", password: "pw" });
+    expect(useArchives.getState().active).toBe(opened?.id);
+  });
+
+  it("in an earlier version's tab, marks that one, opens the current one, and has no Compact", async () => {
+    const main = openTab();
+    const tab = openTab(3);
+    const onClose = vi.fn();
+    render(<InfoDialog tab={tab} onClose={onClose} />);
+    expect(screen.getByText("3 of 5")).toHaveTextContent("3 of 5, read-only");
+    const rows = within(await screen.findByRole("table")).getAllByRole("row");
+    expect(rows[3]).toHaveTextContent("Shown here");
+    expect(screen.queryByRole("button", { name: /Compact/ })).toBeNull();
+    await userEvent.setup().click(within(rows[1]).getByRole("button", { name: "Open the current version" }));
+    expect(useArchives.getState().active).toBe(main.id);
+    expect(useArchives.getState().tabs).toHaveLength(2);
+  });
+
+  it("compacts after asking, keeping the latest earlier versions asked for, and lists again", async () => {
+    fake.handlers.set("archive.compact", () => ({ archive: BHIVE, bytes_before: 5 * MiB, bytes_after: 3 * MiB, versions: 3 }));
+    const tab = openTab(undefined, { password: "pw" });
+    const earlier = openTab(3);
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<InfoDialog tab={tab} onClose={onClose} />);
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("button", { name: "Compact…" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Compact backup.bhive?" });
+    expect(dialog).toHaveAccessibleDescription(/without what only its earlier versions use \(3\.0 MiB if it keeps none\)/);
+    expect(within(dialog).getByText("Only the current version stays.")).toBeInTheDocument();
+    const keep = within(dialog).getByLabelText("Earlier versions to keep");
+    await user.clear(keep);
+    await user.type(keep, "9");
+    // At most the earlier versions there are.
+    expect(keep).toHaveValue(4);
+    await user.clear(keep);
+    await user.type(keep, "2");
+    expect(within(dialog).getByText("The current version stays, with the 2 before it.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Compact" }));
+
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(callsTo("archive.compact")[0]?.args).toEqual({ archive: BHIVE, keep_versions: 2, password: "pw" }));
+    // Every tab on the archive lists again.
+    await waitFor(() => expect(tabNow(tab.id).version).toBe(1));
+    expect(tabNow(earlier.id).version).toBe(1);
+    expect(tabNow(tab.id).info).toBeUndefined();
+    const job = Object.values(useJobs.getState().jobs).find((j) => j.command === "archive.compact");
+    expect(job?.title).toBe("Compacting backup.bhive");
+    expect(outputSummary("archive.compact", job?.output)).toBe("Compacted backup.bhive, keeping 3 versions; 5.0 MiB → 3.0 MiB");
+    expect(compactArgs(tab, 0)).toEqual({ archive: BHIVE, password: "pw" });
+  });
+
+  it("cancelling Compact changes nothing; a .bhive that can't be edited can't be compacted", async () => {
+    const tab = openTab();
+    const user = userEvent.setup();
+    const { unmount } = render(<InfoDialog tab={tab} onClose={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Compact…" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Compact backup.bhive?" })).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Compact backup.bhive?" })).toBeNull();
+    expect(callsTo("archive.compact")).toHaveLength(0);
+    unmount();
+
+    const locked = openTab(undefined, { info: info({ not_editable: "backup.bhive is read-only" }) });
+    render(<InfoDialog tab={locked} onClose={() => {}} />);
+    const compact = screen.getByRole("button", { name: "Compact…" });
+    expect(compact).toBeDisabled();
+    expect(compact.parentElement).toHaveAttribute("title", "backup.bhive is read-only");
+  });
+
+  it("warns of an edit cut short, and Repair asks first", async () => {
+    fake.handlers.set("archive.repair", () => ({ archive: BHIVE, bytes_before: 6 * MiB, bytes_after: 5 * MiB, version: 5 }));
+    const cut = history({ cut_short: MiB });
+    const tab = openTab(undefined, { info: info({ history: cut }) });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<InfoDialog tab={tab} onClose={onClose} />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("An edit of backup.bhive was cut short.");
+    expect(alert).toHaveTextContent("BeeZip shows version 5, the last complete one. The 1.0 MiB the edit left after it can be cut off.");
+
+    vi.mocked(ask).mockResolvedValueOnce(false);
+    await user.click(within(alert).getByRole("button", { name: "Repair…" }));
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(repairQuestion("backup.bhive", cut), expect.objectContaining({ okLabel: "Repair", kind: "warning" })));
+    expect(callsTo("archive.repair")).toHaveLength(0);
+
+    await user.click(within(alert).getByRole("button", { name: "Repair…" }));
+    await waitFor(() => expect(callsTo("archive.repair")[0]).toMatchObject({ args: { archive: BHIVE }, forTab: true }));
+    await waitFor(() => expect(tabNow(tab.id).version).toBe(1));
+    expect(repairQuestion("backup.bhive", cut)).toBe(
+      "Repair backup.bhive?\n\nAn edit of it was cut short. BeeZip cuts it back to version 5, the last complete one, as it was before that edit. What the edit wrote (1.0 MiB) is lost.",
+    );
+    const job = Object.values(useJobs.getState().jobs).find((j) => j.command === "archive.repair");
+    expect(outputSummary("archive.repair", job?.output)).toBe("Cut backup.bhive back to version 5; 6.0 MiB → 5.0 MiB");
+  });
+
+  it("shows nothing of versions for a .bhive that has none, nor for other formats", () => {
+    const tab = openTab(undefined, { info: info({ history: history({ version: 1, versions: 1, earlier_bytes: 0 }), comment: "nightly" }) });
+    render(<InfoDialog tab={tab} onClose={() => {}} />);
+    expect(screen.queryByRole("heading", { name: "Versions" })).toBeNull();
+    expect(screen.queryByText("Version")).toBeNull();
+    // Its comment shows, as a zip's does.
+    expect(screen.getByText("nightly")).toBeInTheDocument();
+    expect(callsTo("archive.versions")).toHaveLength(0);
+  });
+
+  it("summarises the versions command", () => {
+    expect(outputSummary("archive.versions", versions)).toBe("5 versions");
+    expect(outputSummary("archive.versions", { ...versions, cut_short: 10 })).toBe("5 versions; the last edit was cut short");
+    expect(outputSummary("archive.repair", { archive: BHIVE, bytes_before: 5, bytes_after: 5, version: 5 })).toBe("backup.bhive needed no repair");
+  });
+});

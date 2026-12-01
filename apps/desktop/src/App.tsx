@@ -23,7 +23,7 @@ import { Prompts } from "./features/prompts/Prompts";
 import { RecoveryKeyDialog } from "./features/protection/RecoveryKey";
 import { UpdateBanner } from "./features/update/UpdateBanner";
 import { Welcome } from "./features/welcome/Welcome";
-import { activeTab, archiveArgs, useArchives } from "./lib/archives";
+import { activeTab, archiveArgs, NO_CONVERT_EARLIER, useArchives } from "./lib/archives";
 import { useCloseGuard } from "./lib/closeGuard";
 import { browserOf, editBlocked } from "./lib/edit";
 import type { GuiCommand } from "./lib/engine";
@@ -204,6 +204,8 @@ export default function App() {
   }, [extract, newArchive, openSettings, setPalette]);
 
   const blocked = tab ? editBlocked(tab) : undefined;
+  // A tab on an earlier version of a .bhive: read-only, and not converted (docs/M15.md §5).
+  const earlier = tab?.atVersion !== undefined;
   const actions: PaletteAction[] = [
     { id: "open", label: "Open archive…", hint: "Ctrl+O", run: () => void chooseArchives() },
     { id: "new", label: "New archive…", hint: "Ctrl+N", run: newArchive },
@@ -215,10 +217,10 @@ export default function App() {
           { id: "add-folder", label: `Add a folder to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, true) },
           { id: "rename", label: `Rename in ${tab.name}`, hint: "F2", disabled: blocked, run: () => browserOf(tab.id)?.rename() },
           { id: "delete", label: `Delete selected from ${tab.name}`, hint: "Del", disabled: blocked, run: () => browserOf(tab.id)?.remove() },
-          { id: "convert", label: `Convert ${tab.name}…`, run: () => show({ kind: "convert", tab: tab.id }) },
+          { id: "convert", label: `Convert ${tab.name}…`, disabled: earlier ? NO_CONVERT_EARLIER : undefined, run: () => show({ kind: "convert", tab: tab.id }) },
           { id: "info", label: `Info on ${tab.name}`, run: () => show({ kind: "info", tab: tab.id }) },
           { id: "encoding", label: `Name encoding for ${tab.name}…`, run: () => show({ kind: "encoding", tab: tab.id }) },
-          ...(encryptedBhive(tab.info) ? [{ id: "protection", label: `Who can open ${tab.name}…`, run: () => show({ kind: "protection", tab: tab.id }) }] : []),
+          ...(encryptedBhive(tab.info) && !earlier ? [{ id: "protection", label: `Who can open ${tab.name}…`, run: () => show({ kind: "protection", tab: tab.id }) }] : []),
           ...(tab.info?.format === "bhive" ? [{ id: "sign", label: `Sign ${tab.name}…`, disabled: blocked, run: () => show({ kind: "sign", tab: tab.id }) }] : []),
           { id: "close", label: `Close ${tab.name}`, hint: "Ctrl+W", run: () => useArchives.getState().close(tab.id) },
         ]
@@ -233,12 +235,15 @@ export default function App() {
     if (c.name === "archive.extract" && tab) return extract();
     if (c.name === "archive.create") return newArchive();
     if (c.name === "archive.add" && tab && !blocked) return show({ kind: "add", tab: tab.id, inputs: [], dir: tab.dir });
-    if (c.name === "archive.convert" && tab) return show({ kind: "convert", tab: tab.id });
+    // A .bhive's versions, compacting and repairing are in its info, which asks before it writes.
+    if ((c.name === "archive.versions" || c.name === "archive.compact" || c.name === "archive.repair") && tab) return show({ kind: "info", tab: tab.id });
+    if (c.name === "archive.convert" && tab) return earlier ? toastInfo("Convert", NO_CONVERT_EARLIER) : show({ kind: "convert", tab: tab.id });
     if (c.name === "archive.test" && tab) return testArchive(tab);
     if (c.name === "archive.info" && tab) return show({ kind: "info", tab: tab.id });
     if (c.name === "bench.run") return show({ kind: "bench", file: tab?.path });
     // As the toolbar offers them: Who can open this for an encrypted .bhive, Sign for any .bhive.
     if ((c.name === "archive.protection" || c.name === "archive.protect") && tab) {
+      if (earlier) return toastInfo("Who can open this", `${tab.name} is an earlier version: change who can open the archive from its own tab.`);
       if (encryptedBhive(tab.info)) return show({ kind: "protection", tab: tab.id });
       return toastInfo("Who can open this", tab.info ? `${tab.name} isn't an encrypted .bhive: it has no ways in to change.` : `${tab.name} is still being read.`);
     }

@@ -3,16 +3,21 @@
 // selection kept by path.
 import type { ArchiveInfoOutput, ArchiveRemoveInput, EditOutput } from "../gen/commands";
 import { archiveArgs, type Tab, useArchives } from "./archives";
-import { archiveParent, baseName } from "./format";
+import { archiveParent, baseName, samePath } from "./format";
 import { useJobs } from "./jobs";
 import { ownSigners, signaturesOf } from "./signatures";
 import { useUi } from "./ui";
 
 /** Why the tab's archive can't be edited, or `undefined` when it can. Until its info is in, it
- * can't be told, so the commands wait. */
-export function editBlocked(tab: Pick<Tab, "info">): string | undefined {
+ * can't be told, so the commands wait. A tab on an earlier version is read-only (docs/M15.md
+ * §5). */
+export function editBlocked(tab: Pick<Tab, "info" | "atVersion">): string | undefined {
+  if (tab.atVersion !== undefined) return EARLIER_VERSION;
   return blockedBy(tab.info);
 }
+
+/** Why a tab on an earlier version can't be changed. */
+export const EARLIER_VERSION = "An earlier version is read-only.";
 
 export function blockedBy(info: ArchiveInfoOutput | undefined): string | undefined {
   if (!info) return "Reading the archive…";
@@ -66,6 +71,12 @@ export function relist(id: string, keep?: SelectionByPath) {
     focus: undefined,
     reselect: sel.all ? undefined : sel.paths,
   }));
+}
+
+/** Every tab on the archive at `path` lists again from its info: after compacting or repairing
+ * it, which change its versions too (docs/M15.md §3, §5). */
+export function relistFile(path: string) {
+  for (const t of useArchives.getState().tabs) if (samePath(t.path, path)) relist(t.id);
 }
 
 /** Runs an edit on the tab's archive as a job; afterwards the tab lists again. */

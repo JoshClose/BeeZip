@@ -5,12 +5,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
 import type {
+  ArchiveCompactOutput,
   ArchiveConvertOutput,
   ArchiveCreateOutput,
   ArchiveExtractOutput,
   ArchiveProtectOutput,
+  ArchiveRepairOutput,
   ArchiveSignOutput,
   ArchiveTestOutput,
+  ArchiveVersionsOutput,
   CertificatesListOutput,
   EditOutput,
   JsonValue,
@@ -91,6 +94,19 @@ export function outputSummary(command: string, out: unknown): string {
     case "archive.remove":
     case "archive.rename":
       return editSummary(out as EditOutput);
+    case "archive.versions": {
+      const o = out as ArchiveVersionsOutput;
+      return `${plural(o.versions.length, "version")}${o.cut_short ? "; the last edit was cut short" : ""}`;
+    }
+    case "archive.compact": {
+      const o = out as ArchiveCompactOutput;
+      return `Compacted ${baseName(o.archive)}, keeping ${plural(o.versions, "version")}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
+    }
+    case "archive.repair": {
+      const o = out as ArchiveRepairOutput;
+      if (o.bytes_after === o.bytes_before) return `${baseName(o.archive)} needed no repair`;
+      return `Cut ${baseName(o.archive)} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
+    }
     case "archive.convert": {
       const o = out as ArchiveConvertOutput;
       if (o.dry_run) return `Would write ${o.plan?.length ?? 0} entries`;

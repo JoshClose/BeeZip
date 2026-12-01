@@ -4,7 +4,7 @@
 // extraction comes back here as an ordinary job, on its own channel.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ArchiveExtractInput, EntryInfo, JobEvent } from "../gen/commands";
-import { archiveArgs, type Tab } from "./archives";
+import { archiveArgs, type Tab, versionArgs } from "./archives";
 import { baseName, describeError, formatSize, normalize } from "./format";
 import { follow, type JobMeta, useJobs } from "./jobs";
 import { changedSinceSigned } from "./signatures";
@@ -47,6 +47,7 @@ export function dragArgs(tab: Tab, sel: DragSelection): DragArgs {
     ...(entries.length > 0 ? { entries } : {}),
     ...(strip > 0 ? { strip_components: strip } : {}),
     ...archiveArgs(tab),
+    ...versionArgs(tab),
   };
 }
 
@@ -57,7 +58,7 @@ export async function listedSize(tab: Tab, sel: DragSelection, cap = DRAG_CAP): 
       .getState()
       .track(
         "archive.list",
-        { archive: tab.path, ...(dir ? { dir } : {}), flat: true, limit: 0, ...archiveArgs(tab) },
+        { archive: tab.path, ...(dir ? { dir } : {}), flat: true, limit: 0, ...archiveArgs(tab), ...versionArgs(tab) },
         { title: `Measuring ${tab.name}`, quiet: true, tab: tab.id },
       )
       .then((out) => out.size);

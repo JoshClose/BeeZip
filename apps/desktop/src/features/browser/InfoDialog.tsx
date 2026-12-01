@@ -1,12 +1,15 @@
-// `archive.info` for a tab's archive, and the encoding its names are read in.
+// `archive.info` for a tab's archive, and the encoding its names are read in. A .bhive edited in
+// place shows its versions too, with Compact, and Repair after an edit cut short (docs/M15.md
+// §3, §5).
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import type { ArchiveInfoOutput, CmdError } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { describeError, formatSize } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
 import { ENCODING_HINT, EncodingSelect } from "./EncodingSelect";
+import { CutShort, hasHistory, versionOf, Versions } from "./Versions";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -31,7 +34,7 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
     setError(undefined);
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
       .then(
         (i) => {
           if (!live) return;
@@ -50,9 +53,16 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
     <Dialog open onClose={onClose} title={tab.name} description={tab.path} className="w-[38rem]" footer={<Button onClick={onClose}>Close</Button>}>
       {error && <p className="selectable text-danger">{`${describeError(error).code}: ${describeError(error).message}`}</p>}
       {!info && !error && <p className="text-muted">Reading…</p>}
+      {info?.history && <CutShort tab={tab} history={info.history} onRepair={onClose} />}
       {info && (
         <dl className="pb-2">
           <Row label="Format">{info.chain}</Row>
+          {info.history && info.history.versions > 1 && (
+            <Row label="Version">
+              {versionOf(info.history)}
+              {tab.atVersion !== undefined && <span className="text-muted">, read-only</span>}
+            </Row>
+          )}
           {info.levels.length > 1 && <Row label="Levels">{info.levels.join(" › ")}</Row>}
           {info.properties.map((p) => (
             <Row key={`${p.level}.${p.name}`} label={p.name}>
@@ -99,6 +109,7 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
           ))}
         </dl>
       )}
+      {info && hasHistory(info.history) && <Versions tab={tab} history={info.history} onLeave={onClose} />}
       <div className="grid grid-cols-[10rem_1fr] gap-3 border-t border-rule pt-2 pb-1">
         <label htmlFor="info-encoding" className="pt-1.5 text-muted">
           Name encoding
