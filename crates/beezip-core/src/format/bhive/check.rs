@@ -4,9 +4,9 @@
 //! - **A file whose bytes don't match** is damaged, as a file with bytes in a cell that fails
 //!   its checksum is: it isn't written, and the rest of the archive is read.
 //! - **Testing** still decodes every cell once, on every core. A file whose bytes all lie in
-//!   one cell is hashed while that cell is decoded; a file across cells is read after, through
-//!   the cache, while the other threads decode its cells ahead; a cell only such files use is
-//!   left to them, so it is decoded once.
+//!   one cell is hashed while that cell is decoded; files across cells are read after, through
+//!   the cache, a file a thread, while the threads with none left decode cells ahead; a cell
+//!   only such files use is left to them, so it is decoded once.
 //! - **Files with the same extents and hash** are the same bytes checked against the same hash:
 //!   one is checked for all of them, as whole-file dedup makes them (`hashes.rs`).
 
@@ -14,15 +14,15 @@ use std::{
     collections::HashMap,
     io::{self, Read},
     sync::{
-        Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        Condvar, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
 use super::{
     hashes::{FileHasher, Sha, sha256},
     layout::Extent,
-    read::{BhiveReader, CellIo, ExtentReader, KEEP, lock},
+    read::{BhiveReader, CellIo, ExtentReader, KEEP, POLL, lock},
 };
 use crate::{
     Ctx, Error, ErrorKind, Meter, MeteredCtx, Result, TestReport,
@@ -220,8 +220,10 @@ impl BhiveReader {
     }
 
     /// Reads each of `ids`, files across cells, through the cache and checks it against its
-    /// hash, the job's thread reading while the others decode the cells ahead of it. Returns
-    /// the files that are damaged: a cell that fails, or bytes that don't match.
+    /// hash, on every core: each thread takes the next file and reads it while asking for its
+    /// cells ahead, and a thread with no file left decodes cells for the others, so one big file
+    /// is hashed by one thread and decoded by all. Returns the files that are damaged: a cell
+    /// that fails, or bytes that don't match.
     fn test_spread(&self, ids: &[usize], cx: &mut dyn Ctx) -> Result<Vec<(usize, Error)>> {
         if ids.is_empty() {
             return Ok(Vec::new());
@@ -229,75 +231,106 @@ impl BhiveReader {
         let threads = self.threads();
         let progress = Counter::new();
         let meter = Meter::new(progress.clone(), Some(self.source.size));
+        let next = AtomicUsize::new(0);
+        let done = AtomicUsize::new(0);
         let stop = AtomicBool::new(false);
-        let mut out = Vec::new();
-        let result = std::thread::scope(|s| {
-            for _ in 1..threads {
-                s.spawn(|| {
-                    let Ok(mut input) = self.source.input() else {
-                        return;
-                    };
-                    while !stop.load(Ordering::Relaxed) {
-                        let mut io = CellIo {
-                            input: &mut input,
-                            limits: &self.source.limits,
-                            progress: &progress,
-                            crypt: &self.crypt,
-                        };
-                        self.cache.help(&self.cells, &mut io);
+        let damaged: Mutex<Vec<(usize, Error)>> = Mutex::new(Vec::new());
+        let failure: Mutex<Option<Error>> = Mutex::new(None);
+        // The job's thread waits here between looks; a worker that finishes a file wakes it.
+        let tick = (Mutex::new(()), Condvar::new());
+        let wake = || {
+            drop(lock(&tick.0));
+            tick.1.notify_all();
+        };
+        let work = || -> Result<()> {
+            let mut input = self.source.input()?;
+            let touched = Counter::new();
+            let mut buf = vec![0u8; 1 << 20];
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(&id) = ids.get(i) else {
+                    break;
+                };
+                touched.set(0);
+                let reader = ExtentReader::new(
+                    &self.cells,
+                    self.extents_of(id),
+                    &self.cache,
+                    CellIo {
+                        input: &mut input,
+                        limits: &self.source.limits,
+                        progress: &progress,
+                        crypt: &self.crypt,
+                    },
+                    &touched,
+                    threads,
+                );
+                let mut data = Guarded::new(
+                    Hashed::new(reader, self.sha256(id)),
+                    RatioGuard::new(&touched, &self.source.limits),
+                    self.source.budget.clone(),
+                );
+                loop {
+                    if stop.load(Ordering::Relaxed) {
+                        return Ok(());
                     }
-                });
-            }
-            let read = |cx: &mut dyn Ctx, out: &mut Vec<(usize, Error)>| -> Result<()> {
-                let mut input = self.source.input()?;
-                let touched = Counter::new();
-                let mut buf = vec![0u8; 1 << 20];
-                for &id in ids {
-                    cx.check()?;
-                    MeteredCtx::new(cx, &meter).report();
-                    touched.set(0);
-                    let reader = ExtentReader::new(
-                        &self.cells,
-                        self.extents_of(id),
-                        &self.cache,
-                        CellIo {
-                            input: &mut input,
-                            limits: &self.source.limits,
-                            progress: &progress,
-                            crypt: &self.crypt,
-                        },
-                        &touched,
-                        threads,
-                    );
-                    let mut data = Guarded::new(
-                        Hashed::new(reader, self.sha256(id)),
-                        RatioGuard::new(&touched, &self.source.limits),
-                        self.source.budget.clone(),
-                    );
-                    loop {
-                        match data.read(&mut buf) {
-                            Ok(0) => break,
-                            Ok(_) => cx.check()?,
-                            Err(e) => {
-                                let e = read_error(&e);
-                                if e.kind != ErrorKind::Corrupt {
-                                    return Err(e);
-                                }
-                                out.push((id, e));
-                                break;
+                    match data.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(_) => {}
+                        Err(e) => {
+                            let e = read_error(&e);
+                            if e.kind != ErrorKind::Corrupt {
+                                return Err(e);
                             }
+                            lock(&damaged).push((id, e));
+                            break;
                         }
                     }
                 }
-                Ok(())
-            };
-            let result = read(cx, &mut out);
+                done.fetch_add(1, Ordering::Relaxed);
+                wake();
+            }
+            // No file left: decode ahead for the threads still reading.
+            while !stop.load(Ordering::Relaxed) && done.load(Ordering::Relaxed) < ids.len() {
+                let mut io = CellIo {
+                    input: &mut input,
+                    limits: &self.source.limits,
+                    progress: &progress,
+                    crypt: &self.crypt,
+                };
+                self.cache.help(&self.cells, &mut io);
+            }
+            Ok(())
+        };
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| {
+                    if let Err(e) = work() {
+                        lock(&failure).get_or_insert(e);
+                        stop.store(true, Ordering::Relaxed);
+                        wake();
+                    }
+                });
+            }
+            while done.load(Ordering::Relaxed) < ids.len() && !stop.load(Ordering::Relaxed) {
+                if cx.is_cancelled() {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                MeteredCtx::new(cx, &meter).report();
+                let waiting = lock(&tick.0);
+                if done.load(Ordering::Relaxed) < ids.len() && !stop.load(Ordering::Relaxed) {
+                    drop(tick.1.wait_timeout(waiting, POLL));
+                }
+            }
+            // Lets the threads that are waiting for cells to decode ahead go.
             stop.store(true, Ordering::Relaxed);
             self.cache.wake();
-            result
         });
         self.cache.shrink(KEEP);
-        result?;
-        Ok(out)
+        if let Some(e) = failure.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            return Err(e);
+        }
+        cx.check()?;
+        Ok(damaged.into_inner().unwrap_or_else(PoisonError::into_inner))
     }
 }
