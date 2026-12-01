@@ -14,6 +14,7 @@ pub mod build;
 mod chunk;
 mod coder;
 pub mod crypt;
+mod history;
 pub mod layout;
 mod mem;
 mod par;
@@ -24,6 +25,7 @@ mod tests;
 mod write;
 
 pub use coder::Level;
+pub use history::{CompactOptions, CompactReport, History, RepairReport, Version, compact, repair};
 pub use read::BhiveReader;
 pub use write::{BhiveWriteOptions, BhiveWriter};
 

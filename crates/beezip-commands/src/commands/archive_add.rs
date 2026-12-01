@@ -91,6 +91,10 @@ pub struct ArchiveAddInput {
     #[arg(long, value_name = "SIGNER")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign: Option<Vec<String>>,
+    /// Set the archive's comment; empty clears it. `.bhive` only.
+    #[arg(long)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     /// Show what would change without writing anything.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +149,7 @@ impl Command for ArchiveAdd {
             encrypt_headers: None,
             solid: input.solid,
             signing: crate::protect::signing(input.sign.as_deref().unwrap_or_default(), cx)?,
+            comment: input.comment.clone(),
             edit: true,
             ..SpecArgs::default()
         };

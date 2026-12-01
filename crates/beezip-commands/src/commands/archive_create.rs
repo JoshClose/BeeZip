@@ -138,6 +138,10 @@ pub struct ArchiveCreateInput {
     #[arg(long, value_name = "SIGNER")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign: Option<Vec<String>>,
+    /// The archive's comment. `.bhive` only.
+    #[arg(long)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     /// Show what would be added without writing anything.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -275,6 +279,7 @@ impl ArchiveCreate {
             encryption: input.encryption,
             encrypt_headers: input.encrypt_headers,
             solid: input.solid,
+            comment: input.comment.clone(),
             ..SpecArgs::default()
         };
         spec_for(kind, &args, cx.config()?)

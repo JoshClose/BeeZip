@@ -80,6 +80,8 @@ const edited = (patch: Partial<EditOutput> = {}): EditOutput => ({
   bytes_before: 100,
   bytes_after: 120,
   unencrypted: 0,
+  unchanged: 0,
+  in_place: false,
   dry_run: false,
   plan: null,
   ...patch,

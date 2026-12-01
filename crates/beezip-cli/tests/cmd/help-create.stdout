@@ -130,6 +130,9 @@ Options:
           Sign it: your signing key by name, a certificate's thumbprint in your stores, a
           certificate file with its key beside it, or a `.pfx` (Windows, macOS). `.bhive` only
 
+      --comment <COMMENT>
+          The archive's comment. `.bhive` only
+
       --dry-run[=<DRY_RUN>]
           Show what would be added without writing anything
           

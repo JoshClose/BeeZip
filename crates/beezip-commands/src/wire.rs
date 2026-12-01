@@ -849,6 +849,11 @@ pub struct EntryInfo {
     pub encrypted: bool,
     /// A link's target.
     pub target: Option<String>,
+    /// A .bhive file's SHA-256, in hex, when `archive.list` is asked for `hashes` and the
+    /// archive has one for it (docs/bhive.md §6.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sha256: Option<String>,
 }
 
 impl EntryInfo {
@@ -871,6 +876,7 @@ impl EntryInfo {
             method: e.method.as_deref().map(str::to_owned),
             encrypted: e.encrypted,
             target,
+            sha256: None,
         }
     }
 
@@ -887,6 +893,7 @@ impl EntryInfo {
             method: None,
             encrypted: false,
             target: None,
+            sha256: None,
         }
     }
 }

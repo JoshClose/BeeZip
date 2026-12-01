@@ -762,6 +762,14 @@ pub struct BhiveReader {
 
 impl BhiveReader {
     pub fn open(source: Source, cx: &mut dyn Ctx) -> Result<Self> {
+        // Earlier versions: M15 PR `m15-append` reads them (docs/bhive.md §6.3).
+        if let Some(n) = source.version
+            && n != 1
+        {
+            return Err(Error::invalid_args(format!(
+                "this archive has no version {n}: it has 1"
+            )));
+        }
         let mut input = source.input()?;
         if input.len() < HEADER_LEN as u64 {
             return Err(bad("the file is too short to be a .bhive"));

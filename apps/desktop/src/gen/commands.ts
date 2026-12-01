@@ -109,9 +109,44 @@ name_encoding?: NameEncoding,
  */
 sign?: Array<string>,
 /**
+ * Set the archive's comment; empty clears it. `.bhive` only.
+ */
+comment?: string,
+/**
  * Show what would change without writing anything.
  */
 dry_run?: boolean, };
+
+/**
+ * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
+ * and keep each version before them readable, so it grows until it's compacted. Keeps the
+ * latest `keep_versions` earlier versions (none by default). A new file is written beside it
+ * and swapped in, as an edit of another format is; the cells it keeps are copied as they are.
+ */
+export type ArchiveCompactInput = {
+/**
+ * The archive.
+ */
+archive: string,
+/**
+ * Earlier versions to keep, the latest of them [default: 0, only the current one].
+ */
+keep_versions?: number,
+/**
+ * The password or recovery key that opens it, if none of your keys does.
+ */
+password?: Secret,
+/**
+ * Compression threads, for cells that are encoded again; 0 is one per core [default: from
+ * config].
+ */
+threads?: number, };
+
+export type ArchiveCompactOutput = { archive: string, bytes_before: number, bytes_after: number,
+/**
+ * The versions it has afterwards, the current one included.
+ */
+versions: number, };
 
 /**
  * Write an archive's entries to a new archive in another format, or with other options: zip,
@@ -401,6 +436,10 @@ strength?: StrengthName,
  */
 sign?: Array<string>,
 /**
+ * The archive's comment. `.bhive` only.
+ */
+comment?: string,
+/**
  * Show what would be added without writing anything.
  */
 dry_run?: boolean, };
@@ -484,6 +523,11 @@ name_encoding?: NameEncoding,
  */
 recover?: boolean,
 /**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number,
+/**
  * Show what would be extracted, and where, without writing anything.
  */
 dry_run?: boolean,
@@ -536,7 +580,12 @@ name_encoding?: NameEncoding,
  * Open a .bhive whose index is missing or damaged (a download cut short) from the
  * records before its cells, with the entries they still hold.
  */
-recover?: boolean, };
+recover?: boolean,
+/**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number, };
 
 export type ArchiveInfoOutput = { archive: string,
 /**
@@ -612,7 +661,12 @@ protection?: ArchiveProtectionOutput,
 /**
  * A `.bhive`'s signatures, checked (docs/bhive.md §13).
  */
-signatures?: Array<SignatureReport>, };
+signatures?: Array<SignatureReport>,
+/**
+ * A `.bhive`'s versions: which one this is and how many there are, what only earlier ones
+ * use, and what an edit cut short left (docs/M15.md §3, §5).
+ */
+history?: HistoryInfo, };
 
 /**
  * List an archive's entries. Without `flat`, one folder level at a time (the root, or `dir`),
@@ -671,7 +725,17 @@ name_encoding?: NameEncoding,
  * Open a .bhive whose index is missing or damaged (a download cut short) from the
  * records before its cells, with the entries they still hold.
  */
-recover?: boolean, };
+recover?: boolean,
+/**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number,
+/**
+ * Show each .bhive file's SHA-256, from the archive, without decoding the file. M15 PR
+ * `m15-hashes` fills them in.
+ */
+hashes?: boolean, };
 
 export type ArchiveListOutput = { entries: Array<EntryInfo>,
 /**
@@ -859,6 +923,24 @@ name_encoding?: NameEncoding,
 dry_run?: boolean, };
 
 /**
+ * Cut a .bhive back to its last complete version, after an edit in place was cut short (the
+ * program was killed, or the machine lost power while it appended). What the cut-short edit
+ * wrote is lost; the archive as it was before it is kept. An archive that ends in a complete
+ * version is left as it is.
+ */
+export type ArchiveRepairInput = {
+/**
+ * The archive.
+ */
+archive: string, };
+
+export type ArchiveRepairOutput = { archive: string, bytes_before: number, bytes_after: number,
+/**
+ * The version the archive ends with now.
+ */
+version: number, };
+
+/**
  * Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who made the
  * archive's contents and that they haven't changed since; changing who can open it keeps it,
  * changing the contents drops it. Signing reads every cell once, to make its digests or to
@@ -918,6 +1000,11 @@ name_encoding?: NameEncoding,
  */
 recover?: boolean,
 /**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number,
+/**
  * Refuse the archive unless it is signed, validly, by each of these: a `bzsig1…` key, a
  * certificate file, or the name of a signing key or contact. Matched by their whole
  * SHA-256, never a fingerprint (docs/M14.md §11).
@@ -945,6 +1032,92 @@ protection?: ArchiveProtectionOutput,
 signatures?: Array<SignatureReport>, };
 
 /**
+ * Bring an archive up to date with files and folders on disk (zip, bhive, 7z, tar, cpio and
+ * ar, and tar and cpio under any codec): new files are added, changed ones replaced, and with
+ * `delete` entries whose files are gone are taken out. Each input is stored under its own name,
+ * as `archive.add` stores it; only entries under those paths change. A .bhive is written in
+ * place, appending the new files and an index; other formats are written anew and swapped in.
+ */
+export type ArchiveUpdateInput = {
+/**
+ * The archive to update.
+ */
+archive: string,
+/**
+ * Files and folders to bring it up to date with.
+ */
+inputs: Array<string>,
+/**
+ * The folder inside the archive the inputs are stored in [default: the top].
+ */
+dir?: string,
+/**
+ * How to tell a changed file: `time` (size and modification time, the default) or
+ * `content` (the bytes; slower).
+ */
+compare?: CompareName,
+/**
+ * Also take out entries under the inputs' paths whose files are gone.
+ */
+delete?: boolean,
+/**
+ * The compression method for new and changed files, as `archive.add` takes it.
+ */
+method?: MethodName,
+/**
+ * The compression level for new and changed files. A .bhive's is 0 to 4, or its name:
+ * `none`, `fast`, `balanced`, `high` or `max`.
+ */
+level?: LevelArg,
+/**
+ * Compression threads for codecs that have them; 0 is one per core [default: from config].
+ */
+threads?: number,
+/**
+ * Encrypt new and changed files with this password (zip, 7z). On an encrypted .bhive it is
+ * the way in (a password or recovery key), and the files are sealed with the rest.
+ */
+password?: Secret,
+/**
+ * How to encrypt a zip's new files [default: aes256]. Zip only.
+ */
+encryption?: EncryptionName,
+/**
+ * Add files in the clear to an archive whose entries are encrypted.
+ */
+unencrypted?: boolean,
+/**
+ * Compress new files together in solid blocks [default: true]. 7z only.
+ */
+solid?: boolean,
+/**
+ * Leave out files and folders matching these patterns; matching entries stay as they are.
+ */
+exclude?: Array<string>,
+/**
+ * Store what symlinks point to instead of the links.
+ */
+follow_links?: boolean,
+/**
+ * How names stored as bytes are read, so they match the files' [default: from config,
+ * `auto`].
+ */
+name_encoding?: NameEncoding,
+/**
+ * Sign the archive again after updating: an edit drops its signatures otherwise. As
+ * `archive.add` takes it. `.bhive` only.
+ */
+sign?: Array<string>,
+/**
+ * Set the archive's comment; empty clears it. `.bhive` only.
+ */
+comment?: string,
+/**
+ * Show what would change without writing anything.
+ */
+dry_run?: boolean, };
+
+/**
  * Check a `.bhive`'s signatures, and that every cell is what was signed, read to the end as
  * `archive.test` reads it. It passes when no signature failed and one is valid: from each
  * signer `require_signer` names, or without it from someone you trust (yourself, a contact,
@@ -965,7 +1138,43 @@ password?: Secret,
  * Signed, validly, by each of these: a `bzsig1…` key, a certificate file, or the name of
  * a signing key or contact. Matched by their whole SHA-256, never a fingerprint.
  */
-require_signer?: Array<string>, };
+require_signer?: Array<string>,
+/**
+ * Read this version of a .bhive that was edited in place, numbered from 1 for the first
+ * (`archive.versions` lists them), instead of the current one.
+ */
+version?: number, };
+
+/**
+ * List the versions of a .bhive that was edited in place: each edit appends to the file and
+ * keeps the version before it readable, until `archive.compact` drops them. Says when an edit
+ * was cut short. `version` on `archive.list`, `archive.extract`, `archive.test`,
+ * `archive.info` and `archive.verify` reads an earlier one.
+ */
+export type ArchiveVersionsInput = {
+/**
+ * The archive.
+ */
+archive: string,
+/**
+ * The password or recovery key that opens it, if none of your keys does.
+ */
+password?: Secret, };
+
+export type ArchiveVersionsOutput = { archive: string,
+/**
+ * The first first.
+ */
+versions: Array<VersionInfo>,
+/**
+ * Bytes only earlier versions use, which `archive.compact` drops.
+ */
+earlier_bytes: number,
+/**
+ * Bytes after the last complete version, left by an edit that was cut short;
+ * `archive.repair` cuts them off.
+ */
+cut_short?: number, };
 
 /**
  * One codec at one level and thread count.
@@ -1241,6 +1450,11 @@ export type CommandInfo = { name: string, description: string, effect: Effect, s
 cli: string | null, };
 
 /**
+ * How a changed file is told from an unchanged one.
+ */
+export type CompareName = "time" | "content";
+
+/**
  * Every setting, as `config.toml` holds it. A missing key has its default.
  */
 export type Config = { extract: ExtractConfig, edit: EditConfig, names: NamesConfig, create: CreateConfig,
@@ -1277,7 +1491,7 @@ export type EditConfig = {
 overwrite: OverwritePolicy, };
 
 /**
- * What `archive.add`, `archive.remove` and `archive.rename` return.
+ * What `archive.add`, `archive.remove`, `archive.rename` and `archive.update` return.
  */
 export type EditOutput = { path: string, format: ArchiveFormatName, added: number,
 /**
@@ -1303,7 +1517,19 @@ recompressed: number, bytes_before: number, bytes_after: number,
 /**
  * New files added in the clear to an archive whose entries are encrypted (`unencrypted`).
  */
-unencrypted: number, dry_run: boolean,
+unencrypted: number,
+/**
+ * `archive.update`: files that hadn't changed, left as they were.
+ */
+unchanged: number,
+/**
+ * The archive was appended to instead of written anew (a .bhive, docs/M15.md §3).
+ */
+in_place: boolean,
+/**
+ * A .bhive's bytes only earlier versions use afterwards, which `archive.compact` drops.
+ */
+earlier_bytes?: number, dry_run: boolean,
 /**
  * For a dry run, each change.
  */
@@ -1345,7 +1571,12 @@ modified: string | null, crc32: number | null, method: string | null, encrypted:
 /**
  * A link's target.
  */
-target: string | null, };
+target: string | null,
+/**
+ * A .bhive file's SHA-256, in hex, when `archive.list` is asked for `hashes` and the
+ * archive has one for it (docs/bhive.md §6.1).
+ */
+sha256?: string, };
 
 export type EntryKindName = "file" | "dir" | "symlink" | "hardlink" | "other";
 
@@ -1563,6 +1794,24 @@ export type FormatsListOutput = { formats: Array<FormatInfo>, codecs: Array<Code
  * The `--format` names `archive.create` accepts: `zip`, `tar`, `tar.gz`…
  */
 create: Array<string>, };
+
+/**
+ * Where a .bhive's open version stands in its history.
+ */
+export type HistoryInfo = {
+/**
+ * The version shown, from 1.
+ */
+version: number, versions: number,
+/**
+ * Bytes only earlier versions use, which `archive.compact` drops.
+ */
+earlier_bytes: number,
+/**
+ * Bytes after the last complete version, left by an edit cut short; `archive.repair` cuts
+ * them off.
+ */
+cut_short?: number, };
 
 /**
  * One fact a level of an archive records (docs/M6.md §3.5).
@@ -2426,6 +2675,27 @@ export type UpdatesConfig = {
 check: boolean, };
 
 /**
+ * One version of a .bhive.
+ */
+export type VersionInfo = {
+/**
+ * From 1, the first; the current one has the highest.
+ */
+number: number,
+/**
+ * When it was written, RFC 3339 UTC, as the writer's clock said; `null` for the first.
+ */
+written: string | null, entries: number,
+/**
+ * The file's length up to the end of this version.
+ */
+length: number,
+/**
+ * Its index carries signatures; `archive.verify` with `version` checks them.
+ */
+signed: boolean, current: boolean, };
+
+/**
  * A way in, as `archive.protection` lists it once the archive is open.
  */
 export type WayIn = {
@@ -2468,6 +2738,13 @@ export type CommandMap = {
    * whose entries are encrypted needs a password for the new files, unless `unencrypted`.
    */
   "archive.add": { input: ArchiveAddInput; output: EditOutput };
+  /**
+   * Write a .bhive again without what only its earlier versions use: edits append to a .bhive
+   * and keep each version before them readable, so it grows until it's compacted. Keeps the
+   * latest `keep_versions` earlier versions (none by default). A new file is written beside it
+   * and swapped in, as an edit of another format is; the cells it keeps are copied as they are.
+   */
+  "archive.compact": { input: ArchiveCompactInput; output: ArchiveCompactOutput };
   /**
    * Write an archive's entries to a new archive in another format, or with other options: zip,
    * bhive, 7z, tar, cpio, ar, cab, ISO, squashfs or DMG, tar and cpio under a codec too, from any archive
@@ -2537,6 +2814,13 @@ export type CommandMap = {
    */
   "archive.rename": { input: ArchiveRenameInput; output: EditOutput };
   /**
+   * Cut a .bhive back to its last complete version, after an edit in place was cut short (the
+   * program was killed, or the machine lost power while it appended). What the cut-short edit
+   * wrote is lost; the archive as it was before it is kept. An archive that ends in a complete
+   * version is left as it is.
+   */
+  "archive.repair": { input: ArchiveRepairInput; output: ArchiveRepairOutput };
+  /**
    * Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who made the
    * archive's contents and that they haven't changed since; changing who can open it keeps it,
    * changing the contents drops it. Signing reads every cell once, to make its digests or to
@@ -2549,6 +2833,14 @@ export type CommandMap = {
    */
   "archive.test": { input: ArchiveTestInput; output: ArchiveTestOutput };
   /**
+   * Bring an archive up to date with files and folders on disk (zip, bhive, 7z, tar, cpio and
+   * ar, and tar and cpio under any codec): new files are added, changed ones replaced, and with
+   * `delete` entries whose files are gone are taken out. Each input is stored under its own name,
+   * as `archive.add` stores it; only entries under those paths change. A .bhive is written in
+   * place, appending the new files and an index; other formats are written anew and swapped in.
+   */
+  "archive.update": { input: ArchiveUpdateInput; output: EditOutput };
+  /**
    * Check a `.bhive`'s signatures, and that every cell is what was signed, read to the end as
    * `archive.test` reads it. It passes when no signature failed and one is valid: from each
    * signer `require_signer` names, or without it from someone you trust (yourself, a contact,
@@ -2557,6 +2849,13 @@ export type CommandMap = {
    * the digest that was signed.
    */
   "archive.verify": { input: ArchiveVerifyInput; output: ArchiveTestOutput };
+  /**
+   * List the versions of a .bhive that was edited in place: each edit appends to the file and
+   * keeps the version before it readable, until `archive.compact` drops them. Says when an edit
+   * was cut short. `version` on `archive.list`, `archive.extract`, `archive.test`,
+   * `archive.info` and `archive.verify` reads an earlier one.
+   */
+  "archive.versions": { input: ArchiveVersionsInput; output: ArchiveVersionsOutput };
   /**
    * Benchmark the codecs: compress and decompress a sample in memory with each codec at the
    * levels and thread counts of a grid, and report the size, the speed and the memory each way.

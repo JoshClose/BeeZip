@@ -77,6 +77,9 @@ pub struct BhiveWriteOptions {
     /// Sign it (docs/bhive.md §13). A rewrite that keeps the contents keeps the signatures
     /// the archive had, and these join them; an edit that changes the contents drops them.
     pub signing: Option<Signing>,
+    /// The archive's comment (docs/bhive.md §6.2): `Some("")` clears an edited archive's,
+    /// `None` keeps it. M15 PR `m15-hashes` writes it.
+    pub comment: Option<String>,
 }
 
 /// A chunk's BLAKE3, hashed for the table by its first eight bytes: it is a hash already.

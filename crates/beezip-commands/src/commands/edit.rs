@@ -45,6 +45,8 @@ pub struct SpecArgs {
     pub protection: Option<Protection>,
     /// A `.bhive`'s signers (docs/M14.md §11).
     pub signing: Option<Signing>,
+    /// A `.bhive`'s comment (docs/bhive.md §6.2); empty clears an edited archive's.
+    pub comment: Option<String>,
     /// An edit: `password` opens the archive. Core keeps an encrypted `.bhive`'s file key and
     /// slots through it (`Protection::Keep`, PR A); `protection` stays `None`.
     pub edit: bool,
@@ -69,9 +71,13 @@ pub fn spec_for(
         }
         Ok(())
     };
-    if kind != ArchiveKind::Bhive && (args.protection.is_some() || args.signing.is_some()) {
+    if kind != ArchiveKind::Bhive
+        && (args.protection.is_some() || args.signing.is_some() || args.comment.is_some())
+    {
         let what = if args.signing.is_some() {
             "sign"
+        } else if args.comment.is_some() {
+            "comment"
         } else {
             "protection"
         };
@@ -132,6 +138,7 @@ pub fn spec_for(
                 inherit: args.level.is_none() && args.level_name.is_none(),
                 protection: args.protection.clone(),
                 signing: args.signing.clone(),
+                comment: args.comment.clone(),
             }))
         }
         ArchiveKind::SevenZ => {
@@ -341,7 +348,7 @@ pub struct Change {
     pub from: Option<String>,
 }
 
-/// What `archive.add`, `archive.remove` and `archive.rename` return.
+/// What `archive.add`, `archive.remove`, `archive.rename` and `archive.update` return.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 pub struct EditOutput {
     pub path: PathBuf,
@@ -363,6 +370,14 @@ pub struct EditOutput {
     pub bytes_after: u64,
     /// New files added in the clear to an archive whose entries are encrypted (`unencrypted`).
     pub unencrypted: u64,
+    /// `archive.update`: files that hadn't changed, left as they were.
+    pub unchanged: u64,
+    /// The archive was appended to instead of written anew (a .bhive, docs/M15.md §3).
+    pub in_place: bool,
+    /// A .bhive's bytes only earlier versions use afterwards, which `archive.compact` drops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub earlier_bytes: Option<u64>,
     pub dry_run: bool,
     /// For a dry run, each change.
     pub plan: Option<Vec<Change>>,
@@ -423,6 +438,9 @@ fn output(archive: &Path, r: EditReport) -> EditOutput {
         bytes_before: r.bytes_before,
         bytes_after: r.bytes_after,
         unencrypted: r.unencrypted,
+        unchanged: r.unchanged,
+        in_place: r.in_place,
+        earlier_bytes: r.earlier_bytes,
         dry_run: r.dry_run,
         plan: r.dry_run.then(|| {
             r.plan
@@ -540,6 +558,9 @@ mod tests {
             bytes_before: 1_258_291,
             bytes_after: 1_468_006,
             unencrypted: 0,
+            unchanged: 0,
+            in_place: false,
+            earlier_bytes: None,
             dry_run: false,
             plan: None,
         }

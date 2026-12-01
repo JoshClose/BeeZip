@@ -3,6 +3,7 @@
 
 mod app_version;
 mod archive_add;
+mod archive_compact;
 mod archive_convert;
 pub(crate) mod archive_create;
 mod archive_extract;
@@ -12,9 +13,12 @@ mod archive_protect;
 mod archive_protection;
 mod archive_remove;
 mod archive_rename;
+mod archive_repair;
 mod archive_sign;
 pub(crate) mod archive_test;
+mod archive_update;
 mod archive_verify;
+mod archive_versions;
 mod bench_run;
 mod certificates_list;
 mod cli_line;
@@ -40,6 +44,7 @@ pub(crate) mod util;
 
 pub use app_version::{AppVersion, AppVersionInput, AppVersionOutput};
 pub use archive_add::{ArchiveAdd, ArchiveAddInput};
+pub use archive_compact::{ArchiveCompact, ArchiveCompactInput, ArchiveCompactOutput};
 pub use archive_convert::{
     ArchiveConvert, ArchiveConvertInput, ArchiveConvertOutput, ConvertSkipped,
 };
@@ -48,15 +53,22 @@ pub use archive_extract::{
     ArchiveExtract, ArchiveExtractInput, ArchiveExtractOutput, PlannedEntry, RenamedInfo,
     SkippedInfo,
 };
-pub use archive_info::{ArchiveInfo, ArchiveInfoInput, ArchiveInfoOutput, EncryptionState};
+pub use archive_info::{
+    ArchiveInfo, ArchiveInfoInput, ArchiveInfoOutput, EncryptionState, HistoryInfo,
+};
 pub use archive_list::{ArchiveList, ArchiveListInput, ArchiveListOutput};
 pub use archive_protect::{ArchiveProtect, ArchiveProtectInput, ArchiveProtectOutput};
 pub use archive_protection::{ArchiveProtection, ArchiveProtectionInput, ArchiveProtectionOutput};
 pub use archive_remove::{ArchiveRemove, ArchiveRemoveInput};
 pub use archive_rename::{ArchiveRename, ArchiveRenameInput};
+pub use archive_repair::{ArchiveRepair, ArchiveRepairInput, ArchiveRepairOutput};
 pub use archive_sign::{ArchiveSign, ArchiveSignInput, ArchiveSignOutput};
 pub use archive_test::{ArchiveTest, ArchiveTestInput, ArchiveTestOutput};
+pub use archive_update::{ArchiveUpdate, ArchiveUpdateInput, CompareName};
 pub use archive_verify::{ArchiveVerify, ArchiveVerifyInput};
+pub use archive_versions::{
+    ArchiveVersions, ArchiveVersionsInput, ArchiveVersionsOutput, VersionInfo,
+};
 pub use bench_run::{
     BenchCell, BenchCellSpec, BenchGrid, BenchGridName, BenchRun, BenchRunInput, BenchRunOutput,
     BenchSample,
@@ -132,5 +144,10 @@ pub fn register_all(registry: &mut Registry) {
         .register::<KeysImport>()
         .register::<KeysExport>()
         .register::<KeysDelete>()
-        .register::<CertificatesList>();
+        .register::<CertificatesList>()
+        // M15 (docs/M15.md §8): hidden on every surface until its PRs build them.
+        .register::<ArchiveUpdate>()
+        .register::<ArchiveVersions>()
+        .register::<ArchiveCompact>()
+        .register::<ArchiveRepair>();
 }

@@ -19,6 +19,10 @@ Options:
           Signed, validly, by each of these: a `bzsig1…` key, a certificate file, or the name of a
           signing key or contact. Matched by their whole SHA-256, never a fingerprint
 
+      --version <N>
+          Read this version of a .bhive that was edited in place, numbered from 1 for the first
+          (`archive.versions` lists them), instead of the current one
+
   -h, --help
           Print help (see a summary with '-h')
 

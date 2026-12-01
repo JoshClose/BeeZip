@@ -80,6 +80,11 @@ pub struct ArchiveExtractInput {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recover: Option<bool>,
+    /// Read this version of a .bhive that was edited in place, numbered from 1 for the first
+    /// (`archive.versions` lists them), instead of the current one.
+    #[arg(long, value_name = "N")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     /// Show what would be extracted, and where, without writing anything.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,7 +218,8 @@ impl Command for ArchiveExtract {
             input.exclude.as_deref().unwrap_or_default(),
         )?;
         let open_opts = open_options(
-            crate::commands::util::Opening::new(input.name_encoding, input.recover),
+            crate::commands::util::Opening::new(input.name_encoding, input.recover)
+                .at(input.version),
             cx,
         );
         let mut opened =

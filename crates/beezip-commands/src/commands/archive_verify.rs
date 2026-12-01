@@ -31,6 +31,11 @@ pub struct ArchiveVerifyInput {
     #[arg(long, value_name = "SIGNER")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub require_signer: Option<Vec<String>>,
+    /// Read this version of a .bhive that was edited in place, numbered from 1 for the first
+    /// (`archive.versions` lists them), instead of the current one.
+    #[arg(long, value_name = "N")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
 }
 
 pub struct ArchiveVerify;
@@ -58,6 +63,7 @@ impl Command for ArchiveVerify {
                 password: input.password,
                 name_encoding: None,
                 recover: None,
+                version: input.version,
                 require_signer: input.require_signer,
             },
             true,
