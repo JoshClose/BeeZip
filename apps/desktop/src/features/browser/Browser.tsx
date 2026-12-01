@@ -1,6 +1,6 @@
 // One archive's view: breadcrumb and actions, folder tree, entry table, preview.
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, FolderSync, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
@@ -19,6 +19,7 @@ import { toastError, toastInfo } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
 import { deleteSelection } from "../edit/confirmDelete";
 import { cancelRename, saveRename, startRename } from "../edit/rename";
+import { pickAndUpdate } from "../edit/UpdateDialog";
 import { Preview } from "../preview/Preview";
 import { SignatureLine } from "../protection/Signatures";
 import { EntryTable } from "./EntryTable";
@@ -327,6 +328,17 @@ export function Browser({ tab }: { tab: Tab }) {
           <Why reason={blocked}>
             <Button size="icon" onClick={() => void pickAndAdd(tab, true)} disabled={!!blocked} aria-label="Add folder…" title="Add folder…">
               <FolderPlus />
+            </Button>
+          </Why>
+          <Why reason={blocked}>
+            <Button
+              size="icon"
+              onClick={() => void pickAndUpdate(tab)}
+              disabled={!!blocked}
+              aria-label="Update from folder…"
+              title="Update from folder…"
+            >
+              <FolderSync />
             </Button>
           </Why>
           <Why reason={blocked}>

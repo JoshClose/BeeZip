@@ -43,7 +43,8 @@ export function summary(job: JobRecord): string {
 export const CANCELLED_TEXT = "Cancelled. Files it had started writing were removed.";
 
 /** An edit's line, as the CLI says it (docs/M5.md §7.4): "Added 3 files to a.zip (12 entries
- * copied as they were); 1.2 MiB → 1.4 MiB". */
+ * copied as they were); 1.2 MiB → 1.4 MiB". An update says what it left alone, and a .bhive
+ * edited in place says so (docs/M15.md §2, §3). */
 export function editSummary(o: EditOutput): string {
   const name = baseName(o.path);
   if (o.dry_run) return `Would change ${plural(o.plan?.length ?? 0, "entry", "entries")} in ${name}`;
@@ -60,6 +61,8 @@ export function editSummary(o: EditOutput): string {
     s = said[0].toUpperCase() + said.slice(1);
   }
   const notes = [
+    o.unchanged ? `${plural(o.unchanged, "file")} unchanged` : "",
+    o.in_place ? "saved in place" : "",
     o.copied === 1 ? "1 entry copied as it was" : o.copied > 1 ? `${o.copied.toLocaleString()} entries copied as they were` : "",
     o.recompressed ? `${plural(o.recompressed, "entry", "entries")} recompressed` : "",
     o.skipped ? `${plural(o.skipped, "file")} skipped` : "",
@@ -93,6 +96,7 @@ export function outputSummary(command: string, out: unknown): string {
     case "archive.add":
     case "archive.remove":
     case "archive.rename":
+    case "archive.update":
       return editSummary(out as EditOutput);
     case "archive.versions": {
       const o = out as ArchiveVersionsOutput;

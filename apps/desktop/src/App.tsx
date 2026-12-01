@@ -13,6 +13,7 @@ import { CreateDialog } from "./features/create/CreateDialog";
 import { AddDialog } from "./features/edit/AddDialog";
 import { ChangedPrompt } from "./features/edit/ChangedPrompt";
 import { RunPrompt } from "./features/edit/RunPrompt";
+import { pickAndUpdate, UpdateDialog } from "./features/edit/UpdateDialog";
 
 import { ExtractDialog } from "./features/extract/ExtractDialog";
 import { JobsPanel } from "./features/jobs/JobsPanel";
@@ -215,6 +216,7 @@ export default function App() {
           { id: "test", label: `Test ${tab.name}`, run: () => testArchive(tab) },
           { id: "add-files", label: `Add files to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, false) },
           { id: "add-folder", label: `Add a folder to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, true) },
+          { id: "update", label: `Update ${tab.name} from a folder…`, disabled: blocked, run: () => void pickAndUpdate(tab) },
           { id: "rename", label: `Rename in ${tab.name}`, hint: "F2", disabled: blocked, run: () => browserOf(tab.id)?.rename() },
           { id: "delete", label: `Delete selected from ${tab.name}`, hint: "Del", disabled: blocked, run: () => browserOf(tab.id)?.remove() },
           { id: "convert", label: `Convert ${tab.name}…`, disabled: earlier ? NO_CONVERT_EARLIER : undefined, run: () => show({ kind: "convert", tab: tab.id }) },
@@ -235,6 +237,7 @@ export default function App() {
     if (c.name === "archive.extract" && tab) return extract();
     if (c.name === "archive.create") return newArchive();
     if (c.name === "archive.add" && tab && !blocked) return show({ kind: "add", tab: tab.id, inputs: [], dir: tab.dir });
+    if (c.name === "archive.update" && tab) return blocked ? toastInfo("Update from a folder", blocked) : void pickAndUpdate(tab);
     // A .bhive's versions, compacting and repairing are in its info, which asks before it writes.
     if ((c.name === "archive.versions" || c.name === "archive.compact" || c.name === "archive.repair") && tab) return show({ kind: "info", tab: tab.id });
     if (c.name === "archive.convert" && tab) return earlier ? toastInfo("Convert", NO_CONVERT_EARLIER) : show({ kind: "convert", tab: tab.id });
@@ -291,6 +294,7 @@ export default function App() {
       {dialog?.kind === "extract" && dialogTab && <ExtractDialog tab={dialogTab} entries={dialog.entries} note={dialog.note} onClose={closeDialog} />}
       {dialog?.kind === "create" && <CreateDialog inputs={dialog.inputs} note={dialog.note} onClose={closeDialog} />}
       {dialog?.kind === "add" && dialogTab && <AddDialog tab={dialogTab} inputs={dialog.inputs} dir={dialog.dir} onClose={closeDialog} />}
+      {dialog?.kind === "update" && dialogTab && <UpdateDialog tab={dialogTab} folder={dialog.folder} onClose={closeDialog} />}
       {dialog?.kind === "convert" && dialogTab && <CreateDialog inputs={[]} source={dialogTab} onClose={closeDialog} />}
       {dialog?.kind === "info" && dialogTab && <InfoDialog tab={dialogTab} onClose={closeDialog} />}
       {dialog?.kind === "encoding" && dialogTab && <EncodingDialog tab={dialogTab} onClose={closeDialog} />}

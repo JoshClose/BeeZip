@@ -20,6 +20,11 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   rest. A folder of archives no longer looks like a folder of copies of the app, and `.bhive`
   files show the comb. The Microsoft Store copy shows them once BeeZip opens that type by
   default, as Windows has it for every app from the Store.
+- **Update from folder.** An archive's tab has **Update from folder…** beside Add: choose the
+  folder (BeeZip offers the one you used last for that archive), see how many files are new,
+  changed and unchanged, then update. **Take out files that are gone** also removes what's no
+  longer in the folder, and **Compare contents (slower)** checks the bytes rather than sizes and
+  times. The jobs panel says when a `.bhive` was saved in place.
 - **A `.bhive`'s versions in its info.** Each edit of a `.bhive` keeps the version before it.
   The info lists them, with when each was written, its entries, its size and whether it's
   signed, and **Open** shows one read-only in a tab of its own. It says how much the earlier

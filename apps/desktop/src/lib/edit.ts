@@ -82,12 +82,12 @@ export function relistFile(path: string) {
 /** Runs an edit on the tab's archive as a job; afterwards the tab lists again. */
 export async function runEdit(
   tab: Tab,
-  command: "archive.add" | "archive.remove" | "archive.rename",
+  command: "archive.add" | "archive.remove" | "archive.rename" | "archive.update",
   args: object,
   title: string,
   keep?: SelectionByPath,
 ): Promise<EditOutput> {
-  // The three take the same output; their inputs are checked by the engine.
+  // The four take the same output; their inputs are checked by the engine.
   const out = (await useJobs.getState().track(command, args as never, { title, tab: tab.id })) as EditOutput;
   relist(tab.id, keep);
   return out;

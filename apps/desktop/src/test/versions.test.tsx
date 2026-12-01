@@ -159,7 +159,7 @@ describe("the browser on an earlier version", () => {
     await waitFor(() => expect(callsTo("archive.info")[0]?.args).toEqual({ archive: BHIVE, version: 3 }));
     expect(await screen.findByText("Version 3 of 5, read-only")).toBeInTheDocument();
 
-    for (const label of ["Add files…", "Add folder…", "Rename", "Delete", "Sign…"]) {
+    for (const label of ["Add files…", "Add folder…", "Update from folder…", "Rename", "Delete", "Sign…"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button).toBeDisabled();
       expect(button.parentElement).toHaveAttribute("title", EARLIER_VERSION);
