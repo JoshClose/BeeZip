@@ -367,9 +367,11 @@ impl Command for ArchiveRecoveryData {
         }
         let _guard = cx.edit_lock(&canonical)?;
         cx.set_archive(&path);
+        // Reed–Solomon is encoding: it takes the threads compressing does.
+        let threads = cx.config()?.create.threads;
         // Blocks computed over damage would only bring the damage back: what the archive's own
         // recovery data finds is mended first.
-        if let Some(report) = parity::check(&path, cx)?
+        if let Some(report) = parity::check_with(&path, threads, cx)?
             && report.damaged()
         {
             let check = RecoveryDataCheck::from(&report);
@@ -384,7 +386,7 @@ impl Command for ArchiveRecoveryData {
             )
             .with_details(serde_json::json!({ "recovery_data": check })));
         }
-        let result = parity::add(&path, amount, cx);
+        let result = parity::add_with(&path, amount, threads, cx);
         if let Some(cache) = cx.cache() {
             cache.evict(&canonical);
         }

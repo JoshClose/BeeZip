@@ -151,11 +151,14 @@ pub(crate) fn test(
     // A .bhive's damage is read against its recovery data, when it has some, which says
     // whether `repair` mends it (docs/M17.md §5).
     let bhive = is_bhive(&path);
+    // Reading it back takes the threads extracting does; a config that can't be read gives one
+    // per core, as its other settings give their defaults.
+    let threads = cx.config().ok().map_or(0, |c| c.extract.threads);
     let check = |e: CmdError, cx: &mut JobCtx| -> CmdError {
         if !bhive || e.code != ErrorCode::Corrupt {
             return e;
         }
-        match parity::check(&path, cx) {
+        match parity::check_with(&path, threads, cx) {
             Ok(Some(report)) => checked(e, &RecoveryDataCheck::from(&report), &input.archive),
             _ => e,
         }
@@ -205,7 +208,7 @@ pub(crate) fn test(
     // Every byte the recovery data covers, read against it: damage the entries don't use
     // (unused bytes, the recovery data itself) shows only here.
     let recovery_data = if bhive {
-        parity::check(&path, cx)?
+        parity::check_with(&path, threads, cx)?
             .as_ref()
             .map(RecoveryDataCheck::from)
     } else {

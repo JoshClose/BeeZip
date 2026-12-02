@@ -188,8 +188,10 @@ fn repair(
     path: &Path,
     cx: &mut JobCtx,
 ) -> Result<ArchiveRepairOutput, CmdError> {
+    // Mending is Reed–Solomon, as encoding is: it takes the threads compressing does.
+    let threads = cx.config()?.create.threads;
     let report = if is_bhive(path) {
-        parity::check(path, cx)?
+        parity::check_with(path, threads, cx)?
     } else {
         None
     };
@@ -224,7 +226,7 @@ fn repair(
             (None, Some(true)) => MendTo::InPlace,
             (None, _) => MendTo::Beside,
         };
-        let done = parity::mend(path, &to, cx)?;
+        let done = parity::mend_with(path, &to, threads, cx)?;
         // Blocks that read when checked and not when mended: nothing was written.
         if done.mended.is_empty() {
             return Err(CmdError::new(
