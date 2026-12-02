@@ -59,6 +59,7 @@ pnpm tauri dev      # the desktop app, reloading as you edit
 **The Microsoft Store copy** is the recommended way to install BeeZip on Windows: get it from [its listing](https://apps.microsoft.com/detail/9P9HHSVMM3M3) or with `winget install 9P9HHSVMM3M3 -s msstore`. It's the same app, signed by Microsoft, so Windows runs it without a SmartScreen warning, Smart App Control included:
 - **Updates:** the Microsoft Store installs them, so BeeZip never checks GitHub, and Settings has no update setting.
 - **Explorer's menu** comes with the package, in Windows 11's own menu and in Windows 10's, with no install or repair; Settings still chooses its items. **Default apps** in Settings opens Windows' page where BeeZip becomes the app for archives.
+- **Explorer's preview pane** comes with it too. Turning it off in Settings leaves a line saying so in the pane, since a package's preview can't be taken away.
 - **The command line** is `beezip` in any terminal, through the package's alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
 - **Settings:** a machine that never had BeeZip keeps `config.toml` in the package's own folder, which Windows removes when BeeZip is uninstalled; Settings' Open config.toml finds it there.
 - **Both copies installed** (the Store's, and the installer's or a portable one's menu) give Explorer two BeeZip menus, which Settings and `beezip shell status` point out: uninstall one of them. `beezip` in a terminal is then the Store's.
@@ -69,6 +70,7 @@ pnpm tauri dev      # the desktop app, reloading as you edit
 - **Files:** it puts `BeeZip.exe` in `%LOCALAPPDATA%\BeeZip`, and adds its `bin` folder (holding `beezip.exe`) to your PATH.
 - **File types:** it registers BeeZip for zip, `.bhive`, 7z, rar, tar and the compressed and split formats, but not for zip-based documents such as `.docx` or `.jar`. Windows asks which app to use the first time you open each kind of file, with BeeZip offered. An app you've already chosen for a type (Windows sets Explorer's zip folder for `.zip` on many machines) stays until you pick BeeZip under *Open with → Choose another app*.
 - **Explorer's menu:** a "BeeZip" submenu on files and folders, with Extract here, Extract to "a\", Test archive, Add to "a.zip" and the rest. A click opens a small window for the job, or BeeZip's own dialogs for Extract to… and Compress to…. When `a.zip` is already there, the window offers to add to it, replace it, keep both or skip. Settings → Explorer menu chooses the items and removes or repairs the menu; so do `beezip shell status`, `beezip shell install` and `beezip shell uninstall`.
+- **Explorer's preview pane** (Alt+P): select an archive and it shows what's inside, a summary and a folder tree with sizes, without extracting anything. It works for every type BeeZip opens, even where another app is the default, such as Windows' own zip folders; a type another app already previews keeps that preview. Settings → Explorer menu → **Show archive contents in the preview pane** turns it off (`[shell] preview = false`). The portable copy's Install adds it as well.
 - **On Windows 11** the menu needs BeeZip's signed package to be in Windows 11's own menu. Until releases are signed, the installer puts it under *Show more options*. With Developer Mode on, `beezip shell install --mode modern --dev` moves it into the Windows 11 menu, and `beezip shell install --mode classic` moves it back. Only one of the two is registered at a time.
 - **Uninstalling** removes the PATH entry, the menu and the registrations, and leaves your file types as they were. An upgrade keeps the file types you had before BeeZip, too.
 - **A running `beezip`,** such as an MCP server an AI app started, doesn't stop an upgrade or an uninstall: it keeps running from `%TEMP%` until its app restarts it, and Windows deletes that copy at your next sign-in. A running BeeZip window is closed first; the silent (`/S`) and passive (`/P`) installers close it without asking.
@@ -219,8 +221,9 @@ theme = "system"           # system | light | dark
 [updates]
 check = true               # the desktop app looks for a new release at most once a day
 
-[shell]                    # Explorer's right-click menu
+[shell]                    # Explorer's right-click menu and preview pane
 cascade = true             # classic menu: false puts each item at the top level
+preview = true             # archive contents in Explorer's preview pane
 [shell.items]              # every item shows unless set to false: open, extract-here,
 test = false               # extract-folder, extract-to, test, add-zip, add-bhive, add-7z, add-tar-zst, compress-to
 

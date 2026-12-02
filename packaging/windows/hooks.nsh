@@ -1,6 +1,7 @@
 ; Installer hooks for Tauri's NSIS template (docs/M3.md §5.5, M4 §9): put $INSTDIR\bin, which
-; holds beezip.exe, on the user's PATH and add BeeZip to Explorer's menu, and on uninstall take
-; both away again. `cargo xtask dist` defines BEEZIP_SHELL_DLL, this version's menu DLL.
+; holds beezip.exe, on the user's PATH and add BeeZip to Explorer's menu and its preview pane
+; (docs/M16.md §4.1), and on uninstall take them away again. `cargo xtask dist` defines
+; BEEZIP_SHELL_DLL and BEEZIP_PREVIEW_DLL, this version's menu and preview DLLs.
 ;
 ; PowerShell edits PATH rather than NSIS, whose strings hold 1 024 characters in its default
 ; build: a longer PATH would be cut. The script reads the value unexpanded (so %USERPROFILE%
@@ -17,9 +18,11 @@
   Pop $0
   ; Explorer's menu, for this user (docs/M4.md §5.3): on Windows 11, its own menu when this
   ; installer carries the signed package (`xtask dist --sign-dev`) and Windows trusts its
-  ; certificate, and otherwise the classic menu. It also deletes the DLLs an older version left,
-  ; or has Windows delete them at the next sign-in while Explorer still holds them (§5.6).
-  nsExec::ExecToLog `"$INSTDIR\bin\beezip.exe" shell install --dll "$INSTDIR\${BEEZIP_SHELL_DLL}" --app "$INSTDIR\BeeZip.exe"`
+  ; certificate, and otherwise the classic menu. Then the preview pane's handler, on each type
+  ; below whose preview isn't another app's, unless `[shell] preview` is off. It also deletes the
+  ; DLLs an older version left, or has Windows delete them at the next sign-in while Explorer or
+  ; the preview host still holds them (§5.6).
+  nsExec::ExecToLog `"$INSTDIR\bin\beezip.exe" shell install --dll "$INSTDIR\${BEEZIP_SHELL_DLL}" --preview-dll "$INSTDIR\${BEEZIP_PREVIEW_DLL}" --app "$INSTDIR\BeeZip.exe"`
   Pop $0
   ; Each file type's own icon, which `cargo xtask dist` renders into filetypes\ (BEEZIP_FILE_ICON),
   ; then Explorer told the associations changed, so it draws them without a restart.
@@ -109,8 +112,9 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  ; The menu goes first, while beezip.exe is still there. A DLL Explorer holds is moved out of
-  ; $INSTDIR, so the folder can go.
+  ; The menu and the preview go first, while beezip.exe is still there. A DLL Explorer or the
+  ; preview host holds is moved out of $INSTDIR, so the folder can go. It takes each type's
+  ; ShellEx key with it, so BEEZIP_CLEAN_UP finds the type's key empty once its default goes.
   nsExec::ExecToLog `"$INSTDIR\bin\beezip.exe" shell uninstall`
   Pop $0
   !insertmacro BEEZIP_MOVE_LOCKED_CLI 0

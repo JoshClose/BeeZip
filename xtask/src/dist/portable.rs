@@ -9,6 +9,8 @@
 //!   same file to Windows. "Copy as CLI" and `shell install` look for it there;
 //! - `beezip_shell_<V>.dll`, so Settings > Explorer menu > Install works from the folder. That's
 //!   the classic menu: Windows 11's own needs the installer's signed package;
+//! - `beezip_preview_<V>.dll`, the preview pane's handler, which that Install registers too
+//!   (docs/M16.md §4.1);
 //! - `README.txt` (`packaging/windows/portable.txt`), `LICENSE-MIT`, `LICENSE-APACHE` and
 //!   `THIRD_PARTY_NOTICES.md`.
 //!
@@ -25,7 +27,7 @@ use anyhow::{Context, bail};
 use beezip_commands::{Engine, NonInteractive, discard_events, registry};
 use serde_json::json;
 
-use super::{check, dll_name, pnpm, sig};
+use super::{check, dll_name, pnpm, preview_dll_name, sig};
 use crate::sign::{self, Mode};
 
 /// The portable copy's key in `latest.json`'s `platforms` (the app's `update.rs` looks it up).
@@ -45,6 +47,8 @@ pub struct Programs<'a> {
     pub app: &'a Path,
     pub cli: &'a Path,
     pub dll: &'a Path,
+    /// The preview pane's DLL.
+    pub preview: &'a Path,
 }
 
 /// Every file in the zip but the README: where it comes from, and its name there.
@@ -53,6 +57,7 @@ pub fn contents(root: &Path, programs: &Programs, version: &str) -> Vec<(PathBuf
         (programs.app.to_path_buf(), "BeeZip.exe".to_owned()),
         (programs.cli.to_path_buf(), "bin/beezip.exe".to_owned()),
         (programs.dll.to_path_buf(), dll_name(version)),
+        (programs.preview.to_path_buf(), preview_dll_name(version)),
     ];
     for doc in ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md"] {
         files.push((root.join(doc), doc.to_owned()));
@@ -152,6 +157,7 @@ mod tests {
             app: Path::new("/t/dist/release/BeeZip.exe"),
             cli: Path::new("/t/dist-cli/release/beezip.exe"),
             dll: Path::new("/t/dist-cli/release/beezip_shell.dll"),
+            preview: Path::new("/t/dist-cli/release/beezip_preview.dll"),
         };
         let names: Vec<String> = contents(root, &programs, "0.2.0")
             .into_iter()
@@ -163,6 +169,7 @@ mod tests {
                 "BeeZip.exe",
                 "bin/beezip.exe",
                 "beezip_shell_0.2.0.dll",
+                "beezip_preview_0.2.0.dll",
                 "LICENSE-MIT",
                 "LICENSE-APACHE",
                 "THIRD_PARTY_NOTICES.md"

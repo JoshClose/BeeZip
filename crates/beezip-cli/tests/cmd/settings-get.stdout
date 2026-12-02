@@ -27,5 +27,6 @@ shell.items.extract-here    true
 shell.items.extract-to      true
 shell.items.open            true
 shell.items.test            true
+shell.preview               true
 stream.codec                zstd
 updates.check               true

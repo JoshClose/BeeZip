@@ -11,7 +11,8 @@ use crate::shell::Hive;
 use crate::{CliSpec, CmdError, Command, Effect, JobCtx, Surfaces};
 
 /// Show how BeeZip's Explorer menu is registered: the Windows build, the menu in place and its
-/// keys, the app a click starts, the hidden items, and any problem, such as a DLL that has gone.
+/// keys, the app a click starts, the hidden items, the preview pane's file types, and any
+/// problem, such as a DLL that has gone.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 pub struct ShellStatusInput {}
@@ -84,6 +85,31 @@ pub struct PackageInfo {
     pub dll_exists: bool,
 }
 
+/// A file type whose preview is another app's, so BeeZip left it alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+pub struct PreviewSkipped {
+    /// The extension, without its dot: `zip`.
+    pub ext: String,
+    /// That app's preview handler: its class's name and CLSID, or the CLSID alone.
+    pub handler: String,
+}
+
+/// Explorer's preview pane: BeeZip's preview handler and the file types it's on (docs/M16.md
+/// §4.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+pub struct PreviewInfo {
+    /// The DLL the handler's class names.
+    pub dll: Option<PathBuf>,
+    /// Whether that DLL exists.
+    pub dll_exists: bool,
+    /// `[shell] preview`, as the settings the DLLs read have it.
+    pub on: bool,
+    /// The file types whose preview is BeeZip's, without their dots.
+    pub covered: Vec<String>,
+    /// File types BeeZip opens whose preview is another app's.
+    pub skipped: Vec<PreviewSkipped>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 pub struct ShellStatusOutput {
     /// Windows' build number (19045 is Windows 10 22H2; Windows 11 starts at 22000).
@@ -102,6 +128,9 @@ pub struct ShellStatusOutput {
     pub hidden: Vec<Item>,
     /// The classic menu's submenu setting.
     pub cascade: bool,
+    /// Explorer's preview pane, when BeeZip's handler is registered (from M16). The Store
+    /// copy's comes with its package, and isn't reported.
+    pub preview: Option<PreviewInfo>,
     /// What is wrong, in words: a DLL or app that has gone, keys without settings.
     pub problems: Vec<String>,
     /// The Microsoft Store package, when this copy runs from it (from M12).
@@ -136,7 +165,7 @@ impl Command for ShellStatus {
 
 #[cfg(windows)]
 pub(crate) fn status(hive: &Hive) -> Result<ShellStatusOutput, CmdError> {
-    use crate::shell::{classic, mirror, package, store, system};
+    use crate::shell::{classic, mirror, package, preview, store, system};
 
     if let Some(current) = store::current() {
         return Ok(store_status(hive, &current));
@@ -220,6 +249,60 @@ pub(crate) fn status(hive: &Hive) -> Result<ShellStatusOutput, CmdError> {
             "the menu is registered without its settings: `beezip shell install` repairs it".into(),
         );
     }
+    let on = mirror.as_ref().is_none_or(|m| m.preview);
+    let preview = preview::read(hive).map(|k| {
+        let dll_exists = k.dll.as_ref().is_some_and(|d| d.is_file());
+        match &k.dll {
+            Some(dll) if !dll_exists => problems.push(format!(
+                "the preview pane's DLL, {}, isn't there: `beezip shell install` puts it back",
+                dll.display()
+            )),
+            None if k.class => problems.push(
+                "the preview pane's handler is registered without its DLL: `beezip shell \
+                 install` repairs it"
+                    .into(),
+            ),
+            None => problems.push(
+                "file types name BeeZip's preview, which isn't registered: `beezip shell \
+                 install` repairs it"
+                    .into(),
+            ),
+            Some(_) => {}
+        }
+        if k.class && !k.listed {
+            problems.push(
+                "Windows' list of preview handlers leaves BeeZip's out: `beezip shell install` \
+                 repairs it"
+                    .into(),
+            );
+        }
+        if on && k.class && !k.missing.is_empty() {
+            let exts: Vec<String> = k.missing.iter().map(|e| format!(".{e}")).collect();
+            problems.push(format!(
+                "{} {} no preview: `beezip shell install` adds it",
+                exts.join(", "),
+                if exts.len() == 1 { "has" } else { "have" }
+            ));
+        }
+        if !on && !k.covered.is_empty() {
+            problems.push(format!(
+                "the preview pane is off in the settings, but {} file types still show BeeZip's \
+                 preview: `beezip shell install` takes it off",
+                k.covered.len()
+            ));
+        }
+        PreviewInfo {
+            dll: k.dll,
+            dll_exists,
+            on,
+            covered: k.covered,
+            skipped: k
+                .skipped
+                .into_iter()
+                .map(|(ext, handler)| PreviewSkipped { ext, handler })
+                .collect(),
+        }
+    });
     let mode = if package.is_some() {
         Some(ShellMode::Modern)
     } else {
@@ -237,6 +320,7 @@ pub(crate) fn status(hive: &Hive) -> Result<ShellStatusOutput, CmdError> {
         cascade: mirror.as_ref().is_none_or(|m| m.cascade),
         classic,
         package,
+        preview,
         problems,
         store: None,
         others,
@@ -275,6 +359,7 @@ fn store_status(hive: &Hive, current: &crate::shell::store::Current) -> ShellSta
         app: install_dir().map(|d| d.join("BeeZip.exe")),
         hidden: mirror::read(hive).map(|m| m.hidden).unwrap_or_default(),
         cascade: true,
+        preview: None,
         problems: Vec::new(),
         store: Some(StoreInfo {
             full_name: current.full_name.clone(),
@@ -352,6 +437,26 @@ fn human(out: &ShellStatusOutput) -> String {
     if !out.hidden.is_empty() {
         let ids: Vec<&str> = out.hidden.iter().map(|i| i.id()).collect();
         lines.push(format!("hidden     {}", ids.join(", ")));
+    }
+    if let Some(p) = &out.preview {
+        let state = match (p.on, p.covered.len()) {
+            (false, _) => "off".to_owned(),
+            (true, 1) => "on, for 1 file type".to_owned(),
+            (true, n) => format!("on, for {n} file types"),
+        };
+        lines.push(format!("preview    {state}"));
+        let dll = p
+            .dll
+            .as_ref()
+            .map_or_else(|| "none".into(), |d| d.display().to_string());
+        let missing = if p.dll_exists { "" } else { " (missing)" };
+        lines.push(format!("           {dll}{missing}"));
+        for s in &p.skipped {
+            lines.push(format!(
+                "           .{} is left to another app's preview, {}",
+                s.ext, s.handler
+            ));
+        }
     }
     for p in &out.problems {
         lines.push(format!("problem    {p}"));

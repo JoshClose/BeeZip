@@ -35,6 +35,7 @@
 //!
 //! [shell]                    # Explorer's right-click menu (docs/M4.md §7.2)
 //! cascade = true             # classic menu only: false puts each item at the top level
+//! preview = true             # archive contents in Explorer's preview pane (docs/M16.md §4)
 //! [shell.items]              # every item is shown unless set to false
 //! test = false
 //!
@@ -175,13 +176,16 @@ pub struct LimitsConfig {
     pub max_total_bytes: Option<u64>,
 }
 
-/// Explorer's right-click menu (docs/M4.md §7.2).
+/// Explorer's right-click menu (docs/M4.md §7.2) and its preview pane (docs/M16.md §4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(default)]
 pub struct ShellConfig {
     /// Show the items in a "BeeZip" submenu. Off, each is at the top level. Windows 11's own
     /// menu always shows a submenu; this is for the classic menu.
     pub cascade: bool,
+    /// Show an archive's contents in Explorer's preview pane, even where another app opens it.
+    /// In the Microsoft Store copy, off shows a line saying so in place of the contents.
+    pub preview: bool,
     pub items: ShellItems,
 }
 
@@ -189,6 +193,7 @@ impl Default for ShellConfig {
     fn default() -> Self {
         Self {
             cascade: true,
+            preview: true,
             items: ShellItems::default(),
         }
     }

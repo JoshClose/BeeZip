@@ -32,11 +32,13 @@ ts-rs.workspace = true
 zeroize.workspace = true
 
 # Explorer registration (docs/M4.md §5.5), from safe Rust: the registry, and the Windows 11
-# menu's package through PackageManager.
+# menu's package through PackageManager. Win32_UI_Shell is for one call, SHChangeNotify, once
+# the preview pane's file types change (docs/M16.md §4.1).
 [target.'cfg(windows)'.dependencies]
 url.workspace = true
 windows = { workspace = true, features = [
     "ApplicationModel", "Foundation", "Foundation_Collections", "Management_Deployment",
+    "Win32_Foundation", "Win32_UI_Shell",
 ] }
 windows-core.workspace = true
 windows-future.workspace = true

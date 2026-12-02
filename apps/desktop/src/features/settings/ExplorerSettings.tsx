@@ -3,6 +3,8 @@
 // settings, which the backend passes on to an installed menu itself. In the Store copy the
 // package provides the menu, so there's nothing to install or remove, and a button opens
 // Windows' Default apps page instead (docs/M12.md §3.2). Another copy's menu is noted (§4).
+// The preview pane's switch is here too (docs/M16.md §4): the backend adds or takes away its
+// file types; the Store package's preview can't be taken away, so there off shows a line.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
@@ -60,6 +62,13 @@ export function defaultAppsUrl(s: ShellStatusOutput): string {
   return win11 && s.store ? `ms-settings:defaultapps?registeredAUMID=${encodeURIComponent(s.store.aumid)}` : "ms-settings:defaultapps";
 }
 
+/** What the preview pane's switch does: in the Store copy, the package's preview stays. */
+export function previewHint(store: boolean): string {
+  return store
+    ? "Explorer's preview pane (Alt+P) lists what's inside an archive you select. The Microsoft Store package always has its preview, so with this off the pane says previews are turned off instead."
+    : "Explorer's preview pane (Alt+P) lists what's inside an archive you select, even where another app opens that type.";
+}
+
 const ACTIONS = {
   install: {
     question: "Add BeeZip to Explorer's right-click menu?",
@@ -110,7 +119,7 @@ export function ExplorerSettings({
   const items = MENU_ITEMS.map((i) => shell.items[i.id]).join();
   useEffect(() => {
     void refresh();
-  }, [refresh, shell.cascade, items]);
+  }, [refresh, shell.cascade, shell.preview, items]);
 
   const act = async (action: Action) => {
     const a = ACTIONS[action];
@@ -145,9 +154,10 @@ export function ExplorerSettings({
   const known = status.state === "known" ? status.status : undefined;
   const installed = known?.mode != null;
   const store = known?.mode === "store";
+  const skipped = known?.preview?.skipped.map((s) => `.${s.ext}`) ?? [];
 
   return (
-    <Section title="Explorer menu" description="BeeZip's entries in Explorer's right-click menu, for your Windows account.">
+    <Section title="Explorer menu" description="BeeZip's entries in Explorer's right-click menu, and its preview pane, for your Windows account.">
       <Setting label="Menu">
         <div className="flex flex-col gap-1.5 pt-1">
           <p aria-live="polite">
@@ -236,6 +246,19 @@ export function ExplorerSettings({
             </div>
           ))}
         </div>
+      </Setting>
+      <Setting label="Preview pane" hint={previewHint(store)} error={errors["shell.preview"]}>
+        <CheckSetting
+          checked={shell.preview}
+          label="Show archive contents in the preview pane"
+          disabled={unsupported}
+          onCommit={(v) => save("shell.preview", v)}
+        />
+        {shell.preview && skipped.length > 0 && (
+          <p className="selectable text-[12px] text-muted">
+            {skipped.join(", ")} {skipped.length === 1 ? "keeps its" : "keep their"} preview from another app.
+          </p>
+        )}
       </Setting>
     </Section>
   );

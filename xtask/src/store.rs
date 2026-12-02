@@ -41,7 +41,10 @@ pub fn has_store_version(version: &str) -> bool {
 
 /// One `uap:FileTypeAssociation` per association `dist` gives the installer. A name must be
 /// lowercase letters, digits and `-`, starting with a letter: `7z` is `x7z`, `001` is `x001`.
+/// Each names the Store preview as its preview handler (docs/M16.md §4.2), after its file types
+/// as the schema orders them.
 fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
+    let preview = bare(clsid::STORE_PREVIEW);
     let mut out = Vec::new();
     for a in associations {
         let description = a["description"].as_str().unwrap_or("Archive");
@@ -63,6 +66,7 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
                  \x20           <uap:DisplayName>{}</uap:DisplayName>\n\
                  \x20           <uap:Logo>Assets\\{STORE_DIR}\\{}.png</uap:Logo>\n\
                  \x20           <uap:SupportedFileTypes><uap:FileType>.{}</uap:FileType></uap:SupportedFileTypes>\n\
+                 \x20           <desktop2:DesktopPreviewHandler Clsid=\"{preview}\" />\n\
                  \x20         </uap:FileTypeAssociation>\n\
                  \x20       </uap:Extension>",
                 xml_text(description),
@@ -77,6 +81,11 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
     Ok(out.join("\n"))
 }
 
+/// A class as a manifest writes it: `E6ACE5B2-5C8B-4F4B-AB86-8A29BE5AAB16`, without braces.
+fn bare(class: u128) -> String {
+    clsid::braced(class).trim_matches(['{', '}']).to_owned()
+}
+
 fn xml_text(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -84,7 +93,8 @@ fn xml_text(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The manifest for `version`, naming `dll`, with `associations` (`dist::associations`).
+/// The manifest for `version`, naming `dll` and this version's preview DLL, with `associations`
+/// (`dist::associations`).
 pub fn manifest(
     root: &Path,
     version: &str,
@@ -94,7 +104,6 @@ pub fn manifest(
     let path = root.join(TEMPLATE);
     let template =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let class = clsid::braced(clsid::STORE_ROOT);
     let text = template
         .replace("{{NAME}}", store::NAME)
         .replace("{{PUBLISHER}}", &xml_text(store::PUBLISHER))
@@ -104,7 +113,9 @@ pub fn manifest(
         )
         .replace("{{VERSION}}", &package_version(version)?)
         .replace("{{DLL}}", dll)
-        .replace("{{CLSID}}", class.trim_matches(['{', '}']))
+        .replace("{{CLSID}}", &bare(clsid::STORE_ROOT))
+        .replace("{{PREVIEW_DLL}}", &crate::dist::preview_dll_name(version))
+        .replace("{{PREVIEW_CLSID}}", &bare(clsid::STORE_PREVIEW))
         .replace("{{ASSOCIATIONS}}", &associations_xml(associations)?);
     if let Some(at) = text.find("{{") {
         bail!("{} has an unknown placeholder at byte {at}", path.display());
@@ -119,6 +130,7 @@ pub fn program_files(version: &str) -> Vec<String> {
         "BeeZip.exe".to_owned(),
         "bin/beezip.exe".to_owned(),
         crate::dist::dll_name(version),
+        crate::dist::preview_dll_name(version),
     ];
     files.extend(DOCUMENTS.iter().map(|d| (*d).to_owned()));
     files
@@ -293,6 +305,27 @@ mod tests {
             !text.contains("03CB0FA0"),
             "never the sparse package's class"
         );
+        // The preview (docs/M16.md §4.2): the Store's own class, in Windows' preview host, named
+        // by every association, and never the installer's class.
+        assert!(text.contains(
+            r#"<com:SurrogateServer DisplayName="BeeZip archive preview" SystemSurrogate="PreviewHost">"#
+        ));
+        assert!(text.contains(
+            r#"<com:Class Id="DED06BAC-2919-4546-AE1B-722A500EEE44" Path="beezip_preview_0.7.0.dll" ThreadingModel="STA" />"#
+        ));
+        assert_eq!(
+            text.matches(
+                r#"<desktop2:DesktopPreviewHandler Clsid="DED06BAC-2919-4546-AE1B-722A500EEE44" />"#
+            )
+            .count(),
+            sample().len()
+        );
+        assert!(!text.contains("E8CB361A"), "never the installer's preview");
+        // Each surrogate in a COM server of its own: beside the preview's, the menu's class
+        // didn't register (its menu was missing).
+        assert_eq!(text.matches("<com:ComServer>").count(), 2);
+        assert_eq!(text.matches("<com:SurrogateServer ").count(), 2);
+        assert!(text.contains(r#"IgnorableNamespaces="uap uap5 rescap com desktop2 "#));
         assert!(text.contains(r#"<uap5:ExecutionAlias Alias="beezip.exe" />"#));
         assert_eq!(
             text.matches("<Application ").count(),
@@ -323,6 +356,9 @@ mod tests {
         // Each type's own icon, between its name and its extension, as the schema orders them.
         assert!(xml.contains(
             "<uap:DisplayName>7z archive</uap:DisplayName>\n            <uap:Logo>Assets\\FileTypes\\7z.png</uap:Logo>\n            <uap:SupportedFileTypes>"
+        ), "{xml}");
+        assert!(xml.contains(
+            "<uap:FileType>.7z</uap:FileType></uap:SupportedFileTypes>\n            <desktop2:DesktopPreviewHandler Clsid=\"DED06BAC-2919-4546-AE1B-722A500EEE44\" />\n          </uap:FileTypeAssociation>"
         ), "{xml}");
         assert!(associations_xml(&[]).is_err());
     }
@@ -368,6 +404,8 @@ mod tests {
         assert!(files.contains(&"bin/beezip.exe".to_owned()));
         assert!(text.contains(r#"Executable="bin\beezip.exe""#));
         assert!(files.contains(&"beezip_shell_0.7.0.dll".to_owned()));
+        assert!(files.contains(&"beezip_preview_0.7.0.dll".to_owned()));
+        assert!(text.contains(r#"Path="beezip_preview_0.7.0.dll""#));
         assert!(!files.iter().any(|f| f == "README.txt"));
     }
 

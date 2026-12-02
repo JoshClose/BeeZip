@@ -83,7 +83,7 @@ pub use entry_read::{EntryRead, EntryReadInput, EntryReadOutput};
 pub use file_detect::{FileDetect, FileDetectInput, FileDetectOutput, LayerInfo};
 pub use formats_list::{
     Caps, CodecInfo, FormatInfo, FormatsList, FormatsListInput, FormatsListOutput, LevelRange,
-    MethodInfo,
+    MethodInfo, formats_list,
 };
 pub use keys_create::{KeysCreate, KeysCreateInput};
 pub use keys_delete::{KeysDelete, KeysDeleteInput, KeysDeleteOutput};
@@ -98,8 +98,8 @@ pub use shell_install::{
 };
 pub use shell_plan::{Existing, ShellPlan, ShellPlanOutput, Step};
 pub use shell_status::{
-    ClassicKeys, OtherCopy, OtherKind, ShellMode, ShellStatus, ShellStatusInput, ShellStatusOutput,
-    StoreInfo,
+    ClassicKeys, OtherCopy, OtherKind, PreviewInfo, PreviewSkipped, ShellMode, ShellStatus,
+    ShellStatusInput, ShellStatusOutput, StoreInfo,
 };
 pub use stream_compress::{StreamCompress, StreamCompressInput, StreamCompressOutput};
 pub use stream_decompress::{StreamDecompress, StreamDecompressInput, StreamDecompressOutput};

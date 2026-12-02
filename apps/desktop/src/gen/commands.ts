@@ -2178,6 +2178,45 @@ to: string | null,
 skip: string | null, };
 
 /**
+ * Explorer's preview pane: BeeZip's preview handler and the file types it's on (docs/M16.md
+ * §4.1).
+ */
+export type PreviewInfo = {
+/**
+ * The DLL the handler's class names.
+ */
+dll: string | null,
+/**
+ * Whether that DLL exists.
+ */
+dll_exists: boolean,
+/**
+ * `[shell] preview`, as the settings the DLLs read have it.
+ */
+on: boolean,
+/**
+ * The file types whose preview is BeeZip's, without their dots.
+ */
+covered: Array<string>,
+/**
+ * File types BeeZip opens whose preview is another app's.
+ */
+skipped: Array<PreviewSkipped>, };
+
+/**
+ * A file type whose preview is another app's, so BeeZip left it alone.
+ */
+export type PreviewSkipped = {
+/**
+ * The extension, without its dot: `zip`.
+ */
+ext: string,
+/**
+ * That app's preview handler: its class's name and CLSID, or the CLSID alone.
+ */
+handler: string, };
+
+/**
  * Job progress. Byte counts come from the compressed input, so they are reliable.
  */
 export type Progress = { bytes_done: number, bytes_total: number | null, entries_done: number, entries_total: number | null,
@@ -2298,19 +2337,26 @@ warnings: Array<string>,
 error: string | null, };
 
 /**
- * Explorer's right-click menu (docs/M4.md §7.2).
+ * Explorer's right-click menu (docs/M4.md §7.2) and its preview pane (docs/M16.md §4).
  */
 export type ShellConfig = {
 /**
  * Show the items in a "BeeZip" submenu. Off, each is at the top level. Windows 11's own
  * menu always shows a submenu; this is for the classic menu.
  */
-cascade: boolean, items: ShellItems, };
+cascade: boolean,
+/**
+ * Show an archive's contents in Explorer's preview pane, even where another app opens it.
+ * In the Microsoft Store copy, off shows a line saying so in place of the contents.
+ */
+preview: boolean, items: ShellItems, };
 
 /**
  * Add BeeZip to Explorer's right-click menu, or repair it. It registers the menu for this
  * user (no admin), writes the settings the menu reads, removes the other kind of menu, and
- * deletes DLLs older versions left.
+ * deletes DLLs older versions left. It also registers the preview pane's handler, which lists
+ * an archive's contents in Explorer, on every file type BeeZip opens that no other app
+ * previews.
  *
  * Running it again repairs the menu, and moves it to another DLL or app.
  */
@@ -2329,6 +2375,11 @@ dev?: boolean,
  * The menu's DLL [default: the beezip_shell DLL in BeeZip's install folder].
  */
 dll?: string,
+/**
+ * The preview pane's DLL [default: the beezip_preview DLL beside the menu's]. Without one,
+ * Explorer's preview pane is left without BeeZip.
+ */
+preview_dll?: string,
 /**
  * The BeeZip.exe a click starts [default: the one in BeeZip's install folder].
  */
@@ -2416,7 +2467,8 @@ steps: Array<Step>, };
 
 /**
  * Show how BeeZip's Explorer menu is registered: the Windows build, the menu in place and its
- * keys, the app a click starts, the hidden items, and any problem, such as a DLL that has gone.
+ * keys, the app a click starts, the hidden items, the preview pane's file types, and any
+ * problem, such as a DLL that has gone.
  */
 export type ShellStatusInput = Record<symbol, never>;
 
@@ -2454,6 +2506,11 @@ hidden: Array<MenuItem>,
  */
 cascade: boolean,
 /**
+ * Explorer's preview pane, when BeeZip's handler is registered (from M16). The Store
+ * copy's comes with its package, and isn't reported.
+ */
+preview: PreviewInfo | null,
+/**
  * What is wrong, in words: a DLL or app that has gone, keys without settings.
  */
 problems: Array<string>,
@@ -2467,8 +2524,9 @@ store: StoreInfo | null,
 others: Array<OtherCopy>, };
 
 /**
- * Remove BeeZip from Explorer's right-click menu: both registrations, the settings the menu
- * reads, and the menu's DLL files where Explorer lets go of them. config.toml is left alone.
+ * Remove BeeZip from Explorer's right-click menu and its preview pane: both kinds of menu, the
+ * preview's handler, the settings they read, and their DLL files where Explorer lets go of
+ * them. config.toml is left alone.
  */
 export type ShellUninstallInput = Record<symbol, never>;
 
@@ -2966,7 +3024,9 @@ export type CommandMap = {
   /**
    * Add BeeZip to Explorer's right-click menu, or repair it. It registers the menu for this
    * user (no admin), writes the settings the menu reads, removes the other kind of menu, and
-   * deletes DLLs older versions left.
+   * deletes DLLs older versions left. It also registers the preview pane's handler, which lists
+   * an archive's contents in Explorer, on every file type BeeZip opens that no other app
+   * previews.
    *
    * Running it again repairs the menu, and moves it to another DLL or app.
    */
@@ -2979,12 +3039,14 @@ export type CommandMap = {
   "shell.plan": { input: JobRequest; output: ShellPlanOutput };
   /**
    * Show how BeeZip's Explorer menu is registered: the Windows build, the menu in place and its
-   * keys, the app a click starts, the hidden items, and any problem, such as a DLL that has gone.
+   * keys, the app a click starts, the hidden items, the preview pane's file types, and any
+   * problem, such as a DLL that has gone.
    */
   "shell.status": { input: ShellStatusInput; output: ShellStatusOutput };
   /**
-   * Remove BeeZip from Explorer's right-click menu: both registrations, the settings the menu
-   * reads, and the menu's DLL files where Explorer lets go of them. config.toml is left alone.
+   * Remove BeeZip from Explorer's right-click menu and its preview pane: both kinds of menu, the
+   * preview's handler, the settings they read, and their DLL files where Explorer lets go of
+   * them. config.toml is left alone.
    */
   "shell.uninstall": { input: ShellUninstallInput; output: ShellUninstallOutput };
   /**

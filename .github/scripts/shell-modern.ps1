@@ -4,6 +4,10 @@
 # signed package; the shell's own menu for a fixture zip (menu_dump) must list the packaged
 # "BeeZip >", served from the COM surrogate; a click on "Test archive" must start the app with the
 # package's identity; and the uninstaller must leave no package, key or file behind.
+# The preview pane's handler too (docs/M16.md §4.1): once installed, Windows' own association
+# lookup (AssocQueryString) must find BeeZip's preview class for .zip, .7z and .bhive, whose
+# default apps are Windows' folders or BeeZip, and its DLL must be there; once uninstalled, no
+# class, type key, list entry or DLL of it may be left.
 #
 # The runner is Windows Server, whose build (26100) is Windows 11's. If it can't register the
 # package at all, the step says why and stops there, as a warning (§16 records what CI showed).
@@ -20,6 +24,22 @@ $zip = Join-Path $root 'tests\fixtures\thirdparty\7z-deflate.zip'
 foreach ($f in $setup.FullName, $stub, $dump, $zip) { if (-not $f -or -not (Test-Path $f)) { Fail "$f is missing" } }
 $dir = Join-Path $env:LOCALAPPDATA 'BeeZip'
 $beezip = Join-Path $dir 'bin\beezip.exe'
+
+# beezip_menu::clsid::PREVIEW, and IPreviewHandler's key under a type's ShellEx.
+$preview = '{E8CB361A-58FE-4DD5-9D4F-524E333B737F}'
+$previewKey = '{8895b1c6-b41f-4c1c-a562-0d564250836f}'
+Add-Type -Namespace BeeZipCi -Name Assoc -MemberDefinition @'
+[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+public static extern int AssocQueryString(int flags, int str, string assoc, string extra, System.Text.StringBuilder outBuffer, ref uint size);
+'@
+# The preview handler Windows finds for `$ext` (ASSOCF_NONE, ASSOCSTR_SHELLEXTENSION), or ''.
+function PreviewOf([string]$ext) {
+  $out = [Text.StringBuilder]::new(256)
+  [uint32]$size = $out.Capacity
+  $hr = [BeeZipCi.Assoc]::AssocQueryString(0, 16, $ext, $previewKey, $out, [ref]$size)
+  if ($hr -ne 0) { return '' }
+  $out.ToString()
+}
 
 Write-Host "installing $($setup.Name) silently"
 $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
@@ -43,6 +63,20 @@ Write-Host "each file type has its own icon: $($types -join ', ') checked"
 $status = & $beezip --output json shell status | ConvertFrom-Json
 if ($LASTEXITCODE) { Fail "shell status failed: exit $LASTEXITCODE" }
 & $beezip shell status
+
+# The preview pane, which doesn't depend on which menu Windows 11 got.
+foreach ($ext in '.zip', '.7z', '.bhive') {
+  $found = PreviewOf $ext
+  if ($found -ne $preview) { Fail "Windows finds '$found' as $ext's preview handler, not BeeZip's $preview" }
+}
+$server = $hkcu.OpenSubKey("Software\Classes\CLSID\$preview\InprocServer32")
+$previewDll = if ($server) { $server.GetValue('') }
+if (-not $previewDll -or -not (Test-Path -LiteralPath $previewDll)) { Fail "the preview's class names '$previewDll', which isn't there" }
+if ((Split-Path -Leaf $previewDll) -notlike 'beezip_preview_*.dll' -or (Split-Path $previewDll) -ne $dir) { Fail "the preview's DLL is $previewDll, not the install's beezip_preview_<version>.dll" }
+if ($server.GetValue('ThreadingModel') -ne 'Apartment') { Fail "the preview's ThreadingModel is '$($server.GetValue('ThreadingModel'))'" }
+if ($hkcu.OpenSubKey("Software\Classes\CLSID\$preview").GetValue('AppID') -ne '{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}') { Fail "the preview's class doesn't run in Windows' preview host" }
+if (-not $status.preview -or -not $status.preview.on -or $status.preview.covered.Count -lt 40) { Fail "shell status reports the preview as $($status.preview | ConvertTo-Json -Compress)" }
+Write-Host "Windows finds BeeZip's preview for .zip, .7z and .bhive; shell status counts $($status.preview.covered.Count) types, served from $previewDll"
 if ($status.mode -ne 'modern') {
   # Ask again by hand, which says why.
   $why = & { $ErrorActionPreference = 'Continue'; & $beezip --output json shell install --mode modern 2>&1 } | Out-String
@@ -104,8 +138,22 @@ foreach ($i in 1..60) { if (-not (Test-Path $beezip)) { break }; Start-Sleep -Mi
 $saved = $env:PSModulePath; $env:PSModulePath = $null
 try { $left = powershell.exe -NoProfile -Command '(Get-AppxPackage -Name BeeZip).PackageFullName' } finally { $env:PSModulePath = $saved }
 if ($left) { Fail "the uninstaller left the package $left" }
-foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell') + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
+foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell', "Software\Classes\CLSID\$preview") + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
   if ($hkcu.OpenSubKey($key)) { Fail "the uninstaller left HKCU\$key" }
 }
+# No type keeps BeeZip's preview, nor its own key once BeeZip's association has gone with it.
+$classes = $hkcu.OpenSubKey('Software\Classes')
+$ours = @($classes.GetSubKeyNames() | Where-Object { $_.StartsWith('.') } | Where-Object {
+  $k = $classes.OpenSubKey("$_\ShellEx\$previewKey")
+  $k -and $k.GetValue('') -eq $preview
+})
+if ($ours) { Fail "the uninstaller left BeeZip's preview on $($ours -join ', ')" }
+foreach ($ext in $types) {
+  if ($hkcu.OpenSubKey("Software\Classes\.$ext")) { Fail "the uninstaller left HKCU\Software\Classes\.$ext" }
+}
+$list = $hkcu.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\PreviewHandlers')
+if ($list -and $null -ne $list.GetValue($preview)) { Fail "the uninstaller left BeeZip in Windows' list of preview handlers" }
+foreach ($ext in '.zip', '.7z', '.bhive') { if ((PreviewOf $ext) -eq $preview) { Fail "Windows still finds BeeZip's preview for $ext" } }
 if (Get-ChildItem $dir -Filter 'beezip_shell_*.dll' -ErrorAction SilentlyContinue) { Fail 'the uninstaller left the DLL' }
-Write-Host 'the uninstaller removed the package, the keys, the file types and the DLL'
+if (Get-ChildItem $dir -Filter 'beezip_preview_*.dll' -ErrorAction SilentlyContinue) { Fail "the uninstaller left the preview's DLL" }
+Write-Host "the uninstaller removed the package, the keys, the file types, the preview and the DLLs"

@@ -193,125 +193,135 @@ impl Command for FormatsList {
     type Output = FormatsListOutput;
 
     fn run(_: FormatsListInput, _: &mut JobCtx) -> Result<FormatsListOutput, CmdError> {
-        let formats = FormatId::ALL
-            .into_iter()
-            .map(|f| FormatInfo {
-                id: f.name().into(),
-                name: f.display_name().into(),
-                extensions: f
-                    .format()
-                    .extensions()
-                    .iter()
-                    .map(|e| (*e).into())
-                    .collect(),
-                caps: caps_for(f, &[]).into(),
-                methods: methods(f)
-                    .into_iter()
-                    .map(|(id, levels)| MethodInfo {
-                        id: id.into(),
-                        levels: levels.map(Into::into),
-                    })
-                    .collect(),
-                levels: (f == FormatId::Bhive).then(|| bhive_levels().into()),
-                level_names: match f {
-                    FormatId::Bhive => BhiveLevel::ALL.iter().map(|l| l.name().into()).collect(),
-                    _ => Vec::new(),
-                },
-                encryption: match f {
-                    FormatId::Zip => vec!["aes256".into(), "zipcrypto".into()],
-                    FormatId::SevenZ => vec!["aes256".into()],
-                    _ => Vec::new(),
-                },
-                menu: in_menu(f),
-            })
-            .collect();
-        let codecs = CodecId::ALL
-            .into_iter()
-            .map(|c| {
-                let codec = c.codec();
-                CodecInfo {
-                    id: c.name().into(),
-                    name: c.display_name().into(),
-                    extensions: codec.extensions().iter().map(|e| (*e).into()).collect(),
-                    levels: codec.levels().map(Into::into),
-                    threads: codec.threads(),
-                    detected: c != CodecId::Deflate,
-                }
-            })
-            .collect();
-        Ok(FormatsListOutput {
-            formats,
-            codecs,
-            create: ArchiveKind::all().map(ArchiveKind::name).collect(),
-        })
+        Ok(formats_list())
     }
 
     fn human(out: &FormatsListOutput) -> Option<String> {
-        let yes = |b: bool| if b { "yes" } else { "-" };
-        let mut s = String::from("Archive formats\n");
+        human(out)
+    }
+}
+
+/// What `formats.list` answers, for callers without a job: the file types `shell.install`
+/// gives Explorer's preview handler ([`crate::associations`]).
+pub fn formats_list() -> FormatsListOutput {
+    let formats = FormatId::ALL
+        .into_iter()
+        .map(|f| FormatInfo {
+            id: f.name().into(),
+            name: f.display_name().into(),
+            extensions: f
+                .format()
+                .extensions()
+                .iter()
+                .map(|e| (*e).into())
+                .collect(),
+            caps: caps_for(f, &[]).into(),
+            methods: methods(f)
+                .into_iter()
+                .map(|(id, levels)| MethodInfo {
+                    id: id.into(),
+                    levels: levels.map(Into::into),
+                })
+                .collect(),
+            levels: (f == FormatId::Bhive).then(|| bhive_levels().into()),
+            level_names: match f {
+                FormatId::Bhive => BhiveLevel::ALL.iter().map(|l| l.name().into()).collect(),
+                _ => Vec::new(),
+            },
+            encryption: match f {
+                FormatId::Zip => vec!["aes256".into(), "zipcrypto".into()],
+                FormatId::SevenZ => vec!["aes256".into()],
+                _ => Vec::new(),
+            },
+            menu: in_menu(f),
+        })
+        .collect();
+    let codecs = CodecId::ALL
+        .into_iter()
+        .map(|c| {
+            let codec = c.codec();
+            CodecInfo {
+                id: c.name().into(),
+                name: c.display_name().into(),
+                extensions: codec.extensions().iter().map(|e| (*e).into()).collect(),
+                levels: codec.levels().map(Into::into),
+                threads: codec.threads(),
+                detected: c != CodecId::Deflate,
+            }
+        })
+        .collect();
+    FormatsListOutput {
+        formats,
+        codecs,
+        create: ArchiveKind::all().map(ArchiveKind::name).collect(),
+    }
+}
+
+fn human(out: &FormatsListOutput) -> Option<String> {
+    let yes = |b: bool| if b { "yes" } else { "-" };
+    let mut s = String::from("Archive formats\n");
+    s.push_str(&format!(
+        "  {:<8} {:<25} {:<5} {:<7} {:<6} {:<8} {:<6}  {}\n",
+        "ID", "NAME", "LIST", "EXTRACT", "CREATE", "ENCRYPT", "RANDOM", "EXTENSIONS"
+    ));
+    // An installer is an `.exe`, which detection doesn't go by.
+    let exts = |f: &FormatInfo| {
+        if f.id == "nsis" {
+            "(an installer program)".to_owned()
+        } else {
+            f.extensions.join(" ")
+        }
+    };
+    for f in &out.formats {
         s.push_str(&format!(
             "  {:<8} {:<25} {:<5} {:<7} {:<6} {:<8} {:<6}  {}\n",
-            "ID", "NAME", "LIST", "EXTRACT", "CREATE", "ENCRYPT", "RANDOM", "EXTENSIONS"
+            f.id,
+            f.name,
+            yes(f.caps.list),
+            yes(f.caps.extract),
+            yes(f.caps.create),
+            yes(f.caps.encrypt),
+            yes(f.caps.random_access),
+            exts(f)
         ));
-        // An installer is an `.exe`, which detection doesn't go by.
-        let exts = |f: &FormatInfo| {
-            if f.id == "nsis" {
-                "(an installer program)".to_owned()
-            } else {
-                f.extensions.join(" ")
-            }
+    }
+    for f in out.formats.iter().filter(|f| !f.methods.is_empty()) {
+        let methods: Vec<String> = f
+            .methods
+            .iter()
+            .map(|m| match m.levels {
+                Some(l) => format!("{} ({}-{}, {})", m.id, l.min, l.max, l.default),
+                None => m.id.clone(),
+            })
+            .collect();
+        s.push_str(&format!("  {} methods: {}\n", f.id, methods.join(", ")));
+    }
+    s.push_str("\nCodecs\n");
+    s.push_str(&format!(
+        "  {:<8} {:<18} {:<12} {:<7}  {}\n",
+        "ID", "NAME", "LEVELS", "THREADS", "EXTENSIONS"
+    ));
+    for c in &out.codecs {
+        let levels = c
+            .levels
+            .map(|l| format!("{}-{} ({})", l.min, l.max, l.default))
+            .unwrap_or_else(|| "-".into());
+        let ext = if c.detected {
+            c.extensions.join(" ")
+        } else {
+            "(never detected)".into()
         };
-        for f in &out.formats {
-            s.push_str(&format!(
-                "  {:<8} {:<25} {:<5} {:<7} {:<6} {:<8} {:<6}  {}\n",
-                f.id,
-                f.name,
-                yes(f.caps.list),
-                yes(f.caps.extract),
-                yes(f.caps.create),
-                yes(f.caps.encrypt),
-                yes(f.caps.random_access),
-                exts(f)
-            ));
-        }
-        for f in out.formats.iter().filter(|f| !f.methods.is_empty()) {
-            let methods: Vec<String> = f
-                .methods
-                .iter()
-                .map(|m| match m.levels {
-                    Some(l) => format!("{} ({}-{}, {})", m.id, l.min, l.max, l.default),
-                    None => m.id.clone(),
-                })
-                .collect();
-            s.push_str(&format!("  {} methods: {}\n", f.id, methods.join(", ")));
-        }
-        s.push_str("\nCodecs\n");
         s.push_str(&format!(
             "  {:<8} {:<18} {:<12} {:<7}  {}\n",
-            "ID", "NAME", "LEVELS", "THREADS", "EXTENSIONS"
+            c.id,
+            c.name,
+            levels,
+            yes(c.threads),
+            ext
         ));
-        for c in &out.codecs {
-            let levels = c
-                .levels
-                .map(|l| format!("{}-{} ({})", l.min, l.max, l.default))
-                .unwrap_or_else(|| "-".into());
-            let ext = if c.detected {
-                c.extensions.join(" ")
-            } else {
-                "(never detected)".into()
-            };
-            s.push_str(&format!(
-                "  {:<8} {:<18} {:<12} {:<7}  {}\n",
-                c.id,
-                c.name,
-                levels,
-                yes(c.threads),
-                ext
-            ));
-        }
-        s.push_str(&format!("\nCreate as: {}", out.create.join(", ")));
-        Some(s)
     }
+    s.push_str(&format!("\nCreate as: {}", out.create.join(", ")));
+    Some(s)
 }
 
 #[cfg(test)]

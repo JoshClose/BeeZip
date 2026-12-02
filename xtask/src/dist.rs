@@ -6,10 +6,11 @@
 //!
 //! On Windows:
 //!
-//! 1. The CLI and the Explorer menu's DLL are built into their own target dir,
-//!    `target/dist-cli`, so the GUI's rename to `BeeZip.exe` can't clobber `beezip.exe` on a
-//!    case-insensitive file system. The DLL is staged as `beezip_shell_<V>.dll`, a new name for
-//!    each version, so an upgrade never has to replace a file Explorer has loaded.
+//! 1. The CLI, the Explorer menu's DLL and the preview pane's are built into their own target
+//!    dir, `target/dist-cli`, so the GUI's rename to `BeeZip.exe` can't clobber `beezip.exe` on a
+//!    case-insensitive file system. The DLLs are staged as `beezip_shell_<V>.dll` and
+//!    `beezip_preview_<V>.dll` (docs/M16.md §3), a new name for each version, so an upgrade never
+//!    has to replace a file Explorer or the preview host has loaded.
 //! 2. `target/dist/tauri.dist.json` is written from `packaging/windows/tauri.dist.json`, with the
 //!    staged resources, the NSIS hooks and the file associations, which come from `formats.list`
 //!    so the list has one source. It stays out of `tauri.conf.json` because tauri-build copies
@@ -45,14 +46,15 @@
 //! builds only: it may be `http://`.
 
 use std::{
-    collections::BTreeMap,
     path::{Path, PathBuf},
     process::Command,
     sync::Arc,
 };
 
 use anyhow::{Context, bail};
-use beezip_commands::shell::{MSIX, SPARSE};
+use beezip_commands::associations::{self, Association};
+use beezip_commands::commands::FormatsListOutput;
+use beezip_commands::shell::{Dll, MSIX, SPARSE};
 use beezip_commands::{Engine, NonInteractive, discard_events, registry};
 use serde_json::{Value, json};
 
@@ -86,29 +88,12 @@ impl Os {
     /// still offers BeeZip's items for Windows' ones.
     fn owns(self) -> &'static [&'static str] {
         match self {
-            Self::Windows => WINDOWS_OWNS,
+            Self::Windows => associations::WINDOWS_OWNS,
             Self::Linux => linux::SYSTEM_OWNS,
             Self::Mac => macos::SYSTEM_OWNS,
         }
     }
 }
-
-/// Document formats BeeZip reads but leaves to their own apps: zip-based ones, and CHM help files.
-const DOCUMENTS: &[&str] = &[
-    "jar", "war", "apk", "aab", "ipa", "xpi", "vsix", "nupkg", "whl", "docx", "xlsx", "pptx",
-    "odt", "ods", "odp", "epub", "appx", "msix",
-    // A help file opens in the system's help viewer: HTML Help on Windows, a CHM viewer
-    // elsewhere. BeeZip reads it itself since M9, but leaves it to them (docs/M9.md §7).
-    "chm",
-];
-
-/// Extensions that only name a later part of a set; the first part is what people open.
-const LATER_PARTS: &[&str] = &["r00"];
-
-/// Extensions Windows opens itself: it mounts disk images (ISO, and VHD and VHDX, docs/M8.md
-/// decision 6) and shows cabinets as folders, and taking those over would surprise people
-/// (docs/M5.md §5.12). Explorer's menu still offers BeeZip's items for them.
-const WINDOWS_OWNS: &[&str] = &["cab", "iso", "vhd", "vhdx"];
 
 pub fn run(debug: bool, version: Option<&str>, sign_dev: bool) -> anyhow::Result<()> {
     let root = workspace_root();
@@ -188,11 +173,16 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         println!("a signed build (BEEZIP_SIGN={})", mode.name());
     }
 
-    println!("building the CLI and the Explorer menu ({profile})");
-    let built = build_cli(&root, debug, &["beezip-cli", "beezip-shell"])?;
+    println!("building the CLI, the Explorer menu and the preview pane ({profile})");
+    let built = build_cli(
+        &root,
+        debug,
+        &["beezip-cli", "beezip-shell", "beezip-preview"],
+    )?;
     let cli = built.join(format!("beezip{}", std::env::consts::EXE_SUFFIX));
     let dll = built.join("beezip_shell.dll");
-    for f in [&cli, &dll] {
+    let preview = built.join("beezip_preview.dll");
+    for f in [&cli, &dll, &preview] {
         if !f.is_file() {
             bail!("{} wasn't built", f.display());
         }
@@ -239,7 +229,13 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
     // Each file type's icon, for the installer and the Store package.
     let file_icons = dir.join("filetypes");
     crate::filetypes::render(&root, &crate::filetypes::windows_exts()?, &file_icons)?;
-    let mut config = config(&root, &cli, &dll, version, &package, &file_icons)?;
+    let programs = portable::Programs {
+        app: &dir.join(profile).join("BeeZip.exe"),
+        cli: &cli,
+        dll: &dll,
+        preview: &preview,
+    };
+    let mut config = config(&root, &programs, version, &package, &file_icons)?;
     if mode != Mode::None {
         config["bundle"]["windows"]["signCommand"] = sign::sign_command(&root);
     }
@@ -282,15 +278,10 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
     }
     if mode != Mode::None {
         let plugins = dir.join(profile).join("nsis/x64/Plugins/x86-unicode");
-        check_signed(&[&installer, &cli, &dll], &plugins)?;
+        check_signed(&[&installer, &cli, &dll, &preview], &plugins)?;
     }
     println!("installer: {}", installer.display());
 
-    let programs = portable::Programs {
-        app: &dir.join(profile).join("BeeZip.exe"),
-        cli: &cli,
-        dll: &dll,
-    };
     let zip = portable::build(
         &root,
         &programs,
@@ -422,7 +413,7 @@ fn check_signed(files: &[&Path], plugins: &Path) -> anyhow::Result<()> {
         bail!("signed build, but unsigned: {}", unsigned.join(", "));
     }
     println!(
-        "signed: the installer, the CLI, the menu's DLL and NSIS's {} plugins",
+        "signed: the installer, the CLI, the menu's and the preview's DLLs and NSIS's {} plugins",
         NSIS_PLUGINS.len()
     );
     Ok(())
@@ -452,9 +443,14 @@ fn slashes(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-/// The DLL's name in the install folder.
+/// The menu's DLL's name in the install folder.
 pub fn dll_name(version: &str) -> String {
-    format!("beezip_shell_{version}.dll")
+    Dll::Menu.staged(version)
+}
+
+/// The preview pane's DLL's name in the install folder (docs/M16.md §3).
+pub fn preview_dll_name(version: &str) -> String {
+    Dll::Preview.staged(version)
 }
 
 /// The Windows 11 menu's package, staged: the manifest's folder, and the signed `.msix`.
@@ -465,8 +461,7 @@ struct Package<'a> {
 
 fn config(
     root: &Path,
-    cli: &Path,
-    dll: &Path,
+    programs: &portable::Programs,
     version: &str,
     package: &Package,
     file_icons: &Path,
@@ -476,8 +471,9 @@ fn config(
         .get_mut("bundle")
         .context("the template has no `bundle`")?;
     let mut resources = serde_json::Map::new();
-    resources.insert(slashes(cli), json!("bin/beezip.exe"));
-    resources.insert(slashes(dll), json!(dll_name(version)));
+    resources.insert(slashes(programs.cli), json!("bin/beezip.exe"));
+    resources.insert(slashes(programs.dll), json!(dll_name(version)));
+    resources.insert(slashes(programs.preview), json!(preview_dll_name(version)));
     resources.insert(
         slashes(&root.join("THIRD_PARTY_NOTICES.md")),
         json!("THIRD_PARTY_NOTICES.md"),
@@ -586,14 +582,17 @@ fn updater(
     Ok(())
 }
 
-/// `target/dist/hooks.nsh`: the DLL's name, `packaging/windows/hooks.nsh`, and the list of
+/// `target/dist/hooks.nsh`: the DLLs' names, `packaging/windows/hooks.nsh`, and the list of
 /// associations its hooks walk.
 fn hooks(root: &Path, associations: &[Value], version: &str) -> anyhow::Result<PathBuf> {
     let template = root.join("packaging/windows/hooks.nsh");
     let mut text = format!(
-        "; Generated by `cargo xtask dist`: the Explorer menu's DLL in this version.\n\
-         !define BEEZIP_SHELL_DLL \"{}\"\n\n",
-        dll_name(version)
+        "; Generated by `cargo xtask dist`: the Explorer menu's and the preview pane's DLLs in \
+         this version.\n\
+         !define BEEZIP_SHELL_DLL \"{}\"\n\
+         !define BEEZIP_PREVIEW_DLL \"{}\"\n\n",
+        dll_name(version),
+        preview_dll_name(version)
     );
     text.push_str(
         &std::fs::read_to_string(&template)
@@ -621,7 +620,8 @@ fn hooks(root: &Path, associations: &[Value], version: &str) -> anyhow::Result<P
 
 /// One association per extension, `BeeZip.<ext>`, from `formats.list`: every archive and
 /// compressed-file extension BeeZip reads, but not the document formats, later parts, or what
-/// `os` opens itself, plus `.001` for numbered volume sets. On Linux each carries its MIME type
+/// `os` opens itself, plus `.001` for numbered volume sets ([`beezip_commands::associations`],
+/// where `shell install` finds the same list). On Linux each carries its MIME type
 /// ([`linux::mime_type`]); on macOS its name is its description, and it carries its content type
 /// where macOS declares one ([`macos::content_type`]).
 pub fn associations(os: Os) -> anyhow::Result<Vec<Value>> {
@@ -635,48 +635,10 @@ pub fn associations(os: Os) -> anyhow::Result<Vec<Value>> {
         .map_err(|e| anyhow::anyhow!("formats.list: {}", e.message))?
         .join()
         .map_err(|e| anyhow::anyhow!("formats.list: {}", e.message))?;
-    let mut by_ext: BTreeMap<String, String> = BTreeMap::new();
-    let mut add = |list: &Value, what: String| {
-        for e in list
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            let ext = e.trim_start_matches('.').to_ascii_lowercase();
-            if ext.is_empty()
-                || DOCUMENTS.contains(&ext.as_str())
-                || LATER_PARTS.contains(&ext.as_str())
-                || os.owns().contains(&ext.as_str())
-            {
-                continue;
-            }
-            by_ext.entry(ext).or_insert_with(|| what.clone());
-        }
-    };
-    for f in formats["formats"].as_array().into_iter().flatten() {
-        // The formats BeeZip reads but leaves out of Explorer's menu aren't associated: `.img`,
-        // `.msi`, `.exe` (docs/M6.md §3.7, docs/M7.md §9).
-        if f["caps"]["list"] == true && f["menu"] == true {
-            // "ZIP archive", but "Apple disk image" and "Debian package" as they are.
-            let name = f["name"].as_str().unwrap_or("");
-            let what = if name.ends_with(" image") || name.ends_with(" package") {
-                name.to_owned()
-            } else {
-                format!("{name} archive")
-            };
-            add(&f["extensions"], what);
-        }
-    }
-    for c in formats["codecs"].as_array().into_iter().flatten() {
-        add(
-            &c["extensions"],
-            format!("{} compressed file", c["name"].as_str().unwrap_or("")),
-        );
-    }
-    by_ext.insert("001".into(), "Split archive, first part".into());
+    let formats: FormatsListOutput =
+        serde_json::from_value(formats).context("reading formats.list's answer")?;
     let mut list = Vec::new();
-    for (ext, description) in by_ext {
+    for Association { ext, description } in associations::from_formats(&formats, os.owns()) {
         let mut a = json!({
             "ext": [ext],
             "name": format!("BeeZip.{ext}"),
@@ -730,6 +692,29 @@ mod tests {
             assert!(!exts.contains(&not), "{not} shouldn't be associated");
         }
         assert_eq!(list[0]["name"], format!("BeeZip.{}", exts[0]));
+    }
+
+    /// `shell install` puts Explorer's preview handler on exactly the types the installer and
+    /// the Store package associate (docs/M16.md §4.1): its list, made at run time without the
+    /// engine, is this one.
+    #[test]
+    fn shell_install_previews_what_the_installer_associates() {
+        let installer: Vec<(String, String)> = associations(Os::Windows)
+            .unwrap()
+            .iter()
+            .map(|a| {
+                (
+                    a["ext"][0].as_str().unwrap().to_owned(),
+                    a["description"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        let at_run_time: Vec<(String, String)> = beezip_commands::associations::windows()
+            .into_iter()
+            .map(|a| (a.ext, a.description))
+            .collect();
+        assert_eq!(installer, at_run_time);
+        assert!(installer.len() > 40, "{}", installer.len());
     }
 
     #[test]

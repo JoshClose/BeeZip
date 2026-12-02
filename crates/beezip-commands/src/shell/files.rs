@@ -1,6 +1,7 @@
 //! DLLs left behind (docs/M4.md §5.6). While `explorer.exe` has a DLL loaded it can't be deleted,
 //! but it can be moved within its volume, and the moved copy goes once the process lets go. So
-//! every `beezip_shell_*.dll` in the folder but the one in use is:
+//! every `beezip_shell_*.dll` and `beezip_preview_*.dll` (docs/M16.md §4.1) in the folder but
+//! the ones registered is:
 //! 1. deleted;
 //! 2. failing that, moved to `%TEMP%\BeeZip-shell-<random>.dll`;
 //! 3. if the move fails too, left in place;
@@ -18,18 +19,18 @@ use crate::CmdError;
 
 const RUN_ONCE: &str = r"Microsoft\Windows\CurrentVersion\RunOnce";
 
-/// Cleans `dir` of every DLL but `keep`. Returns what it did.
-pub fn clean(hive: &Hive, dir: &Path, keep: Option<&Path>) -> Result<Vec<String>, CmdError> {
+/// Cleans `dir` of every DLL but those in `keep`. Returns what it did.
+pub fn clean(hive: &Hive, dir: &Path, keep: &[&Path]) -> Result<Vec<String>, CmdError> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Ok(Vec::new());
     };
-    let keep = keep.map(normalise);
+    let keep: Vec<PathBuf> = keep.iter().map(|k| normalise(k)).collect();
     let mut actions = Vec::new();
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
         if !is_dll_name(&entry.file_name().to_string_lossy())
             || !path.is_file()
-            || keep.as_deref() == Some(&*normalise(&path))
+            || keep.contains(&normalise(&path))
         {
             continue;
         }
@@ -96,18 +97,27 @@ mod tests {
         let hive = Hive::test("files");
         let dir = tempfile::tempdir().unwrap();
         let keep = dir.path().join("beezip_shell_0.1.1.dll");
+        let preview = dir.path().join("beezip_preview_0.1.1.dll");
         for name in [
             "beezip_shell_0.1.0.dll",
             "beezip_shell_0.1.1.dll",
+            "beezip_preview_0.1.0.dll",
+            "beezip_preview_0.1.1.dll",
             "beezip_shell.dll",
+            "beezip_preview.dll",
             "notes.txt",
         ] {
             std::fs::write(dir.path().join(name), "").unwrap();
         }
-        let actions = clean(&hive, dir.path(), Some(&keep)).unwrap();
-        assert_eq!(actions.len(), 1, "{actions:?}");
-        assert!(actions[0].starts_with("deleted"), "{actions:?}");
-        assert!(keep.is_file());
+        let actions = clean(&hive, dir.path(), &[&keep, &preview]).unwrap();
+        assert_eq!(actions.len(), 2, "{actions:?}");
+        assert!(
+            actions.iter().all(|a| a.starts_with("deleted")),
+            "{actions:?}"
+        );
+        assert!(keep.is_file() && preview.is_file());
+        assert!(!dir.path().join("beezip_preview_0.1.0.dll").exists());
+        assert!(dir.path().join("beezip_preview.dll").is_file());
         assert!(dir.path().join("notes.txt").is_file());
         assert!(
             dir.path().join("beezip_shell.dll").is_file(),
@@ -133,7 +143,7 @@ mod tests {
                 .open(&old)
                 .unwrap()
         };
-        let actions = clean(&hive, dir.path(), None).unwrap();
+        let actions = clean(&hive, dir.path(), &[]).unwrap();
         assert!(actions[0].starts_with("left"), "{actions:?}");
         let key = CURRENT_USER.open(hive.key(RUN_ONCE)).unwrap();
         let values: Vec<String> = key

@@ -1,6 +1,7 @@
-//! The settings mirror (docs/M4.md §5.4): `HKCU\Software\BeeZip\Shell`, which the DLL reads on
-//! every right-click, since it never parses TOML. `shell.install` writes it, `settings.set`
-//! keeps it in step with `[shell]`, and `shell.uninstall` removes it.
+//! The settings mirror (docs/M4.md §5.4, docs/M16.md §4): `HKCU\Software\BeeZip\Shell`, which
+//! the menu's DLL reads on every right-click and the preview's when it starts, since neither
+//! parses TOML. `shell.install` writes it, `settings.set` keeps it in step with `[shell]`, and
+//! `shell.uninstall` removes it.
 //!
 //! | Value | Type | Meaning |
 //! |---|---|---|
@@ -9,7 +10,12 @@
 //! | `Mode` | REG_SZ | `classic` or `modern` |
 //! | `Hidden` | REG_MULTI_SZ | item ids left out |
 //! | `Cascade` | REG_DWORD | classic menu only |
+//! | `Preview` | REG_DWORD | the preview pane: 1 on, 0 off, absent on |
+//! | `PreviewDll` | REG_SZ | the preview's registered DLL |
 //! | `Log` | REG_DWORD | the DLL's debug log; set by hand, never written here |
+//!
+//! The preview's DLL heeds `Preview` only for the Store package's class: for the installer's,
+//! off means its file types' keys are gone (docs/M16.md §4.2).
 
 use std::path::PathBuf;
 
@@ -28,6 +34,9 @@ pub struct Mirror {
     pub mode: Option<String>,
     pub hidden: Vec<Item>,
     pub cascade: bool,
+    /// `[shell] preview`.
+    pub preview: bool,
+    pub preview_dll: Option<PathBuf>,
     pub log: bool,
 }
 
@@ -50,6 +59,8 @@ pub fn read(hive: &Hive) -> Option<Mirror> {
             .filter_map(|id| Item::from_id(id))
             .collect(),
         cascade: key.get_u32("Cascade").ok() != Some(0),
+        preview: key.get_u32("Preview").ok() != Some(0),
+        preview_dll: path("PreviewDll"),
         log: key.get_u32("Log").is_ok_and(|v| v != 0),
     })
 }
@@ -65,19 +76,24 @@ pub fn write(hive: &Hive, m: &Mirror) -> Result<(), CmdError> {
         .map_err(err)?;
     key.set_string("Mode", m.mode.as_deref().unwrap_or_default())
         .map_err(err)?;
-    let hidden: Vec<&str> = m.hidden.iter().map(|i| i.id()).collect();
-    key.set_multi_string("Hidden", &hidden).map_err(err)?;
-    key.set_u32("Cascade", u32::from(m.cascade)).map_err(err)?;
-    Ok(())
+    key.set_string("PreviewDll", text(&m.preview_dll).unwrap_or_default())
+        .map_err(err)?;
+    set_shell(hive, &m.hidden, m.cascade, m.preview)
 }
 
-/// Updates only what `[shell]` sets: the hidden items and the cascade.
-pub fn set_menu(hive: &Hive, hidden: &[Item], cascade: bool) -> Result<(), CmdError> {
+/// Updates only what `[shell]` sets: the hidden items, the cascade and the preview.
+pub fn set_shell(
+    hive: &Hive,
+    hidden: &[Item],
+    cascade: bool,
+    preview: bool,
+) -> Result<(), CmdError> {
     let err = |e: windows_result::Error| reg_error("writing BeeZip's menu settings", &e);
     let key = CURRENT_USER.create(hive.key(KEY)).map_err(err)?;
     let hidden: Vec<&str> = hidden.iter().map(|i| i.id()).collect();
     key.set_multi_string("Hidden", &hidden).map_err(err)?;
     key.set_u32("Cascade", u32::from(cascade)).map_err(err)?;
+    key.set_u32("Preview", u32::from(preview)).map_err(err)?;
     Ok(())
 }
 
@@ -102,6 +118,8 @@ mod tests {
             mode: Some("classic".into()),
             hidden: vec![Item::Test, Item::AddTarZst],
             cascade: false,
+            preview: false,
+            preview_dll: Some(r"C:\BeeZip\beezip_preview_1.0.0.dll".into()),
             log: false,
         };
         write(&hive, &m).unwrap();
@@ -113,9 +131,17 @@ mod tests {
         write(&hive, &m).unwrap();
         assert_eq!(read(&hive), Some(Mirror { log: true, ..m }));
 
-        set_menu(&hive, &[], true).unwrap();
+        set_shell(&hive, &[], true, true).unwrap();
         let after = read(&hive).unwrap();
-        assert!(after.hidden.is_empty() && after.cascade && after.app.is_some());
+        assert!(after.hidden.is_empty() && after.cascade && after.preview && after.app.is_some());
+
+        // A mirror from before 1.0.0 has no Preview, which counts as on (docs/M16.md §4).
+        CURRENT_USER
+            .create(hive.key(KEY))
+            .unwrap()
+            .remove_value("Preview")
+            .unwrap();
+        assert!(read(&hive).unwrap().preview);
 
         assert!(remove(&hive).unwrap());
         assert_eq!(read(&hive), None);

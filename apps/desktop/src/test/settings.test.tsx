@@ -22,6 +22,7 @@ const settings: Config = {
   mcp: { roots: [], read_only: false },
   shell: {
     cascade: true,
+    preview: true,
     items: {
       open: true,
       "extract-here": true,
