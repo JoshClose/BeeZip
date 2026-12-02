@@ -1,8 +1,9 @@
 // Repair… for a damaged .bhive (docs/M17.md §5, decision 9): `archive.repair` mends what its
 // recovery data covers, byte for byte, into a new file beside it by default ("name
-// (repaired).bhive"), into a file chosen, or over it. Then the dialog says what was mended,
-// where, and what couldn't be. An edit cut short is still cut back from the info, which asks
-// first (features/browser/Versions.tsx).
+// (repaired).bhive"), into a file chosen, or over it, then cuts back what an edit cut short
+// left in the mended file. Then the dialog says what was mended, where, and what couldn't be;
+// damage it can't mend fails with `Corrupt` and writes nothing. An edit cut short with no damage
+// is still cut back from the info, which asks first (features/browser/Versions.tsx).
 import { save as pickOutput } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FolderOpen, FolderSearch, Wrench } from "lucide-react";
@@ -15,7 +16,7 @@ import { type Tab, useArchives } from "../../lib/archives";
 import { relistFile } from "../../lib/edit";
 import { baseName, describeError, formatSize, samePath } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
-import { clearDamage, damageLine, mendArgs, repairedPath, repairSummary, type RepairTo } from "../../lib/recovery";
+import { clearDamage, damageLine, mendArgs, mendedText, noteDamage, recoveryBlocksOf, repairedPath, repairSummary, type RepairTo } from "../../lib/recovery";
 import { toastError } from "../../lib/toasts";
 import { CopyAsCli } from "../cli/CopyAsCli";
 import { WhyDisabled } from "../create/CreateDialog";
@@ -30,18 +31,29 @@ export function repairNotReady(tab: Pick<Tab, "path">, where: Where, file: strin
   return undefined;
 }
 
+/** Whether the repair wrote anything: rebuilt blocks, or cut an edit cut short back. */
+function wrote(out: ArchiveRepairOutput): boolean {
+  return (out.mended ? out.mended.blocks + recoveryBlocksOf(out.mended) > 0 : false) || out.bytes_after !== out.bytes_before;
+}
+
+/** The file the repair wrote: the mended one, else the archive. */
+function repairedFile(out: ArchiveRepairOutput): string {
+  return out.mended?.out ?? out.archive;
+}
+
 /** Whether the repair wrote over the archive itself: mended in place, or cut back. */
 export function changedInPlace(out: ArchiveRepairOutput): boolean {
-  if (out.mended) return out.mended.blocks > 0 && samePath(out.mended.out, out.archive);
-  return out.bytes_after !== out.bytes_before;
+  return wrote(out) && samePath(repairedFile(out), out.archive);
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+/** The mended archive, when the repair wrote it into another file. */
+export function writtenElsewhere(out: ArchiveRepairOutput): string | undefined {
+  return wrote(out) && !samePath(repairedFile(out), out.archive) ? repairedFile(out) : undefined;
 }
 
-/** What the repair did, in sentences: what was rebuilt, where it went, and what couldn't be. */
-export function repairReport(out: ArchiveRepairOutput): { done: string; where?: string; lost?: string } {
+/** What the repair did, in sentences: what was rebuilt, where it went, the edit cut short it cut
+ * back afterwards, and what couldn't be mended. */
+export function repairReport(out: ArchiveRepairOutput): { done: string; where?: string; cut?: string; lost?: string } {
   const name = baseName(out.archive);
   const m = out.mended;
   if (!m) return { done: `${repairSummary(out)}.` };
@@ -49,9 +61,14 @@ export function repairReport(out: ArchiveRepairOutput): { done: string; where?: 
     m.unmendable_parts > 0
       ? `${m.unmendable_parts === 1 ? "1 part" : `${m.unmendable_parts.toLocaleString()} parts`} had more damage than the recovery data mends, and ${m.unmendable_parts === 1 ? "was left as it was" : "were left as they were"}: the files with bytes there can't be read.`
       : undefined;
-  if (m.blocks === 0) return { done: lost ? `Nothing in ${name} could be mended.` : `Nothing in ${name} needed mending.`, lost };
-  const done = `Rebuilt ${plural(m.blocks, "damaged block")} (${formatSize(m.bytes)}), byte for byte.`;
-  return samePath(m.out, out.archive) ? { done, where: `${name} is mended where it is.`, lost } : { done, where: m.out, lost };
+  const cut =
+    out.bytes_after !== out.bytes_before
+      ? `An edit of it had been cut short: the mended archive is cut back to version ${out.version}, the last complete one (${formatSize(out.bytes_before)} → ${formatSize(out.bytes_after)}).`
+      : undefined;
+  const rebuilt = mendedText(m);
+  if (!rebuilt) return { done: lost ? `Nothing in ${name} could be mended.` : `Nothing in ${name} needed mending.`, cut, lost };
+  const done = `Rebuilt ${rebuilt}, byte for byte.`;
+  return { done, where: samePath(m.out, out.archive) ? `${name} is mended where it is.` : m.out, cut, lost };
 }
 
 function Choice({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
@@ -98,6 +115,8 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
     } catch (e) {
       const { code, message } = describeError(e);
       if (code !== "Cancelled") setError(`${code}: ${message}`);
+      // Damage the recovery data can't mend: the tab's line says what is lost.
+      noteDamage(tab, e);
     } finally {
       setBusy(false);
     }
@@ -105,7 +124,7 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
 
   if (result) {
     const report = repairReport(result);
-    const elsewhere = result.mended && result.mended.blocks > 0 && !samePath(result.mended.out, result.archive) ? result.mended.out : undefined;
+    const elsewhere = writtenElsewhere(result);
     return (
       <Dialog
         open
@@ -146,6 +165,7 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
             ) : (
               <p>{report.where}</p>
             ))}
+          {report.cut && <p>{report.cut}</p>}
           {report.lost && <p className="text-danger">{report.lost}</p>}
         </div>
       </Dialog>

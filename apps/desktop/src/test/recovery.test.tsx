@@ -28,11 +28,13 @@ import {
   noteDamage,
   openRepair,
   recoveryCheckOf,
+  recoveryInfoOf,
   recoveryLine,
   rememberRecoveryData,
   repairedPath,
   repairSummary,
   uncoveredLine,
+  withoutRepairHint,
 } from "../lib/recovery";
 import { useToasts } from "../lib/toasts";
 import { useUi } from "../lib/ui";
@@ -147,6 +149,15 @@ describe("what the app says of recovery data", () => {
     expect(recoveryCheckOf("boom")).toBeUndefined();
   });
 
+  it("reads the recovery data any other command's Corrupt error says the archive has, and drops its pointer to beezip repair", () => {
+    const err = { code: "Corrupt", message: `a.txt: checksum mismatch. The archive has recovery data, which may mend it: beezip repair "${BHIVE}"`, details: { recovery_data_info: recovery() } };
+    expect(recoveryInfoOf(err)).toEqual(recovery());
+    expect(recoveryInfoOf({ code: "Corrupt", message: "x", details: { recovery_data_info: "3%" } })).toBeUndefined();
+    expect(recoveryCheckOf(err)).toBeUndefined();
+    expect(withoutRepairHint(err.message)).toBe("a.txt: checksum mismatch");
+    expect(withoutRepairHint("a.txt: checksum mismatch")).toBe("a.txt: checksum mismatch");
+  });
+
   it("offers Off and 1, 3 (suggested), 5 and 10 %, and a setting's own amount", () => {
     expect(amountOptions().map((o) => o.label)).toEqual(["Off", "1%", "3% (suggested)", "5%", "10%"]);
     expect(amountOptions("50MiB").map((o) => o.id)).toEqual(["off", "1%", "3%", "5%", "10%", "50MiB"]);
@@ -182,6 +193,9 @@ describe("what the app says of recovery data", () => {
     expect(useUi.getState().dialog).toEqual({ kind: "info", tab: "t1" });
     openRepair({ id: "t2", info: info({ format: "zip" }) });
     expect(useUi.getState().dialog).toEqual({ kind: "info", tab: "t2" });
+    // Damage known as well: Repair mends first, then cuts back the mended file.
+    openRepair({ id: "t1", info: info({ history: history({ cut_short: 10 }) }), damage: { check: check() } });
+    expect(useUi.getState().dialog).toEqual({ kind: "repair", tab: "t1" });
   });
 });
 
@@ -469,13 +483,19 @@ describe("a test or an extraction that finds damage", () => {
 
   it("offers Repair after an extraction of a .bhive with recovery data fails, and not without it", async () => {
     fake.handlers.set("archive.extract", () => {
-      throw { code: "Corrupt", message: "a.txt: checksum mismatch" };
+      throw {
+        code: "Corrupt",
+        message: `a.txt: checksum mismatch. The archive has recovery data, which may mend it: beezip repair "${BHIVE}"`,
+        details: { recovery_data_info: recovery() },
+      };
     });
-    const tab = openTab();
+    // The error says it has recovery data, whatever the tab's info knew.
+    const tab = openTab({ info: info() });
     const user = userEvent.setup();
     const { unmount } = render(<ExtractDialog tab={tab} entries={[]} onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Extract" }));
     await waitFor(() => expect(tabNow(tab.id).damage).toEqual({ message: "a.txt: checksum mismatch" }));
+    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Extracting backup.bhive: Corrupt", body: "a.txt: checksum mismatch" });
     unmount();
     render(<Live id={tab.id} />);
     const line = screen.getByRole("alert", { name: "Damage" });
@@ -484,44 +504,49 @@ describe("a test or an extraction that finds damage", () => {
 
     const bare = openTab({ info: info() }, String.raw`C:\work\bare.bhive`);
     expect(noteDamage(bare, { code: "Corrupt", message: "x" })).toBe(false);
+    // Its info's recovery data will do when the error doesn't say.
+    const known = openTab({}, String.raw`C:\work\known.bhive`);
+    expect(noteDamage(known, { code: "Io", message: "a sector won't read" })).toBe(true);
     // Not damage: a wrong password.
     expect(noteDamage(tab, { code: "WrongPassword", message: "x" })).toBe(false);
   });
 
-  it("offers Repair when a .bhive won't open and its info shows recovery data, or can't be read", async () => {
+  it("offers Repair when a .bhive won't open and the error says it has recovery data", async () => {
     fake.handlers.set("archive.list", () => {
-      throw { code: "Corrupt", message: "the index is damaged" };
+      throw {
+        code: "Corrupt",
+        message: `the index is damaged. The archive has recovery data, which may mend it: beezip repair "${BHIVE}"`,
+        details: { recovery_data_info: recovery() },
+      };
     });
-    fake.handlers.set("archive.info", () => info({ recovery_data: recovery() }));
     const tab = openTab({ info: undefined });
     const { unmount } = render(<Live id={tab.id} />);
     expect(await screen.findByText("Couldn't open backup.bhive")).toBeInTheDocument();
-    expect(await screen.findByText("It has recovery data, which may mend it.")).toBeInTheDocument();
+    // The app's own Repair… stands for the pointer to the command line.
+    expect(screen.getByText("Corrupt: the index is damaged")).toBeInTheDocument();
+    expect(screen.getByText("It has recovery data, which may mend it.")).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Repair…" }));
     expect(useUi.getState().dialog).toEqual({ kind: "repair", tab: tab.id });
     unmount();
 
-    fake.handlers.set("archive.info", () => {
+    // Without it, nothing is offered, and the info isn't read for it.
+    fake.handlers.set("archive.list", () => {
       throw { code: "Corrupt", message: "the index is damaged" };
     });
-    const other = openTab({ info: undefined }, String.raw`C:\work\other.bhive`);
-    const second = render(<Live id={other.id} />);
-    expect(await screen.findByText("If it has recovery data, Repair can mend it.")).toBeInTheDocument();
-    second.unmount();
-
-    // A .bhive without recovery data, and other formats, offer nothing.
-    fake.handlers.set("archive.info", () => info());
     const bare = openTab({ info: undefined }, String.raw`C:\work\bare.bhive`);
-    const third = render(<Live id={bare.id} />);
+    const second = render(<Live id={bare.id} />);
     await screen.findByText("Couldn't open bare.bhive");
-    await waitFor(() => expect(tabNow(bare.id).info).toBeDefined());
     expect(screen.queryByRole("button", { name: "Repair…" })).toBeNull();
-    third.unmount();
-    const zip = openTab({ info: undefined }, String.raw`C:\work\a.zip`);
-    render(<Live id={zip.id} />);
-    await screen.findByText("Couldn't open a.zip");
+    second.unmount();
+    // Nor for an error that isn't damage.
+    fake.handlers.set("archive.list", () => {
+      throw { code: "WrongPassword", message: "wrong password", details: { recovery_data_info: recovery() } };
+    });
+    const locked = openTab({ info: undefined }, String.raw`C:\work\locked.bhive`);
+    render(<Live id={locked.id} />);
+    await screen.findByText("Couldn't open locked.bhive");
     expect(screen.queryByRole("button", { name: "Repair…" })).toBeNull();
-    expect(callsTo("archive.info").filter((c) => (c.args as { archive: string }).archive.endsWith(".zip"))).toHaveLength(0);
+    expect(callsTo("archive.info")).toHaveLength(0);
   });
 });
 
@@ -547,7 +572,7 @@ describe("Repair…", () => {
     await user.click(within(dialog).getByRole("button", { name: "Repair" }));
 
     const result = await screen.findByRole("status");
-    expect(result).toHaveTextContent("Rebuilt 12 damaged blocks (768 KiB), byte for byte.");
+    expect(result).toHaveTextContent("Rebuilt 12 damaged places (768 KiB), byte for byte.");
     expect(result).toHaveTextContent(`The mended archive: ${REPAIRED}`);
     expect(callsTo("archive.repair")[0]).toEqual({ name: "archive.repair", args: { archive: BHIVE }, forTab: true });
     // The damaged archive is as it was: its tab doesn't list again, and still says it's damaged.
@@ -555,7 +580,7 @@ describe("Repair…", () => {
     expect(tabNow(tab.id).damage).toBeDefined();
     const job = Object.values(useJobs.getState().jobs).find((j) => j.command === "archive.repair");
     expect(job?.title).toBe("Repairing backup.bhive");
-    expect(outputSummary("archive.repair", job?.output)).toBe("Mended backup.bhive into backup (repaired).bhive: 12 damaged blocks (768 KiB) rebuilt");
+    expect(outputSummary("archive.repair", job?.output)).toBe("Mended backup.bhive into backup (repaired).bhive: rebuilt 12 damaged places (768 KiB)");
 
     await user.click(screen.getByRole("button", { name: "Open it" }));
     expect(useArchives.getState().tabs.find((t) => t.id === useArchives.getState().active)?.path).toBe(REPAIRED);
@@ -596,7 +621,7 @@ describe("Repair…", () => {
     expect(result).toHaveTextContent("backup.bhive is mended where it is.");
     expect(screen.queryByRole("button", { name: "Open it" })).toBeNull();
     expect(tabNow(tab.id)).toMatchObject({ version: 1, info: undefined, damage: undefined });
-    expect(outputSummary("archive.repair", mended({ out: BHIVE }))).toBe("Mended backup.bhive in place: 12 damaged blocks (768 KiB) rebuilt");
+    expect(outputSummary("archive.repair", mended({ out: BHIVE }))).toBe("Mended backup.bhive in place: rebuilt 12 damaged places (768 KiB)");
   });
 
   it("says what it couldn't mend, and shows a failure in place", async () => {
@@ -608,6 +633,14 @@ describe("Repair…", () => {
       lost: "2 parts had more damage than the recovery data mends, and were left as they were: the files with bytes there can't be read.",
     });
     expect(repairReport(mended({ blocks: 0, bytes: 0 })).done).toBe("Nothing in backup.bhive needed mending.");
+    // Only the recovery data's own blocks, and both, as beezip repair says them.
+    const own = (patch: object) => mended(patch as never);
+    expect(repairReport(own({ blocks: 0, bytes: 0, recovery_blocks: 1 })).done).toBe("Rebuilt 1 block of the recovery data itself, byte for byte.");
+    expect(repairReport(own({ recovery_blocks: 2 })).done).toBe("Rebuilt 12 damaged places (768 KiB) and 2 blocks of the recovery data itself, byte for byte.");
+    // Mended beside it, then cut back where an edit had been cut short.
+    const cut = { ...mended(), bytes_before: 6 * MiB, bytes_after: 5 * MiB, version: 4 };
+    expect(repairReport(cut).cut).toBe("An edit of it had been cut short: the mended archive is cut back to version 4, the last complete one (6.0 MiB → 5.0 MiB).");
+    expect(repairSummary(cut)).toBe("Mended backup.bhive into backup (repaired).bhive: rebuilt 12 damaged places (768 KiB); cut backup (repaired).bhive back to version 4; 6.0 MiB → 5.0 MiB");
     expect(repairReport({ archive: BHIVE, bytes_before: 5, bytes_after: 5, version: 3 })).toEqual({ done: "backup.bhive needed no repair." });
     expect(repairSummary(mended({ blocks: 0, bytes: 0, unmendable_parts: 1 }))).toBe("Couldn't mend backup.bhive; 1 part with more damage than its recovery data mends left as it was");
     expect(repairSummary({ archive: BHIVE, bytes_before: 6 * MiB, bytes_after: 5 * MiB, version: 4 })).toBe("Cut backup.bhive back to version 4; 6.0 MiB → 5.0 MiB");
@@ -620,13 +653,16 @@ describe("Repair…", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("1 part had more damage than the recovery data mends");
     unmount();
 
+    // Damage past what it mends fails, writing nothing; the tab's line then says what is lost.
+    const past = check({ mendable: false, blocks: 200, bytes: 50 * MiB, unmendable_parts: 1 });
     fake.handlers.set("archive.repair", () => {
-      throw { code: "Corrupt", message: "both heads of the recovery data are damaged" };
+      throw { code: "Corrupt", message: "more damage than the recovery data mends", details: { recovery_data: past } };
     });
     render(<RepairDialog tab={tab} onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Repair" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Corrupt: both heads of the recovery data are damaged");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Corrupt: more damage than the recovery data mends");
     expect(screen.getByRole("button", { name: "Repair" })).toBeEnabled();
+    expect(tabNow(tab.id).damage).toEqual({ check: past, message: "more damage than the recovery data mends" });
   });
 });
 

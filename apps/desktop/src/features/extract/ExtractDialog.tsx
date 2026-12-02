@@ -12,7 +12,7 @@ import type { ArchiveExtractInput, ArchiveExtractOutput, NameEncoding, Overwrite
 import type { Tab } from "../../lib/archives";
 import { describeError, parentDir } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
-import { noteDamage } from "../../lib/recovery";
+import { noteDamage, withoutHint } from "../../lib/recovery";
 import { loadSettings } from "../../lib/settings";
 import { changedSinceSigned } from "../../lib/signatures";
 import { toastError } from "../../lib/toasts";
@@ -95,11 +95,12 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
 
   const extract = () => {
     track("archive.extract", args, { title: `Extracting ${tab.name}`, tab: tab.id }).catch((e) => {
+      // A damaged .bhive with recovery data: the tab offers Repair (docs/M17.md §5), so the
+      // error needn't point to `beezip repair`.
+      const damaged = noteDamage(tab, e);
       // Unsafe and Corrupt get their details in the jobs panel; others also show here.
       const { code } = describeError(e);
-      if (code !== "Unsafe") toastError(e, `Extracting ${tab.name}`);
-      // A damaged .bhive with recovery data: the tab offers Repair (docs/M17.md §5).
-      noteDamage(tab, e);
+      if (code !== "Unsafe") toastError(damaged ? withoutHint(e) : e, `Extracting ${tab.name}`);
     });
     onClose();
   };

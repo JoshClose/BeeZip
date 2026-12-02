@@ -3,7 +3,7 @@
 // amount chosen last in New archive is kept in the page's local storage, as the panes' sizes
 // are; `[bhive] recovery_data` in config.toml is the default until one is chosen.
 import { useEffect, useState } from "react";
-import type { ArchiveRepairInput, ArchiveRepairOutput, CmdError, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
+import type { ArchiveRepairInput, ArchiveRepairOutput, CmdError, MendOutput, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "./archives";
 import { baseName, describeError, formatSize, samePath } from "./format";
 import { loadSettings } from "./settings";
@@ -61,13 +61,38 @@ export function damageLine(c: RecoveryDataCheck): string {
   return `${where}: ${parts} more damage than the recovery data mends.`;
 }
 
-/** What a failed test's `Corrupt` error says of the recovery data, in its details. */
-export function recoveryCheckOf(err: unknown): RecoveryDataCheck | undefined {
+/** An error's `details`, when they're an object. */
+function detailsOf(err: unknown): Record<string, unknown> | undefined {
   const details = (err as Partial<CmdError> | undefined)?.details;
-  if (!details || typeof details !== "object" || Array.isArray(details)) return undefined;
-  const check = (details as { recovery_data?: unknown }).recovery_data;
+  return details && typeof details === "object" && !Array.isArray(details) ? (details as Record<string, unknown>) : undefined;
+}
+
+/** What a `Corrupt` error from a test or a repair says the recovery data found, in its details
+ * (`recovery_data`): they read the whole file against it. */
+export function recoveryCheckOf(err: unknown): RecoveryDataCheck | undefined {
+  const check = detailsOf(err)?.recovery_data;
   if (!check || typeof check !== "object" || typeof (check as RecoveryDataCheck).damaged !== "boolean") return undefined;
   return check as RecoveryDataCheck;
+}
+
+/** The recovery data a `Corrupt` error from any other command on a .bhive says it has
+ * (`recovery_data_info`): found from the blocks' heads alone, so it may mend the damage. */
+export function recoveryInfoOf(err: unknown): RecoveryDataInfo | undefined {
+  const info = detailsOf(err)?.recovery_data_info;
+  if (!info || typeof info !== "object" || typeof (info as RecoveryDataInfo).places !== "number") return undefined;
+  return info as RecoveryDataInfo;
+}
+
+/** An error's message without the engine's pointer to `beezip repair`, which the app offers as
+ * Repair… instead. */
+export function withoutRepairHint(message: string): string {
+  return message.replace(/\.? The archive has recovery data, which may mend it: [\s\S]*$/, "");
+}
+
+/** The error as the app shows it beside its own Repair…: without that pointer. */
+export function withoutHint(err: unknown): unknown {
+  const e = err as Partial<CmdError> | undefined;
+  return e && typeof e === "object" && typeof e.message === "string" ? { ...e, message: withoutRepairHint(e.message) } : err;
 }
 
 /** An error that says the archive's bytes are damaged: a checksum that fails, or a read that
@@ -75,11 +100,6 @@ export function recoveryCheckOf(err: unknown): RecoveryDataCheck | undefined {
 export function isDamage(err: unknown): boolean {
   const { code } = describeError(err);
   return code === "Corrupt" || code === "Io";
-}
-
-/** Whether the tab's archive is a .bhive: its info says, or until it's in, its name. */
-export function isBhive(tab: Pick<Tab, "path" | "info">): boolean {
-  return tab.info ? tab.info.format === "bhive" : /\.bhive$/i.test(tab.path);
 }
 
 /** Damage a tab knows of, for the line at its top (features/recovery/DamageLine.tsx). */
@@ -91,17 +111,18 @@ export type Damage = {
   message?: string;
 };
 
-/** Notes what a failed test or extraction says of the tab's archive: what the recovery data
- * found, when the error carries it, or that a .bhive with recovery data may be damaged. Returns
- * whether it noted anything. */
+/** Notes what a failed test, extraction or repair says of the tab's archive: what the recovery
+ * data found, when the error carries it, or that a .bhive with recovery data (the error's, or
+ * its info's) may be damaged. Returns whether it noted anything. */
 export function noteDamage(tab: Pick<Tab, "id" | "path" | "info">, err: unknown): boolean {
   const check = recoveryCheckOf(err);
-  const { message } = describeError(err);
+  const message = withoutRepairHint(describeError(err).message);
   if (check && (check.damaged || isDamage(err))) {
     useArchives.getState().update(tab.id, { damage: { check, message } });
     return true;
   }
-  if (!check && isDamage(err) && tab.info?.format === "bhive" && tab.info.recovery_data) {
+  const has = recoveryInfoOf(err) ?? (tab.info?.format === "bhive" ? tab.info.recovery_data : undefined);
+  if (!check && isDamage(err) && has) {
     useArchives.getState().update(tab.id, { damage: { message } });
     return true;
   }
@@ -123,11 +144,13 @@ export function repairedPath(path: string): string {
   return `${path.slice(0, cut)} (repaired)${path.slice(cut)}`;
 }
 
-/** Repair, from the palette: an edit cut short is cut back from the info, which asks first
- * (docs/M15.md §3); anything else is mended from the recovery data in Repair's dialog. */
-export function openRepair(tab: Pick<Tab, "id" | "info">) {
+/** Repair, from the palette: an edit cut short, with no damage known, is cut back from the
+ * info, which asks first (docs/M15.md §3); anything else goes to Repair's dialog, whose repair
+ * mends first and then cuts back what an edit cut short left in the mended file. */
+export function openRepair(tab: Pick<Tab, "id" | "info" | "damage">) {
   const ui = useUi.getState();
-  if (tab.info?.format !== "bhive" || tab.info.history?.cut_short !== undefined) ui.show({ kind: "info", tab: tab.id });
+  const cutShort = tab.info?.history?.cut_short !== undefined;
+  if (tab.info?.format !== "bhive" || (cutShort && !tab.damage)) ui.show({ kind: "info", tab: tab.id });
   else ui.show({ kind: "repair", tab: tab.id });
 }
 
@@ -145,18 +168,39 @@ export function mendArgs(tab: Pick<Tab, "id" | "path">, to: RepairTo): ArchiveRe
   };
 }
 
-/** What a repair did, in a line: mended, cut back, or nothing. */
+/** Blocks of the recovery data itself a mend wrote again (`recovery_blocks`, which an engine
+ * before it doesn't send). */
+export function recoveryBlocksOf(m: MendOutput): number {
+  return (m as MendOutput & { recovery_blocks?: number }).recovery_blocks ?? 0;
+}
+
+/** What a mend rebuilt, as `beezip repair` says it: "2 damaged places (480 KiB)", and the
+ * recovery data's own blocks. Empty when it rebuilt nothing. */
+export function mendedText(m: MendOutput): string {
+  const own = recoveryBlocksOf(m);
+  const ownText = `${plural(own, "block")} of the recovery data itself`;
+  if (m.blocks === 0) return own === 0 ? "" : ownText;
+  const places = `${plural(m.blocks, "damaged place")} (${formatSize(m.bytes)})`;
+  return own === 0 ? places : `${places} and ${ownText}`;
+}
+
+/** What a repair did, in a line: mended, cut back (the mended file, when it was mended), or
+ * nothing. */
 export function repairSummary(o: ArchiveRepairOutput): string {
   const name = baseName(o.archive);
   const m = o.mended;
+  const said: string[] = [];
+  let repaired = name;
   if (m) {
-    const lost = m.unmendable_parts > 0 ? `; ${plural(m.unmendable_parts, "part")} with more damage than its recovery data mends left as ${m.unmendable_parts === 1 ? "it was" : "they were"}` : "";
-    if (m.blocks === 0) return `Couldn't mend ${name}${lost}`;
+    const rebuilt = mendedText(m);
     const into = samePath(m.out, o.archive) ? "in place" : `into ${baseName(m.out)}`;
-    return `Mended ${name} ${into}: ${plural(m.blocks, "damaged block")} (${formatSize(m.bytes)}) rebuilt${lost}`;
+    if (rebuilt) said.push(`Mended ${name} ${into}: rebuilt ${rebuilt}`);
+    else if (m.unmendable_parts > 0) said.push(`Couldn't mend ${name}`);
+    if (m.unmendable_parts > 0) said.push(`${plural(m.unmendable_parts, "part")} with more damage than its recovery data mends left as ${m.unmendable_parts === 1 ? "it was" : "they were"}`);
+    repaired = baseName(m.out);
   }
-  if (o.bytes_after === o.bytes_before) return `${name} needed no repair`;
-  return `Cut ${name} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
+  if (o.bytes_after !== o.bytes_before) said.push(`${said.length ? "cut" : "Cut"} ${repaired} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`);
+  return said.length ? said.join("; ") : `${name} needed no repair`;
 }
 
 /** `[bhive] recovery_data` from the settings: what a new .bhive gets when nothing is chosen.

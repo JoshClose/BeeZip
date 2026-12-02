@@ -15,7 +15,7 @@ import { fit, MIN_WIDTHS, PREVIEW_FROM, usePanes, widest } from "../../lib/panes
 import { encryptedBhive } from "../../lib/protection";
 import { useSize } from "../../lib/size";
 import { startup } from "../../lib/startup";
-import { clearDamage, damageLine, isDamage, noteDamage } from "../../lib/recovery";
+import { clearDamage, damageLine, noteDamage, withoutHint } from "../../lib/recovery";
 import { toastError, toastInfo, useToasts } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
 import { deleteSelection } from "../edit/confirmDelete";
@@ -277,7 +277,8 @@ export function Browser({ tab }: { tab: Tab }) {
 
   let table;
   if (listing.error && !ready) {
-    const { code, message } = describeError(listing.error);
+    // A .bhive with recovery data offers Repair… below, rather than `beezip repair`.
+    const { code, message } = describeError(withoutHint(listing.error));
     table = (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <p className="font-semibold">{code === "Cancelled" ? "Listing was cancelled." : `Couldn't open ${tab.name}`}</p>
@@ -291,7 +292,7 @@ export function Browser({ tab }: { tab: Tab }) {
             <RotateCw /> List again
           </Button>
         </div>
-        {isDamage(listing.error) && <OpenFailedRepair tab={tab} />}
+        <OpenFailedRepair tab={tab} error={listing.error} />
       </div>
     );
   } else if (!ready) {
