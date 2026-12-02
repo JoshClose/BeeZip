@@ -570,6 +570,7 @@ dependencies = [
  "windows",
  "windows-core",
  "windows-registry",
+ "zstd",
 ]
 
 [[package]]
