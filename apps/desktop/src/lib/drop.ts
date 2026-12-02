@@ -1,7 +1,7 @@
 // Files dropped on the window (docs/M3.md §5.4, docs/M5.md §8.2): where they land decides what
 // happens to them.
-import { activeTab, archiveArgs, type Tab, useArchives } from "./archives";
-import { blockedBy } from "./edit";
+import { activeTab, archiveArgs, type Tab, useArchives, versionArgs } from "./archives";
+import { editBlocked } from "./edit";
 import { run } from "./engine";
 import { describeError } from "./format";
 import { useJobs } from "./jobs";
@@ -24,7 +24,7 @@ export function dropZone(x: number, y: number): DropZone {
 
 /** The archive's info, to know whether it can be edited: the tab's, or read now. */
 async function infoOf(tab: Tab) {
-  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id });
+  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id });
 }
 
 /** Dropped paths. On the entries of an archive that can be edited: the add dialog, into the
@@ -42,7 +42,7 @@ export async function dropPaths(paths: string[], zone: DropZone = "elsewhere") {
   if (zone === "entries" && tab) {
     let blocked: string | undefined;
     try {
-      blocked = blockedBy(await infoOf(tab));
+      blocked = editBlocked({ atVersion: tab.atVersion, info: await infoOf(tab) });
     } catch (e) {
       blocked = `${tab.name} can't be read: ${describeError(e).message}`;
     }

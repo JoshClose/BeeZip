@@ -2,7 +2,7 @@
 import { ChevronRight, Folder, FolderArchive } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { cn } from "../../lib/cn";
 import { baseName, normalize } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
@@ -48,6 +48,7 @@ export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
             kind: "dir",
             sort: "name",
             ...archiveArgs(tab),
+            ...versionArgs(tab),
           },
           { title: `Listing ${tab.name}`, quiet: true, tab: tab.id },
         )

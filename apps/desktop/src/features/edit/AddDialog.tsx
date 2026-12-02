@@ -134,6 +134,51 @@ export function addNotReady(tab: Tab, f: AddForm, formats?: FormatsListOutput): 
   return undefined;
 }
 
+/** The new files' password, for an archive whose format takes one (zip, 7z): off unless its
+ * entries are encrypted, and always on when a 7z's names are. The add and update dialogs'. */
+export function NewFilesPassword({
+  id,
+  info,
+  form,
+  set,
+  encryption,
+}: {
+  id: string;
+  info: ArchiveInfoOutput | undefined;
+  form: Pick<AddForm, "encrypt" | "password" | "encryption">;
+  set: (patch: Partial<Pick<AddForm, "encrypt" | "password" | "encryption">>) => void;
+  /** The format offers a choice of encryption (zip). */
+  encryption: boolean;
+}) {
+  const { encrypted, headers } = encryptionOf(info);
+  return (
+    <Field
+      label="Password"
+      htmlFor={id}
+      hint={
+        headers
+          ? "The archive's names are encrypted, so new files take its password."
+          : encrypted && !form.encrypt
+            ? "The new files go in unencrypted, beside encrypted ones."
+            : undefined
+      }
+    >
+      <Checkbox checked={form.encrypt || headers} disabled={headers} onChange={(encrypt) => set({ encrypt })} label="Encrypt the new files" />
+      {(form.encrypt || headers) && (
+        <>
+          <Input id={id} aria-label="Password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
+          {encryption && (
+            <Select aria-label="Encryption" value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
+              <option value="aes256">AES-256</option>
+              <option value="zipcrypto">ZipCrypto (weak, for old tools)</option>
+            </Select>
+          )}
+        </>
+      )}
+    </Field>
+  );
+}
+
 export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inputs: string[]; dir: string; onClose: () => void }) {
   const formats = useFormats();
   const [form, setForm] = useState<AddForm>(() => initialAdd(tab, given, dir));
@@ -163,7 +208,7 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
   // A .bhive keeps the level it was made at; the others start at the settings' or their own.
   const kept = ownLevel(tab.info, a.levelNames);
   const shownLevel = kept === undefined ? defaultLevel(a, levels) : { value: kept, configured: false };
-  const { encrypted, headers } = encryptionOf(tab.info);
+  const { encrypted } = encryptionOf(tab.info);
   const args = useMemo(() => addArgs(tab, form, formats), [tab, form, formats]);
   const why = addNotReady(tab, form, formats);
   const ready = why === undefined;
@@ -262,44 +307,7 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
             </div>
           </Field>
         )}
-        {a.password && (
-          <Field
-            label="Password"
-            htmlFor="add-password"
-            hint={
-              headers
-                ? "The archive's names are encrypted, so new files take its password."
-                : encrypted && !form.encrypt
-                  ? "The new files go in unencrypted, beside encrypted ones."
-                  : undefined
-            }
-          >
-            <Checkbox
-              checked={form.encrypt || headers}
-              disabled={headers}
-              onChange={(encrypt) => set({ encrypt })}
-              label="Encrypt the new files"
-            />
-            {(form.encrypt || headers) && (
-              <>
-                <Input
-                  id="add-password"
-                  aria-label="Password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={form.password}
-                  onChange={(e) => set({ password: e.target.value })}
-                />
-                {a.encryption && (
-                  <Select aria-label="Encryption" value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
-                    <option value="aes256">AES-256</option>
-                    <option value="zipcrypto">ZipCrypto (weak, for old tools)</option>
-                  </Select>
-                )}
-              </>
-            )}
-          </Field>
-        )}
+        {a.password && <NewFilesPassword id="add-password" info={tab.info} form={form} set={set} encryption={a.encryption} />}
         {format === "bhive" && encrypted && (
           <Field label="Protection">
             <p className="text-[12px] text-muted">The new files are encrypted like the rest, and the same ways in open them. Who can open this changes who can.</p>

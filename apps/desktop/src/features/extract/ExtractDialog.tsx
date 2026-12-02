@@ -28,11 +28,13 @@ export type ExtractForm = {
   strip: number;
 };
 
-/** The dialog's fields as `archive.extract` arguments; `encoding` is the tab's, which the selected paths are in. */
-export function extractArgs(archive: string, entries: string[], f: ExtractForm, dryRun = false, encoding?: NameEncoding): ArchiveExtractInput {
+/** The dialog's fields as `archive.extract` arguments; `encoding` is the tab's, which the selected
+ * paths are in, and `version` the earlier version of a .bhive it shows (docs/M15.md §5). */
+export function extractArgs(archive: string, entries: string[], f: ExtractForm, dryRun = false, encoding?: NameEncoding, version?: number): ArchiveExtractInput {
   return {
     archive,
     ...(encoding ? { name_encoding: encoding } : {}),
+    ...(version !== undefined ? { version } : {}),
     ...(f.selectedOnly && entries.length > 0 ? { entries } : {}),
     dest: f.dest,
     smart: f.smart,
@@ -82,7 +84,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
     setForm((f) => ({ ...f, ...patch }));
     setPlan(undefined);
   };
-  const args = useMemo(() => extractArgs(tab.path, entries, form, false, tab.encoding), [tab.path, entries, form, tab.encoding]);
+  const args = useMemo(() => extractArgs(tab.path, entries, form, false, tab.encoding, tab.atVersion), [tab.path, entries, form, tab.encoding, tab.atVersion]);
 
   const browse = async () => {
     const dir = await pickFolder({ directory: true, defaultPath: form.dest, title: "Extract to" });
@@ -101,7 +103,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
   const dryRun = async () => {
     setPlanError(undefined);
     try {
-      const out = await track("archive.extract", extractArgs(tab.path, entries, form, true, tab.encoding), {
+      const out = await track("archive.extract", extractArgs(tab.path, entries, form, true, tab.encoding, tab.atVersion), {
         title: `Planning ${tab.name}`,
         quiet: true,
         tab: tab.id,

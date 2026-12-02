@@ -339,7 +339,7 @@ describe("the browser", () => {
     const why = "a.rar is a RAR archive, which BeeZip reads but never writes";
     const { unsub } = showBrowser({ info: info({ format: "rar", not_editable: why }) });
     await screen.findByText("b.txt");
-    for (const label of ["Add files…", "Add folder…", "Rename", "Delete"]) {
+    for (const label of ["Add files…", "Add folder…", "Update from folder…", "Rename", "Delete"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button).toBeDisabled();
       expect(button.parentElement).toHaveAttribute("title", why);

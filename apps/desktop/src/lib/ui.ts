@@ -9,6 +9,9 @@ export type DialogState =
   | { kind: "create"; inputs: string[]; note?: string }
   /** Files to add to a tab's archive, into its folder `dir` (docs/M5.md §8.1). */
   | { kind: "add"; tab: string; inputs: string[]; dir: string }
+  /** Update a tab's archive from a folder (docs/M15.md §2): `folder` when one was just picked;
+   * otherwise the one it was last updated from. */
+  | { kind: "update"; tab: string; folder?: string }
   /** The create dialog's convert mode, for a tab's archive (§8.5). */
   | { kind: "convert"; tab: string }
   | { kind: "about" }
