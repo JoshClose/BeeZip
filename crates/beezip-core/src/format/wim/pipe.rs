@@ -608,9 +608,13 @@ pub fn run(
         cv: Condvar::new(),
         window,
     };
+    let carry = crate::threads::Carry::here();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| worker(c, &shared));
+            scope.spawn(|| {
+                let _as = carry.enter();
+                worker(c, &shared)
+            });
         }
         let mut pipe = Threaded { shared: &shared };
         read_runs(plan, &mut pipe, each)

@@ -971,9 +971,13 @@ impl Container {
                 }
             }
         };
+        let carry = &crate::threads::Carry::here();
         std::thread::scope(|s| {
             for _ in 1..threads.clamp(1, 64).min(hashes.len()) {
-                s.spawn(work);
+                s.spawn(move || {
+                    let _as = carry.enter();
+                    work()
+                });
             }
             // This thread checks too, and for cancellation between chunks.
             loop {

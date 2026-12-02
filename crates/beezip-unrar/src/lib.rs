@@ -459,6 +459,10 @@ pub struct Session {
 
 pub type Ask<'a> = &'a mut dyn FnMut() -> Option<String>;
 
+/// Runs first on the session's thread, and what it returns lives as long as the thread: the
+/// preview handler's reader hands its lowered token on this way (docs/M16.md §3).
+pub type Prelude = Box<dyn FnOnce() -> Box<dyn std::any::Any> + Send>;
+
 impl Session {
     /// Opens `path` (an archive, the first volume of a set, or a RAR SFX). Dictionaries up to
     /// `max_dict` bytes are allowed past UnRAR's own limit.
@@ -467,6 +471,17 @@ impl Session {
         mode: Mode,
         max_dict: u64,
         ask: Ask<'_>,
+    ) -> Result<(Self, Opened), Failure> {
+        Self::open_with(path, mode, max_dict, ask, Box::new(|| Box::new(())))
+    }
+
+    /// [`Session::open`], running `prelude` first on the session's thread.
+    pub fn open_with(
+        path: &Path,
+        mode: Mode,
+        max_dict: u64,
+        ask: Ask<'_>,
+        prelude: Prelude,
     ) -> Result<(Self, Opened), Failure> {
         let (events_tx, events_rx) = mpsc::sync_channel(4);
         let (cmds_tx, cmds_rx) = mpsc::channel();
@@ -481,7 +496,10 @@ impl Session {
         let wide = path_wide(path);
         let thread = std::thread::Builder::new()
             .name("beezip-unrar".into())
-            .spawn(move || run(wide, mode, st, cmds_rx))
+            .spawn(move || {
+                let _kept = prelude();
+                run(wide, mode, st, cmds_rx)
+            })
             .map_err(|_| Failure::gone())?;
         let mut s = Self {
             cmds: cmds_tx,

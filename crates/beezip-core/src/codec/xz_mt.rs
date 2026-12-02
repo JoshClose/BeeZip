@@ -604,11 +604,15 @@ impl Drop for Finish<'_> {
 /// The reader thread: starts the workers, then reads the blocks in order while there is room.
 fn run<R: Read + Seek>(shared: &Shared, scan: &Scan, mut input: R, workers: usize, window: usize) {
     let _finish = Finish(shared);
+    let carry = &crate::threads::Carry::here();
     std::thread::scope(|s| {
         for k in 0..workers {
             let spawned = std::thread::Builder::new()
                 .name(format!("beezip-xz-{k}"))
-                .spawn_scoped(s, move || work(shared, scan));
+                .spawn_scoped(s, move || {
+                    let _as = carry.enter();
+                    work(shared, scan)
+                });
             if let Err(e) = spawned {
                 if k > 0 {
                     break;
@@ -746,9 +750,13 @@ impl XzMtReader {
         let (shared, scan) = (Arc::clone(&self.shared), Arc::clone(&self.scan));
         let workers = self.workers;
         let window = (DEPTH * workers).min(scan.blocks.len());
+        let carry = crate::threads::Carry::here();
         let thread = std::thread::Builder::new()
             .name("beezip-xz".into())
-            .spawn(move || run(&shared, &scan, input, workers, window))
+            .spawn(move || {
+                let _as = carry.enter();
+                run(&shared, &scan, input, workers, window)
+            })
             .ok()?;
         self.thread = Some(thread);
         self.counter.set(0);

@@ -467,9 +467,15 @@ mod imp {
                 } else {
                     None
                 });
-                let opened = Session::open(&self.path, mode, self.max_dict(), &mut || {
-                    answers.answer(cx, None, failed)
-                });
+                // UnRAR reads on a thread of its own, which runs as this one does.
+                let carry = crate::threads::Carry::here();
+                let opened = Session::open_with(
+                    &self.path,
+                    mode,
+                    self.max_dict(),
+                    &mut || answers.answer(cx, None, failed),
+                    Box::new(move || Box::new(carry.enter())),
+                );
                 match opened {
                     Ok((s, o)) => {
                         self.flags = o.flags;

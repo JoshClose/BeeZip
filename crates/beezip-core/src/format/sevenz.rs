@@ -1011,9 +1011,11 @@ impl SevenZReader {
         let start = self.blocks[b].files.start;
         let encrypted = self.blocks[b].encrypted;
         let (writer, reader) = pipe(4, BUF_SIZE);
+        let carry = crate::threads::Carry::here();
         std::thread::Builder::new()
             .name("beezip-7z".into())
             .spawn(move || {
+                let _as = carry.enter();
                 let mut writer = writer;
                 let result = decode_one(
                     &archive,
@@ -1471,9 +1473,11 @@ impl SevenZReader {
         let encrypted = self.blocks[b].encrypted;
         let last = keep.iter().rposition(|&k| k).unwrap_or(0);
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let carry = crate::threads::Carry::here();
         std::thread::Builder::new()
             .name("beezip-7z-edit".into())
             .spawn(move || {
+                let _as = carry.enter();
                 let password = password
                     .as_deref()
                     .map_or_else(Password::empty, Password::new);
