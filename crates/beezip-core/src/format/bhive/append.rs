@@ -27,6 +27,7 @@ use super::{
     crypt::envelope::Envelope,
     history,
     layout::Extent,
+    parity,
     read::{BhiveReader, CellIo, KEEP, POLL, lock as lock_of},
     sign,
     write::{Base, BhiveWriteOptions, BhiveWriter},
@@ -161,6 +162,19 @@ impl Append {
                 digests.push(sign::cell_digest(&r.stored(n)?)?);
             }
         }
+        // The new part gets recovery data when the last one has some, at its amount
+        // (docs/bhive.md §14.4), the archive read back through another handle. Read before
+        // the writer's handle is placed: on Windows a clone's reads move it.
+        let recovery = match parity::kept_amount(&self.file, place.index, place.end) {
+            Some(amount) => {
+                let back = self
+                    .file
+                    .try_clone()
+                    .map_err(|e| Error::io("opening the archive to read", &e))?;
+                Some((amount, Box::new(back) as Box<dyn parity::ReadAt>))
+            }
+            None => None,
+        };
         let mut out = Durable(
             self.file
                 .try_clone()
@@ -175,6 +189,7 @@ impl Append {
             end: place.end,
             previous: place.index,
             written: SystemTime::now(),
+            recovery,
         };
         let mut w = BhiveWriter::appending(Box::new(out), opts, envelope, base)?;
         if w.shares() {

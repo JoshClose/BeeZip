@@ -52,6 +52,7 @@ beezip settings set --reset limits.max_ratio               # back to the default
   <thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">What it does</th></tr></thead>
   <tbody>
     <tr><td><code>create.threads</code></td><td><code>0</code></td><td>Threads for compressing, with the compressors that use them. <code>0</code> is one per core.</td></tr>
+    <tr><td><code>bhive.recovery_data</code></td><td><code>"off"</code></td><td><a href="formats.html#bhive-recovery">Recovery data</a> for new .bhive archives made or converted without choosing an amount: a percentage such as <code>"3%"</code> (up to 50%), a size such as <code>"50MiB"</code>, or <code>"off"</code>. Edits and compacting keep an archive's own.</td></tr>
     <tr><td><code>stream.codec</code></td><td><code>"zstd"</code></td><td>The compressor <code>beezip compress</code> uses when you don't name one.</td></tr>
   </tbody>
 </table></div>
@@ -131,6 +132,9 @@ mark_of_the_web = "all"
 
 [levels]
 zstd = 19
+
+[bhive]
+recovery_data = "3%"
 
 [limits]
 max_ratio = 20000

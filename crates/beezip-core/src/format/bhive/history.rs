@@ -22,6 +22,7 @@ use super::{
         MAGIC, RECORD_LEN, Record, SEALED_CELL_HEAD_LEN, SEALED_CELL_TAG, SEALED_INDEX_HEAD_LEN,
         SEALED_INDEX_TAG, SECTION_PREVIOUS, SECTION_SIGNATURES, Stamp, sealed_len,
     },
+    parity,
     read::{BhiveReader, Found, Frame, Place, read_index},
 };
 use crate::{
@@ -136,12 +137,14 @@ pub(super) enum Block {
     /// An index block and the 16 bytes after it: where they start and end, and whether those
     /// bytes are a footer that points to it.
     Index { start: u64, end: u64, footed: bool },
+    /// A recovery block (docs/bhive.md §14) whose head checks out: where it starts and ends.
+    Recovery { start: u64, end: u64 },
 }
 
 impl Block {
     fn end(&self) -> u64 {
         match *self {
-            Self::Cell { end, .. } | Self::Index { end, .. } => end,
+            Self::Cell { end, .. } | Self::Index { end, .. } | Self::Recovery { end, .. } => end,
         }
     }
 }
@@ -186,6 +189,16 @@ fn step(
         return Ok(None);
     }
     let tag = read_at(input, pos, 4)?;
+    // A recovery block, plain or in an encrypted archive: stepped over by its head.
+    if tag == parity::block::TAG {
+        if fits(parity::block::HEAD_LEN as u64).is_none() {
+            return Ok(None);
+        }
+        let head = read_at(input, pos, parity::block::HEAD_LEN)?;
+        return Ok(parity::block_at(&head, pos)
+            .and_then(fits)
+            .map(|end| Block::Recovery { start: pos, end }));
+    }
     // An index block runs to `block_end`; a footer may follow it.
     let index = |block_end: Option<u64>, input: &mut Input| -> Result<Option<Block>> {
         let Some(after) = block_end
@@ -438,7 +451,8 @@ pub(super) fn earlier_bytes(
     for b in blocks {
         match *b {
             Block::Index { start, end, .. } if start < place.index => earlier += end - start,
-            Block::Index { .. } => {}
+            // Recovery blocks aren't unused bytes: they are counted as recovery data.
+            Block::Index { .. } | Block::Recovery { .. } => {}
             Block::Cell { start, data, end } => {
                 if cells.get(n).is_none_or(|c| c.offset != data) {
                     matches = false;
@@ -687,7 +701,17 @@ pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<C
     };
     let history = r.history(cx)?;
     let before = target.stamp.size;
-    if history.versions == 1 && history.earlier_bytes == 0 && history.cut_short.is_none() {
+    // The recovery data the new file gets: the archive's amount, unless told otherwise.
+    let kept = super::parity::kept_by(r, &target.path);
+    let recovery = match opts.recovery_data {
+        None => kept,
+        Some(setting) => setting.amount(),
+    };
+    if history.versions == 1
+        && history.earlier_bytes == 0
+        && history.cut_short.is_none()
+        && recovery == kept
+    {
         return Ok(CompactReport {
             bytes_before: before,
             bytes_after: before,
@@ -697,7 +721,14 @@ pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<C
     // Earlier versions kept: written again as a chain of their own (`compact.rs`).
     if opts.keep_versions > 0 && history.versions > 1 {
         let partial = target.partial()?;
-        let kept = super::compact::write_kept(r, opts.keep_versions, partial.try_clone()?, cx)?;
+        let kept = super::compact::write_kept(
+            r,
+            opts.keep_versions,
+            partial.try_clone()?,
+            recovery,
+            opts.threads,
+            cx,
+        )?;
         if !kept.unsigned.is_empty() {
             let which: Vec<String> = kept.unsigned.iter().map(u32::to_string).collect();
             cx.warn(format!(
@@ -736,6 +767,7 @@ pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<C
         protection: r
             .unlocked()
             .map(|u| super::crypt::Protection::Keep(u.clone())),
+        recovery_data: recovery,
         ..BhiveWriteOptions::default()
     });
     let items: Vec<Item> = r

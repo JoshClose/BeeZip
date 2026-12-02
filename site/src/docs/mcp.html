@@ -54,19 +54,21 @@ read_only = false</code></pre>
     <tr><td><code>file_detect</code></td><td></td><td>What a file is: <code>zstd → tar</code>, a self-extracting archive, a split set, or not an archive.</td></tr>
     <tr><td><code>archive_info</code></td><td></td><td>Counts, sizes, ratio, methods, encryption, volumes, and why it can't be changed, if it can't. For an encrypted .bhive, its ways in; for a signed one, its signatures.</td></tr>
     <tr><td><code>archive_list</code></td><td></td><td>Entries, one folder level at a time or all of them, filtered and sorted.</td></tr>
-    <tr><td><code>archive_test</code></td><td></td><td>Reads everything back and checks it, a signed .bhive against what was signed.</td></tr>
+    <tr><td><code>archive_test</code></td><td></td><td>Reads everything back and checks it, a signed .bhive against what was signed, and a .bhive with recovery data against that, saying whether it can mend what it finds.</td></tr>
     <tr><td><code>archive_verify</code></td><td></td><td>A .bhive's signatures: fails unless one is valid, from a signer named or from someone you trust, and none failed.</td></tr>
     <tr><td><code>archive_protection</code></td><td></td><td>An encrypted .bhive's ways in, and whether it resists quantum computers.</td></tr>
     <tr><td><code>keys_list</code></td><td></td><td>The names and public keys of your keys and contacts, never a private key.</td></tr>
     <tr><td><code>certificates_list</code></td><td></td><td>The certificates in your stores that archives can be encrypted to or signed with.</td></tr>
     <tr><td><code>entry_read</code></td><td></td><td>Part of one entry, as text, hex or base64.</td></tr>
     <tr><td><code>archive_extract</code></td><td>Yes</td><td>All entries, or some, into a folder; <code>require_signer</code> refuses a .bhive the signer named didn't sign.</td></tr>
-    <tr><td><code>archive_create</code></td><td>Yes</td><td>A new archive from files and folders, encrypted and split if asked.</td></tr>
+    <tr><td><code>archive_create</code></td><td>Yes</td><td>A new archive from files and folders, encrypted and split if asked, and a .bhive with recovery data.</td></tr>
     <tr><td><code>archive_add</code></td><td>Yes, replacing</td><td>Files added to a zip, .bhive, 7z, tar, cpio or ar.</td></tr>
     <tr><td><code>archive_remove</code></td><td>Yes, replacing</td><td>Entries removed.</td></tr>
     <tr><td><code>archive_rename</code></td><td>Yes, replacing</td><td>An entry or folder renamed or moved.</td></tr>
     <tr><td><code>archive_update</code></td><td>Yes, replacing</td><td>An archive brought up to date with folders on disk: new and changed files in, and with <code>delete</code> gone ones out.</td></tr>
     <tr><td><code>archive_convert</code></td><td>Yes</td><td>Any archive BeeZip reads, written as one it writes. The source stays.</td></tr>
+    <tr><td><code>archive_repair</code></td><td>Yes, replacing</td><td>A .bhive's damage mended from its recovery data, into a new file beside it unless asked otherwise, and an edit that was cut short cut back.</td></tr>
+    <tr><td><code>archive_recovery_data</code></td><td>Yes, replacing</td><td>Recovery data added to a .bhive, or more of it, without its password.</td></tr>
     <tr><td><code>stream_compress</code></td><td>Yes</td><td>One file through one compressor.</td></tr>
     <tr><td><code>stream_decompress</code></td><td>Yes</td><td>One compression layer off a file.</td></tr>
     <tr><td><code>bench_run</code></td><td></td><td>The compressors compared in memory. Nothing is written.</td></tr>

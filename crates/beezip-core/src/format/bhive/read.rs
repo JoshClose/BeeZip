@@ -37,7 +37,7 @@ use super::{
         Index, IndexHead, Items, Kind, RECORD_LEN, Record, SEALED_CELL_HEAD_LEN, SEALED_CELL_TAG,
         SEALED_INDEX_HEAD_LEN, SEALED_INDEX_TAG, Stamp, TableForm, bad, checksum, sums,
     },
-    mem, par, sign,
+    mem, par, parity, sign,
 };
 use crate::{
     Ctx, Error, ErrorKind, Limits, Meter, MeteredCtx, Result, TestReport,
@@ -257,6 +257,16 @@ pub(super) fn recover(
             return Ok(None);
         }
         let tag = read_at(input, pos, 4)?;
+        if tag == parity::block::TAG {
+            // A recovery block whose head checks out is stepped over (docs/bhive.md §8).
+            if pos + parity::block::HEAD_LEN as u64 > len {
+                return Ok(None);
+            }
+            let head = read_at(input, pos, parity::block::HEAD_LEN)?;
+            return Ok(parity::block_at(&head, pos)
+                .and_then(|n| pos.checked_add(n))
+                .filter(|&end| end <= len));
+        }
         if tag == INDEX_TAG {
             // An index block in the middle: the file was added to in place.
             if pos + (INDEX_HEAD_LEN + FOOTER_LEN) as u64 > len {
@@ -344,6 +354,16 @@ fn recover_sealed(
             return Ok(None);
         }
         let tag = read_at(input, pos, 4)?;
+        if tag == parity::block::TAG {
+            // A recovery block whose head checks out is stepped over (docs/bhive.md §8).
+            if pos + parity::block::HEAD_LEN as u64 > len {
+                return Ok(None);
+            }
+            let head = read_at(input, pos, parity::block::HEAD_LEN)?;
+            return Ok(parity::block_at(&head, pos)
+                .and_then(|n| pos.checked_add(n))
+                .filter(|&end| end <= len));
+        }
         if tag == SEALED_INDEX_TAG {
             // An index block in the middle: the file was added to in place.
             if pos + (SEALED_INDEX_HEAD_LEN + FOOTER_LEN) as u64 > len {

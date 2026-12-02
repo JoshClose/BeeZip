@@ -22,7 +22,7 @@ use crate::{
     format::{
         ArchiveReader, ArchiveWriter, Encryption, Entry, EntryKind, FormatId, Keep, NewEntry,
         NewKind, Selection,
-        bhive::{BhiveReader, append::Append},
+        bhive::{BhiveReader, BhiveWriter, append::Append, parity},
         caps_for, link_target, normalize,
         sevenz::SevenZReader,
         zip::{ZipReader, ZipWriter},
@@ -184,7 +184,8 @@ pub fn rewrite(
 }
 
 /// A writer for `spec` on `file`, which will become `output`. A zip written to a file can copy
-/// another zip's entries byte for byte, since it reads its own output back (docs/M5.md §3.3).
+/// another zip's entries byte for byte, since it reads its own output back (docs/M5.md §3.3);
+/// a `.bhive` reads its own back for its recovery data (docs/bhive.md §14.4).
 pub fn file_writer(
     spec: &WriteSpec,
     file: fs::File,
@@ -192,6 +193,7 @@ pub fn file_writer(
 ) -> Result<Box<dyn ArchiveWriter>> {
     match spec {
         WriteSpec::Zip(o) => Ok(Box::new(ZipWriter::editing(file, o.clone())?)),
+        WriteSpec::Bhive(o) => Ok(Box::new(BhiveWriter::to_file(file, o)?)),
         other => create_writer(other, Box::new(file), output),
     }
 }
@@ -929,6 +931,11 @@ pub fn edit(
             // And its comment, unless given one (docs/bhive.md §6.2).
             if o.comment.is_none() {
                 o.comment = r.as_ref().and_then(|r| r.comment()).map(str::to_owned);
+            }
+            // And its recovery data, when it is written anew (docs/bhive.md §14.4); in place,
+            // the new part takes the last one's.
+            if o.recovery_data.is_none() {
+                o.recovery_data = r.as_ref().and_then(|r| parity::kept_by(r, &target.path));
             }
             // An edit changes the contents, so their signatures drop unless it signs again:
             // said before anything is written (docs/M14.md §11). Read from the archive as it

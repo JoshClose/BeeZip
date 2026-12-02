@@ -1,0 +1,89 @@
+{
+  "file": "versions.bhive",
+  "note": "Written by `write_the_fixtures` (crates/beezip-core/tests/bhive_recovery.rs), run by hand: each version's length and entries, and the recovery data, each part's end a version's.",
+  "recovery": {
+    "parts": [
+      {
+        "amount": 300,
+        "block_size": 512,
+        "data_blocks": 178,
+        "end": 161582,
+        "length": 70560,
+        "offset": 90628,
+        "recovery_blocks": 128,
+        "start": 0
+      },
+      {
+        "amount": 300,
+        "block_size": 64,
+        "data_blocks": 10,
+        "end": 163256,
+        "length": 1088,
+        "offset": 161686,
+        "recovery_blocks": 10,
+        "start": 161582
+      },
+      {
+        "amount": 300,
+        "block_size": 64,
+        "data_blocks": 8,
+        "end": 164637,
+        "length": 896,
+        "offset": 163256,
+        "recovery_blocks": 8,
+        "start": 163256
+      },
+      {
+        "amount": 300,
+        "block_size": 64,
+        "data_blocks": 7,
+        "end": 165871,
+        "length": 800,
+        "offset": 164637,
+        "recovery_blocks": 7,
+        "start": 164637
+      }
+    ],
+    "uncovered": []
+  },
+  "versions": [
+    {
+      "entries": [
+        "tree",
+        "tree/a.txt",
+        "tree/b.bin",
+        "tree/c.txt"
+      ],
+      "length": 161582
+    },
+    {
+      "entries": [
+        "tree",
+        "tree/a.txt",
+        "tree/b.bin",
+        "tree/c.txt",
+        "tree/d.txt"
+      ],
+      "length": 163256
+    },
+    {
+      "entries": [
+        "tree",
+        "tree/a.txt",
+        "tree/bee.bin",
+        "tree/c.txt",
+        "tree/d.txt"
+      ],
+      "length": 164637
+    },
+    {
+      "entries": [
+        "tree",
+        "tree/a.txt",
+        "tree/bee.bin",
+        "tree/d.txt"
+      ],
+      "length": 165871
+    }
+  ]
+}
