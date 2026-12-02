@@ -1,10 +1,11 @@
 //! What Explorer's preview pane shows for an archive (docs/M16.md §3): a summary and the entries,
 //! read within a time limit, with nobody to ask for a password and nothing written but spools.
 //!
-//! [`summarize`] opens the archive, lists it and reads what `info` would show. An archive whose
-//! listing means decoding a stream (a compressed tar, a `.deb`'s payload) gets
-//! [`PreviewOptions::decode_limit`]; anything else [`PreviewOptions::limit`], a safety stop. Past
-//! the limit the summary holds what was read so far, with [`Summary::complete`] false.
+//! [`summarize`] opens the archive, lists it and reads what `info` would show. An archive inside
+//! a compression layer (a `.tar.zst`, an `.iso.xz`) gets [`PreviewOptions::decode_limit`];
+//! anything else [`PreviewOptions::limit`], a safety stop. Past the limit the summary holds what
+//! was read so far, with [`Summary::complete`] false: a tar's entries up to there, nothing for
+//! formats that list all or nothing.
 
 use std::{
     path::Path,
@@ -21,7 +22,7 @@ use crate::{
 /// How long a preview may read.
 #[derive(Debug, Clone)]
 pub struct PreviewOptions {
-    /// For an archive listed by decoding a stream: 1 second.
+    /// For an archive inside a compression layer, where listing is decoding: 1 second.
     pub decode_limit: Duration,
     /// For everything else, a safety stop: 10 seconds.
     pub limit: Duration,
@@ -104,9 +105,19 @@ pub struct Summary {
 /// and with the reader's error when the archive can't be read; a time limit is not an error.
 pub fn summarize(path: &Path, opts: &PreviewOptions, cancel: &AtomicBool) -> Result<Summary> {
     let started = Instant::now();
+    // Inside a compression layer, reading means decoding, and a format that needs seeking is
+    // first decoded to a spool: the short limit, before opening, so a big `.iso.xz` never
+    // spools gigabytes for a glance. A `.deb` or `.rpm` decodes its payload while opening, all
+    // or nothing, and gets the safety stop.
+    let layered = !crate::detect_path(path, &opts.limits)?.codecs().is_empty();
     let mut cx = PreviewCtx {
         cancel,
-        deadline: started + opts.limit,
+        deadline: started
+            + if layered {
+                opts.decode_limit
+            } else {
+                opts.limit
+            },
     };
     let opened = match crate::open(path, &OpenOptions::new(opts.limits.clone()), &mut cx) {
         Ok(opened) => opened,
@@ -123,9 +134,6 @@ pub fn summarize(path: &Path, opts: &PreviewOptions, cancel: &AtomicBool) -> Res
         Err(e) => return Err(cx.cancelled_or(e)),
     };
     let (format, codecs) = opened.detection.require_archive()?;
-    if !codecs.is_empty() || matches!(format, FormatId::Deb | FormatId::Rpm) {
-        cx.deadline = cx.deadline.min(started + opts.decode_limit);
-    }
     let mut reader = opened.reader;
     let mut summary = Summary {
         format,

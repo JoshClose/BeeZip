@@ -130,3 +130,56 @@ fn something_that_isnt_an_archive_fails() {
     .unwrap_err();
     assert_ne!(e.kind, ErrorKind::Cancelled);
 }
+
+/// Says stop after `after` questions: tar asks once per entry and once per buffer it copies.
+struct StopAfter {
+    asked: std::cell::Cell<u32>,
+    after: u32,
+}
+
+impl beezip_core::Ctx for StopAfter {
+    fn is_cancelled(&self) -> bool {
+        self.asked.set(self.asked.get() + 1);
+        self.asked.get() > self.after
+    }
+    fn progress(&mut self, _p: &beezip_core::Progress) {}
+    fn warn(&mut self, _message: String) {}
+    fn password(&mut self, _e: Option<&str>, _a: u32) -> beezip_core::Result<String> {
+        Err(beezip_core::Error::new(ErrorKind::PasswordRequired, "none"))
+    }
+    fn overwrite(&mut self, _p: &Path) -> beezip_core::Result<beezip_core::OverwriteChoice> {
+        Err(beezip_core::Error::new(ErrorKind::Conflict, "none"))
+    }
+}
+
+#[test]
+fn a_stopped_tar_keeps_what_it_read_and_its_index_stays_whole() {
+    let path = fixture("thirdparty/bsdtar.tar.zst");
+    let full = {
+        let mut cx = beezip_core::SimpleCtx::new();
+        let mut o =
+            beezip_core::open(&path, &beezip_core::OpenOptions::default(), &mut cx).unwrap();
+        o.reader.entries(&mut cx).unwrap().to_vec()
+    };
+    assert!(full.len() > 2, "{}", full.len());
+    let mut cx = beezip_core::SimpleCtx::new();
+    let mut o = beezip_core::open(&path, &beezip_core::OpenOptions::default(), &mut cx).unwrap();
+    let mut stop = StopAfter {
+        asked: std::cell::Cell::new(0),
+        after: 2,
+    };
+    let (some, complete) = o.reader.entries_partial(&mut stop).unwrap();
+    assert!(!complete);
+    assert!(
+        !some.is_empty() && some.len() < full.len(),
+        "{} of {}",
+        some.len(),
+        full.len()
+    );
+    assert_eq!(some, &full[..some.len()]);
+    // The stopped pass left no index behind: a whole listing still reads everything.
+    assert_eq!(o.reader.entries(&mut cx).unwrap(), &full[..]);
+    let (all, complete) = o.reader.entries_partial(&mut cx).unwrap();
+    assert!(complete);
+    assert_eq!(all.len(), full.len());
+}

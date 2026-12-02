@@ -392,6 +392,9 @@ pub struct TarReader {
     source: Source,
     index: Option<Vec<Entry>>,
     spans: Vec<Span>,
+    /// What a listing stopped part way read ([`ArchiveReader::entries_partial`]): never the
+    /// index, which is only ever whole.
+    partial: Vec<Entry>,
     /// The archive behind the reader `open_entry` returns, when it had to rescan.
     scan: Option<tar::Archive<Box<dyn Read + Send>>>,
     file: Option<BufReader<CountingReader<Input>>>,
@@ -403,6 +406,7 @@ impl TarReader {
             source,
             index: None,
             spans: Vec::new(),
+            partial: Vec::new(),
             scan: None,
             file: None,
         }
@@ -416,13 +420,30 @@ impl TarReader {
     /// entries to `visit`'s sink on the way.
     fn pass(
         &mut self,
+        visit: Option<(&Selection, &mut dyn EntrySink)>,
+        cx: &mut dyn Ctx,
+    ) -> Result<()> {
+        let mut index = Vec::new();
+        let mut spans = Vec::new();
+        self.walk(visit, &mut index, &mut spans, cx)?;
+        if self.index.is_none() {
+            self.index = Some(index);
+            self.spans = spans;
+        }
+        Ok(())
+    }
+
+    /// The pass itself, filling `index` and `spans` as it goes, so a caller that stops it
+    /// keeps what it read.
+    fn walk(
+        &mut self,
         mut visit: Option<(&Selection, &mut dyn EntrySink)>,
+        index: &mut Vec<Entry>,
+        spans: &mut Vec<Span>,
         cx: &mut dyn Ctx,
     ) -> Result<()> {
         let mut meter = Meter::new(self.source.counter.clone(), Some(self.source.size));
         meter.entries_total = self.index.as_ref().map(|i| i.len() as u64);
-        let mut index = Vec::new();
-        let mut spans = Vec::new();
         if self.plain() {
             let file = BufReader::with_capacity(BUF_SIZE, self.source.open_file()?);
             let mut ar = tar::Archive::new(file);
@@ -432,10 +453,10 @@ impl TarReader {
                 &self.source,
                 &mut meter,
                 &mut visit,
-                &mut index,
-                &mut spans,
+                index,
+                spans,
                 cx,
-            )?;
+            )
         } else {
             let mut ar = tar::Archive::new(self.source.open_stream()?);
             let entries = ar.entries().map_err(|e| tar_error(&e))?;
@@ -444,16 +465,11 @@ impl TarReader {
                 &self.source,
                 &mut meter,
                 &mut visit,
-                &mut index,
-                &mut spans,
+                index,
+                spans,
                 cx,
-            )?;
+            )
         }
-        if self.index.is_none() {
-            self.index = Some(index);
-            self.spans = spans;
-        }
-        Ok(())
     }
 
     fn index(&mut self, cx: &mut dyn Ctx) -> Result<&[Entry]> {
@@ -520,6 +536,28 @@ impl ArchiveReader for TarReader {
 
     fn entries(&mut self, cx: &mut dyn Ctx) -> Result<&[Entry]> {
         self.index(cx)
+    }
+
+    /// A stopped pass keeps the entries it read: behind a codec, listing is decoding, and the
+    /// preview pane shows what its time allowed (docs/M16.md §3).
+    fn entries_partial(&mut self, cx: &mut dyn Ctx) -> Result<(&[Entry], bool)> {
+        if self.index.is_some() {
+            return Ok((self.index.as_deref().unwrap_or_default(), true));
+        }
+        let mut index = Vec::new();
+        let mut spans = Vec::new();
+        match self.walk(None, &mut index, &mut spans, cx) {
+            Ok(()) => {
+                self.index = Some(index);
+                self.spans = spans;
+                Ok((self.index.as_deref().unwrap_or_default(), true))
+            }
+            Err(e) if e.kind == crate::ErrorKind::Cancelled => {
+                self.partial = index;
+                Ok((&self.partial, false))
+            }
+            Err(e) => Err(e),
+        }
     }
 
     fn info(&mut self, cx: &mut dyn Ctx) -> Result<ArchiveInfo> {
