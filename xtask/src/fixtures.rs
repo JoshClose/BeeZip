@@ -47,7 +47,9 @@ pub fn run(check: bool) -> anyhow::Result<()> {
     // Version 1 as 0.8 and 0.9 wrote it, kept as they are (their README).
     keep(bhive::DIR, &bhive::fixtures()?, check)?;
     // M15's: file hashes and a comment (docs/M15.md §4, §6).
-    sync(bhive::M15_DIR, &bhive::m15_fixtures()?, check)
+    sync(bhive::M15_DIR, &bhive::m15_fixtures()?, check)?;
+    // M17's: recovery data (docs/M17.md).
+    sync(bhive::M17_DIR, &bhive::m17_fixtures()?, check)
 }
 
 /// [`sync`] for fixtures that stay as they were first written: one that is there is never

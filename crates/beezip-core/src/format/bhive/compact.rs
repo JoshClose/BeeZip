@@ -32,6 +32,7 @@ use super::{
         self, Cell, Extent, Index, IndexHead, ItemRef, Record, SECTION_DIGESTS, SECTION_PREVIOUS,
         SECTION_SIGNATURES, checksum,
     },
+    parity::{self, Amount},
     read::{BhiveReader, Frame, read_index},
     write::pack_small,
 };
@@ -59,6 +60,7 @@ pub(super) fn write_kept(
     r: &mut BhiveReader,
     keep: u32,
     out: std::fs::File,
+    recovery: Option<Amount>,
     cx: &mut dyn Ctx,
 ) -> Result<Kept> {
     let links: Vec<Link> = r.links(cx)?.to_vec();
@@ -236,6 +238,7 @@ pub(super) fn write_kept(
         }
         if let Some(written) = v.written {
             // The first kept version's link points at itself: the chain starts there (§6.3).
+            // It is never the last, which a recovery block may move: at least two are kept.
             let to = previous.unwrap_or(index_at);
             sections.push((SECTION_PREVIOUS, layout::previous_section(to, written)));
         }
@@ -244,7 +247,9 @@ pub(super) fn write_kept(
         let row_ids = envelope.as_ref().map(|_| ids.as_slice());
         let entries = v.index.items.items.len() as u64;
         let raw = layout::encode_index_with(&table, row_ids, entries, &items, &sections);
-        w.index(raw, level, &envelope)?;
+        // The recovery data, one block for the whole file, before the last index.
+        let last = k + 1 == old.len();
+        let index_at = w.index(raw, level, &envelope, recovery.filter(|_| last), cx)?;
         previous = Some(index_at);
     }
     w.out.flush().map_err(|e| write_error(&e))?;
@@ -326,13 +331,17 @@ impl Out {
         Ok(record.cell(offset))
     }
 
-    /// The index block for `raw`, sealed in an encrypted archive, and its footer.
+    /// The index block for `raw`, sealed in an encrypted archive, and its footer; with
+    /// `recovery`, a recovery block before them that covers the file (docs/bhive.md §14).
+    /// Returns where the index block starts.
     fn index(
         &mut self,
         raw: Vec<u8>,
         level: super::Level,
         envelope: &Option<Arc<Envelope>>,
-    ) -> Result<()> {
+        recovery: Option<Amount>,
+        cx: &mut dyn Ctx,
+    ) -> Result<u64> {
         let head = IndexHead {
             zstd: false,
             stored: 0,
@@ -345,19 +354,30 @@ impl Out {
             stored: stored.len() as u64,
             ..head
         };
-        let offset = self.pos;
-        match envelope {
+        let block = match envelope {
             Some(env) => {
                 let mut inner = head.encode().to_vec();
                 inner.extend_from_slice(&stored);
-                let block = env.index_block(&inner)?;
-                self.put(&block)?;
+                env.index_block(&inner)?
             }
             None => {
-                self.put(&head.encode())?;
-                self.put(&stored)?;
+                let mut block = head.encode().to_vec();
+                block.extend_from_slice(&stored);
+                block
             }
+        };
+        if let Some(amount) = recovery {
+            // Read back from the file: what the buffer holds goes first.
+            self.out.flush().map_err(|e| write_error(&e))?;
+            let file = self.out.get_mut();
+            let back = file
+                .try_clone()
+                .map_err(|e| Error::io("opening the archive to read", &e))?;
+            self.pos += parity::write_part(&back, file, 0, self.pos, &block, amount, cx)?;
         }
-        self.put(&layout::footer(offset))
+        let offset = self.pos;
+        self.put(&block)?;
+        self.put(&layout::footer(offset))?;
+        Ok(offset)
     }
 }
