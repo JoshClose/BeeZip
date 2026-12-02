@@ -315,3 +315,10 @@ path = "fuzz_targets/bhive_keyblock.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "bhive-recovery"
+path = "fuzz_targets/bhive_recovery.rs"
+test = false
+doc = false
+bench = false

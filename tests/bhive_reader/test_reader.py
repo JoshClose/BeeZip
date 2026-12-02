@@ -3,7 +3,7 @@
     python -I tests/bhive_reader/test_reader.py [-v]
 
 What it checks: every vector of tests/fixtures/bhive-m14 (vectors.json, ed25519-edges.json) and
-a few published ones; every .bhive under tests/fixtures (the M13 and M15 fixtures as their
+a few published ones; every .bhive under tests/fixtures (the M13, M15 and M17 fixtures as their
 manifests say,
 BeeZip's encrypted fixtures as sealed.json says, cut and changed as BeeZip's tests change them,
 the M14 examples, the malicious files); encrypted archives with every kind of slot, written with
@@ -11,7 +11,8 @@ make-vectors.py's writer and opened with every key file a slot can be opened wit
 that OpenSSL made with certificates (openssl.json, from make-openssl.py, and the ones BeeZip's
 signing tests check, in crates/beezip-core/src/format/bhive/sign/testdata); malformed archives,
 refused or reported as docs/bhive.md §9, §12.10 and §13 say; and file hashes and comments (index
-sections 4 and 6, §6.1, §6.2), checked, ignored when they break their rules, and shown.
+sections 4 and 6, §6.1, §6.2), checked, ignored when they break their rules, and shown; and
+recovery data (§14) against vectors.json, found, damaged and mended byte for byte.
 """
 
 import base64
@@ -1157,6 +1158,196 @@ def rehead_at(data, offset, raw):
     and a footer after it: what follows the old block is dropped."""
     head = b"BHIX" + bytes(4) + struct.pack("<QQQ", len(raw), len(raw), r.xxh3_64(raw))
     return data[:offset] + head + raw + struct.pack("<Q", offset) + r.MAGIC
+
+
+M17 = os.path.join(FIXTURES, "bhive-m17")
+
+
+def m17_records():
+    records = load(os.path.join(M17, "manifest.json"))["fixtures"]
+    return records + [load(os.path.join(M17, "versions.json"))]
+
+
+def recorded(heads, uncovered):
+    """Recovery data as the fixtures' records give it."""
+    parts = [
+        {"start": h.start, "end": h.end, "offset": h.offset, "length": h.length, "amount": h.amount,
+         "block_size": h.B, "data_blocks": h.n, "recovery_blocks": h.k}
+        for h in heads
+    ]  # fmt: skip
+    return {"parts": parts, "uncovered": [list(u) for u in uncovered]}
+
+
+def hit(data, at, n):
+    for i in range(at, min(at + n, len(data))):
+        data[i] ^= 0xA5
+
+
+def mended(data):
+    """`data` mended as `mend` mends it, or None when nothing was mended."""
+    heads, _ = r.find_recovery(bytes(data))
+    out, any_ = bytearray(data), False
+    for h in heads:
+        c = r.PartCheck(bytes(data), h)
+        if not c.damaged():
+            continue
+        writes = c.mend()
+        if writes is None:
+            return None
+        any_ = True
+        for at, piece in writes:
+            if len(out) < at + len(piece):
+                out.extend(bytes(at + len(piece) - len(out)))
+            out[at : at + len(piece)] = piece
+    return bytes(out) if any_ else None
+
+
+class Recovery(unittest.TestCase):
+    """Recovery data (§14): the code against vectors.json, BeeZip's fixtures found as their
+    records say, damaged every way M17's prototype was, and mended byte for byte."""
+
+    def test_the_vectors(self):
+        v = load(os.path.join(M17, "vectors.json"))
+        f = v["field"]
+        self.assertEqual(f["polynomial"], 0x1100B)
+        x = 1
+        for p in f["powers_of_2"]:
+            self.assertEqual(x, p)
+            x = r.gf_mul(x, 2)
+        for a, inv in f["inverses"]:
+            self.assertEqual(r.gf_inv(a), inv)
+            self.assertEqual(r.gf_mul(a, inv), 1)
+        chunk = h(v["chunk"]["bytes"])
+        value = r.block_symbols(chunk)
+        self.assertEqual([(value >> (16 * s)) & 0xFFFF for s in range(32)], v["chunk"]["symbols"])
+        self.assertEqual(r.symbols_block(value, 64), chunk)
+        p = v["part"]
+        B = p["block_size"]
+        data = [h(d) for d in p["data_blocks"]]
+        self.assertEqual(b"".join(data), h(p["covered"]) + bytes(len(data) * B - len(h(p["covered"]))))
+        self.assertEqual([[r.cauchy(i, j) for j in range(len(data))] for i in range(2)], p["coefficients"])
+        for i, want in enumerate(p["recovery_blocks"]):
+            acc = 0
+            for j, d in enumerate(data):
+                acc ^= r.scaled(r.cauchy(i, j), r.block_symbols(d), B)
+            self.assertEqual(r.symbols_block(acc, B).hex(), want)
+        blocks = data + [h(x) for x in p["recovery_blocks"]]
+        self.assertEqual([f"{r.xxh3_64(b):016x}" for b in blocks], p["checksums"])
+        m = v["mend"]
+        rows, cols = m["recovery_blocks_used"], m["damaged_data_blocks"]
+        self.assertEqual(r.cauchy_inverse(rows, cols), m["inverse"])
+        left = []
+        for i in rows:
+            acc = r.block_symbols(h(p["recovery_blocks"][i]))
+            for j, d in enumerate(data):
+                if j not in cols:
+                    acc ^= r.scaled(r.cauchy(i, j), r.block_symbols(d), B)
+            left.append(acc)
+        self.assertEqual([r.symbols_block(x, B).hex() for x in left], m["left"])
+        for c, want in enumerate(m["rebuilt"]):
+            acc = 0
+            for k, x in enumerate(left):
+                acc ^= r.scaled(m["inverse"][c][k], x, B)
+            self.assertEqual(r.symbols_block(acc, B).hex(), want)
+            self.assertEqual(want, p["data_blocks"][cols[c]])
+
+    def test_the_fixtures_as_their_records_say(self):
+        records = m17_records()
+        self.assertEqual(len(records), 6)
+        for fx in records:
+            with self.subTest(fx["file"]):
+                data = whole(os.path.join(M17, fx["file"]))
+                heads, uncovered = r.find_recovery(data)
+                self.assertEqual(recorded(heads, uncovered), fx["recovery"])
+                for hd in heads:
+                    self.assertFalse(r.PartCheck(data, hd).damaged())
+                a = read(data, keys(fx.get("passwords", [])))
+                if "entries" in fx:
+                    self.assertEqual([e.path for e in a.entries], [e["path"] for e in fx["entries"]])
+                for n in range(len(a.cells)):
+                    a.cell(n)
+        # Signatures and versions as before the recovery data was added.
+        self.assertEqual([s.status for s in read(whole(os.path.join(M17, "signed.bhive"))).signatures()], ["checked"])
+        added = r.Archive(os.path.join(M17, "added.bhive"))
+        self.assertEqual(len(added.versions()), 5)
+
+    def test_damage_is_mended_byte_for_byte(self):
+        for name in ("plain.bhive", "sealed.bhive", "versions.bhive"):
+            good = whole(os.path.join(M17, name))
+            heads, _ = r.find_recovery(good)
+            # The part the file was created with: the others of versions.bhive are an index or
+            # two and a cell, which their block copies whole.
+            hd = heads[0]
+            rec = hd.k * hd.B
+            cases = {}
+            b = bytearray(good)
+            for i in range(12):
+                hit(b, 37 + (i * 104_729) % (len(good) - 64), 24)
+            cases["scattered spots"] = b
+            b = bytearray(good)
+            hit(b, hd.start + 20, rec * 8 // 10)
+            cases["a run of 80 % of the last part's recovery data"] = b
+            cases["the last 300 bytes cut off"] = good[:-300]
+            if hd.end == len(good):
+                cases["a cut through the index and half the recovery data"] = good[: hd.recovery_at(hd.k // 2)]
+            b = bytearray(good)
+            hit(b, hd.offset, 64)
+            hit(b, hd.start + 100, 10)
+            cases["the first head, and a spot"] = b
+            b = bytearray(good)
+            hit(b, hd.offset + 64, hd.table)
+            hit(b, hd.recovery_at(hd.k) + 8 * 5, 8)
+            cases["a copy of the checksums, and an entry of the other"] = b
+            for what, bad in cases.items():
+                with self.subTest(name, what=what):
+                    self.assertEqual(mended(bad), good)
+            # Past the limit: left as it is. Both heads: nothing finds the block.
+            b = bytearray(good)
+            hit(b, hd.start + 16, rec + 2 * hd.B)
+            self.assertIsNone(mended(b))
+            b = bytearray(good)
+            hit(b, hd.offset, 64)
+            hit(b, hd.block_end - 64, 64)
+            self.assertNotIn(hd.offset, [x.offset for x in r.find_recovery(bytes(b))[0]])
+
+    def test_the_records_step_over_the_blocks(self):
+        """§8: with no version complete, the records list every entry past the recovery blocks."""
+        good = whole(os.path.join(M17, "versions.bhive"))
+        v = load(os.path.join(M17, "versions.json"))
+        b = bytearray(good)
+        for version in v["versions"]:
+            b[version["length"] - 1] ^= 1
+        a = read(bytes(b), recover=True)
+        self.assertTrue(a.incomplete)
+        # What the first two versions added: the second's file is past the first part's block.
+        self.assertEqual({e.path for e in a.entries}, set(v["versions"][1]["entries"]))
+
+    def test_the_command_line(self):
+        path = os.path.join(M17, "uncovered.bhive")
+        p = subprocess.run([sys.executable, "-I", READER, "recovery", path], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = [line.split("\t") for line in p.stdout.splitlines()]
+        self.assertEqual([x[0] for x in lines], ["part", "uncovered"])
+        self.assertEqual(lines[0][5], "3.00%")
+        self.assertEqual(lines[0][-1], "whole")
+        bad = bytearray(whole(path))
+        hit(bad, 200, 50)
+        damaged = write(bytes(bad))
+        p = subprocess.run([sys.executable, "-I", READER, "recovery", damaged], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1)
+        self.assertTrue(p.stdout.startswith("part\t") and "\tmendable\n" in p.stdout, p.stdout)
+        out = os.path.join(TMP, f"{next(_names)}.bhive")
+        p = subprocess.run([sys.executable, "-I", READER, "mend", damaged, out], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("\tmended\n", p.stdout)
+        self.assertEqual(whole(out), whole(path))
+        p = subprocess.run([sys.executable, "-I", READER, "mend", damaged, out], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        p = subprocess.run(
+            [sys.executable, "-I", READER, "recovery", os.path.join(M15, "hashes.bhive")], capture_output=True, text=True
+        )
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("no recovery data", p.stderr)
 
 
 if __name__ == "__main__":

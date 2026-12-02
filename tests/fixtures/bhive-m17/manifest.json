@@ -1,0 +1,495 @@
+{
+  "fixtures": [
+    {
+      "entries": [
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/copy of a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/ünïcödé.txt",
+          "sha256": "f1a88b33bf3f3a56c32b63a59d889d12b13b4dac82616129853e21f8c741e9ff",
+          "size": 1600
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/noise.bin",
+          "sha256": "91fd5a0bd0bf6038de2118c5c8148c6049e5cb89aa9f49e31823a418ad8e28f8",
+          "size": 30000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty folder"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small again.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/more noise.bin",
+          "sha256": "c6355b58d14135ffc8441bf112cc67c28545a6b3dbf24ce6b67a9becdf0f678a",
+          "size": 150000
+        }
+      ],
+      "file": "plain.bhive",
+      "level": "balanced",
+      "recovery": {
+        "parts": [
+          {
+            "amount": 300,
+            "block_size": 512,
+            "data_blocks": 361,
+            "end": 258076,
+            "length": 73488,
+            "offset": 184131,
+            "recovery_blocks": 128,
+            "start": 0
+          }
+        ],
+        "uncovered": []
+      },
+      "what": "M17's tree at Balanced with 3 % recovery data: one part, the whole file"
+    },
+    {
+      "entries": [
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/copy of a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/ünïcödé.txt",
+          "sha256": "f1a88b33bf3f3a56c32b63a59d889d12b13b4dac82616129853e21f8c741e9ff",
+          "size": 1600
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/noise.bin",
+          "sha256": "91fd5a0bd0bf6038de2118c5c8148c6049e5cb89aa9f49e31823a418ad8e28f8",
+          "size": 30000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty folder"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small again.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/more noise.bin",
+          "sha256": "c6355b58d14135ffc8441bf112cc67c28545a6b3dbf24ce6b67a9becdf0f678a",
+          "size": 150000
+        }
+      ],
+      "file": "sealed.bhive",
+      "level": "fast",
+      "passwords": [
+        "honey"
+      ],
+      "recovery": {
+        "parts": [
+          {
+            "amount": 300,
+            "block_size": 512,
+            "data_blocks": 362,
+            "end": 258726,
+            "length": 73504,
+            "offset": 184654,
+            "recovery_blocks": 128,
+            "start": 0
+          }
+        ],
+        "uncovered": []
+      },
+      "what": "the same tree at Fast, encrypted with the password `honey`, 3 % recovery data"
+    },
+    {
+      "entries": [
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/copy of a.txt",
+          "sha256": "ba7a9e85ae2e9d680b7e172061eb58884585a5322c8fbe14cc01f402426325cd",
+          "size": 20000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty.txt",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/ünïcödé.txt",
+          "sha256": "f1a88b33bf3f3a56c32b63a59d889d12b13b4dac82616129853e21f8c741e9ff",
+          "size": 1600
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/noise.bin",
+          "sha256": "91fd5a0bd0bf6038de2118c5c8148c6049e5cb89aa9f49e31823a418ad8e28f8",
+          "size": 30000
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "folder",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/empty folder"
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/small again.txt",
+          "sha256": "283de18a92b91eca91b96146822214f63c5a6a08238ab8acf97896a6036b5ab5",
+          "size": 13
+        },
+        {
+          "attributes": null,
+          "created": null,
+          "kind": "file",
+          "mode": null,
+          "modified": [
+            1767225600,
+            0
+          ],
+          "path": "honey/more noise.bin",
+          "sha256": "c6355b58d14135ffc8441bf112cc67c28545a6b3dbf24ce6b67a9becdf0f678a",
+          "size": 150000
+        }
+      ],
+      "file": "uncovered.bhive",
+      "level": "balanced",
+      "recovery": {
+        "parts": [
+          {
+            "amount": 300,
+            "block_size": 512,
+            "data_blocks": 361,
+            "end": 258076,
+            "length": 73488,
+            "offset": 184131,
+            "recovery_blocks": 128,
+            "start": 0
+          }
+        ],
+        "uncovered": [
+          [
+            258076,
+            258533
+          ]
+        ]
+      },
+      "what": "plain.bhive with a version appended by a writer without recovery data (a copy of its index block and a footer): those bytes are uncovered"
+    },
+    {
+      "file": "signed.bhive",
+      "recovery": {
+        "parts": [
+          {
+            "amount": 500,
+            "block_size": 128,
+            "data_blocks": 89,
+            "end": 25691,
+            "length": 14368,
+            "offset": 5744,
+            "recovery_blocks": 89,
+            "start": 0
+          }
+        ],
+        "uncovered": []
+      },
+      "what": "bhive-m14/spec-signed.bhive with 5 % recovery data added: its signature still checks"
+    },
+    {
+      "file": "added.bhive",
+      "recovery": {
+        "parts": [
+          {
+            "amount": 300,
+            "block_size": 128,
+            "data_blocks": 73,
+            "end": 21073,
+            "length": 11808,
+            "offset": 8979,
+            "recovery_blocks": 73,
+            "start": 0
+          }
+        ],
+        "uncovered": []
+      },
+      "what": "bhive-m15/versions-plain.bhive with 3 % recovery data added: five versions, as before"
+    }
+  ],
+  "note": "Written by `cargo xtask gen-fixtures` (xtask/src/fixtures/bhive.rs). Each record says what its archive holds (when it is M17's tree) and its recovery data: every part, first first, and the ranges no part covers. BeeZip's tests and docs/bhive_reader.py are both checked against it."
+}
