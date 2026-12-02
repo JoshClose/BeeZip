@@ -3,7 +3,7 @@
 // amount chosen last in New archive is kept in the page's local storage, as the panes' sizes
 // are; `[bhive] recovery_data` in config.toml is the default until one is chosen.
 import { useEffect, useState } from "react";
-import type { ArchiveRepairInput, ArchiveRepairOutput, CmdError, MendOutput, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
+import type { ArchiveRepairInput, ArchiveRepairOutput, CmdError, Config, MendOutput, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "./archives";
 import { baseName, describeError, formatSize, samePath } from "./format";
 import { loadSettings } from "./settings";
@@ -52,13 +52,12 @@ export function uncoveredLine(r: RecoveryDataInfo): string | undefined {
 }
 
 /** What a test found against the recovery data, as `beezip test` says it: "Damaged in 2 places
- * (480 KiB); the recovery data can mend it." */
+ * (480 KiB); the recovery data can mend it.", or that it's more than it mends. */
 export function damageLine(c: RecoveryDataCheck): string {
   if (!c.damaged) return "No damage in what the recovery data covers.";
-  const where = `Damaged in ${plural(c.blocks, "place")} (${formatSize(c.bytes)})`;
+  const where = `Damaged in ${plural(c.blocks, "place")} ${c.bytes === 0 ? "of the recovery data itself" : `(${formatSize(c.bytes)})`}`;
   if (c.mendable) return `${where}; the recovery data can mend it.`;
-  const parts = c.unmendable_parts === 1 ? "1 part has" : `${c.unmendable_parts.toLocaleString()} parts have`;
-  return `${where}: ${parts} more damage than the recovery data mends.`;
+  return `${where}: more than the recovery data mends (up to ${plural(c.info.places, "place")}, or ${formatSize(c.info.run)} in a row).`;
 }
 
 /** An error's `details`, when they're an object. */
@@ -83,10 +82,14 @@ export function recoveryInfoOf(err: unknown): RecoveryDataInfo | undefined {
   return info as RecoveryDataInfo;
 }
 
-/** An error's message without the engine's pointer to `beezip repair`, which the app offers as
- * Repair… instead. */
+/** An error's message without what the engine adds of the recovery data, which the app says
+ * itself, with Repair… for `beezip repair`: "The archive has recovery data, which may mend
+ * it: …" on most commands' errors, and a test's or a repair's verdict. */
 export function withoutRepairHint(message: string): string {
-  return message.replace(/\.? The archive has recovery data, which may mend it: [\s\S]*$/, "");
+  return message.replace(
+    /\.? (?:The archive has recovery data, which may mend it: [\s\S]*|It is damaged in [\s\S]*|Its recovery data finds no damage in what it covers, so it can't mend this)$/,
+    "",
+  );
 }
 
 /** The error as the app shows it beside its own Repair…: without that pointer. */
@@ -168,16 +171,10 @@ export function mendArgs(tab: Pick<Tab, "id" | "path">, to: RepairTo): ArchiveRe
   };
 }
 
-/** Blocks of the recovery data itself a mend wrote again (`recovery_blocks`, which an engine
- * before it doesn't send). */
-export function recoveryBlocksOf(m: MendOutput): number {
-  return (m as MendOutput & { recovery_blocks?: number }).recovery_blocks ?? 0;
-}
-
 /** What a mend rebuilt, as `beezip repair` says it: "2 damaged places (480 KiB)", and the
  * recovery data's own blocks. Empty when it rebuilt nothing. */
 export function mendedText(m: MendOutput): string {
-  const own = recoveryBlocksOf(m);
+  const own = m.recovery_blocks;
   const ownText = `${plural(own, "block")} of the recovery data itself`;
   if (m.blocks === 0) return own === 0 ? "" : ownText;
   const places = `${plural(m.blocks, "damaged place")} (${formatSize(m.bytes)})`;
@@ -200,16 +197,15 @@ export function repairSummary(o: ArchiveRepairOutput): string {
     repaired = baseName(m.out);
   }
   if (o.bytes_after !== o.bytes_before) said.push(`${said.length ? "cut" : "Cut"} ${repaired} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`);
-  return said.length ? said.join("; ") : `${name} needed no repair`;
+  if (said.length) return said.join("; ");
+  return o.recovery_data ? `${name} needed no repair: its recovery data finds no damage` : `${name} needed no repair`;
 }
 
-/** `[bhive] recovery_data` from the settings: what a new .bhive gets when nothing is chosen.
- * `undefined` when the engine has no such setting; `"off"` when it's unset. */
-export function configuredRecoveryData(settings: unknown): string | undefined {
-  const bhive = (settings as { bhive?: { recovery_data?: string | null } } | undefined)?.bhive;
-  if (!bhive || typeof bhive !== "object") return undefined;
-  const v = bhive.recovery_data;
-  return typeof v === "string" && v.trim() ? v.trim() : "off";
+/** `[bhive] recovery_data` from the settings: what a new .bhive gets when nothing is chosen,
+ * `"off"` unless it's set; `undefined` until the settings are in. */
+export function configuredRecoveryData(settings: Config | undefined): string | undefined {
+  if (!settings) return undefined;
+  return settings.bhive?.recovery_data?.trim() || "off";
 }
 
 /** `[bhive] recovery_data`, read once the settings are in. */

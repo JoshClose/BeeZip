@@ -85,8 +85,10 @@ export function testArchive(tab: Tab) {
         );
       },
       (e) => {
-        toastError(e, `Testing ${tab.name}`);
-        noteDamage(tab, e);
+        // A .bhive with recovery data: the tab's line says what it can do, with Repair… for the
+        // engine's `beezip repair`.
+        const damaged = noteDamage(tab, e);
+        toastError(damaged ? withoutHint(e) : e, `Testing ${tab.name}`);
       },
     );
 }

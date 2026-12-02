@@ -2,7 +2,7 @@
 // remembered; the info's row with Add recovery data…; Compact keeping it; a test or an extraction
 // that finds damage, with Repair… in the tab; and Repair mending beside the archive, into a file
 // chosen, or in place. The commands are fakes: the core behind them is built elsewhere.
-import { save as pickOutput } from "@tauri-apps/plugin-dialog";
+import { ask, save as pickOutput } from "@tauri-apps/plugin-dialog";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { type CreateForm, CreateDialog, convertArgs, createArgs, recoveryHint } 
 import { ExtractDialog } from "../features/extract/ExtractDialog";
 import { outputSummary } from "../features/jobs/JobsPanel";
 import { damageText } from "../features/recovery/DamageLine";
-import { AddRecoveryDataDialog, startingAmount } from "../features/recovery/RecoveryData";
+import { AddRecoveryDataDialog, removeQuestion, startingAmount } from "../features/recovery/RecoveryData";
 import { repairNotReady, repairReport, RepairDialog } from "../features/recovery/RepairDialog";
 import { SettingsDialog } from "../features/settings/Settings";
 import type { ArchiveInfoOutput, ArchiveRepairOutput, Config, FormatsListOutput, HistoryInfo, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
@@ -135,9 +135,13 @@ describe("what the app says of recovery data", () => {
   it("says what a test found, as beezip test does", () => {
     expect(damageLine(check())).toBe("Damaged in 2 places (480 KiB); the recovery data can mend it.");
     expect(damageLine(check({ mendable: false, blocks: 9, bytes: 2.25 * MiB, unmendable_parts: 1 }))).toBe(
-      "Damaged in 9 places (2.3 MiB): 1 part has more damage than the recovery data mends.",
+      "Damaged in 9 places (2.3 MiB): more than the recovery data mends (up to 128 places, or 3.0 MiB in a row).",
     );
-    expect(damageLine(check({ mendable: false, blocks: 1, unmendable_parts: 2 }))).toBe("Damaged in 1 place (480 KiB): 2 parts have more damage than the recovery data mends.");
+    expect(damageLine(check({ mendable: false, blocks: 1, unmendable_parts: 1, info: recovery({ places: 1, run: 64 * KiB }) }))).toBe(
+      "Damaged in 1 place (480 KiB): more than the recovery data mends (up to 1 place, or 64 KiB in a row).",
+    );
+    // Only the recovery data's own blocks.
+    expect(damageLine(check({ blocks: 2, bytes: 0 }))).toBe("Damaged in 2 places of the recovery data itself; the recovery data can mend it.");
     expect(damageLine(check({ damaged: false, blocks: 0, bytes: 0 }))).toBe("No damage in what the recovery data covers.");
   });
 
@@ -156,6 +160,11 @@ describe("what the app says of recovery data", () => {
     expect(recoveryCheckOf(err)).toBeUndefined();
     expect(withoutRepairHint(err.message)).toBe("a.txt: checksum mismatch");
     expect(withoutRepairHint("a.txt: checksum mismatch")).toBe("a.txt: checksum mismatch");
+    // A test's or a repair's verdict, which the tab's line says in its own words.
+    expect(withoutRepairHint("1 damaged entry (a.txt: checksum mismatch). It is damaged in 2 places (480.0 KiB), and the recovery data can mend it: `beezip repair a.bhive`")).toBe(
+      "1 damaged entry (a.txt: checksum mismatch)",
+    );
+    expect(withoutRepairHint("1 damaged entry (a.txt: x). Its recovery data finds no damage in what it covers, so it can't mend this")).toBe("1 damaged entry (a.txt: x)");
   });
 
   it("offers Off and 1, 3 (suggested), 5 and 10 %, and a setting's own amount", () => {
@@ -178,12 +187,12 @@ describe("what the app says of recovery data", () => {
     expect(mendArgs(tab, { kind: "in-place" })).toEqual({ archive: BHIVE, password: "pw", in_place: true });
   });
 
-  it("reads `[bhive] recovery_data` from the settings, when the engine has it", () => {
-    expect(configuredRecoveryData({ create: { threads: 0 } })).toBeUndefined();
+  it("reads `[bhive] recovery_data` from the settings", () => {
+    const config = (recovery_data: string) => ({ bhive: { recovery_data } }) as unknown as Config;
     expect(configuredRecoveryData(undefined)).toBeUndefined();
-    expect(configuredRecoveryData({ bhive: { recovery_data: null } })).toBe("off");
-    expect(configuredRecoveryData({ bhive: {} })).toBe("off");
-    expect(configuredRecoveryData({ bhive: { recovery_data: "5%" } })).toBe("5%");
+    expect(configuredRecoveryData(config("off"))).toBe("off");
+    expect(configuredRecoveryData(config(" "))).toBe("off");
+    expect(configuredRecoveryData(config("5%"))).toBe("5%");
   });
 
   it("opens Repair from the palette, or the info for an edit cut short", () => {
@@ -239,7 +248,7 @@ describe("New archive", () => {
     expect(convertArgs(source, form({ recoveryData: "5%" }), false, formats)).toMatchObject({ archive: String.raw`C:\work\old.zip`, format: "bhive", recovery_data: "5%" });
     expect(recoveryHint(undefined, undefined)).toBe("Lets Repair rebuild damaged parts of the archive byte for byte. Default off.");
     expect(recoveryHint(undefined, "5%")).toBe("Lets Repair rebuild damaged parts of the archive byte for byte. Default 5%, from the settings.");
-    expect(recoveryHint(undefined, "off")).toBe("Lets Repair rebuild damaged parts of the archive byte for byte. Default off, from the settings.");
+    expect(recoveryHint(undefined, "off")).toBe("Lets Repair rebuild damaged parts of the archive byte for byte. Default off.");
     expect(recoveryHint("3%", "5%")).toBe("Lets Repair rebuild damaged parts of the archive byte for byte.");
   });
 
@@ -286,12 +295,13 @@ describe("New archive", () => {
 });
 
 describe("the info's recovery data", () => {
-  it("says what it mends, and offers nothing more when it covers the whole archive", () => {
+  it("says what it mends, and offers no more when it covers the whole archive", () => {
     const tab = openTab();
     render(<InfoDialog tab={tab} onClose={() => {}} />);
     const row = screen.getByText("Recovery data").parentElement!;
     expect(row).toHaveTextContent("3% · mends up to 128 damaged places, or 3.0 MiB in a row");
-    expect(within(row).queryByRole("button")).toBeNull();
+    // Only Remove…: nothing to add.
+    expect(within(row).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Remove…"]);
   });
 
   it("says the last edit isn't covered, and offers Add recovery data…", async () => {
@@ -323,6 +333,35 @@ describe("the info's recovery data", () => {
     row = screen.getByText("Recovery data").parentElement!;
     expect(row).toHaveTextContent("None");
     expect(within(row).queryByRole("button", { name: "Add recovery data…" })).toBeNull();
+  });
+
+  it("removes it from an archive with no earlier versions, after asking, by compacting without it", async () => {
+    fake.handlers.set("archive.compact", () => ({ archive: BHIVE, bytes_before: 105 * MiB, bytes_after: 100 * MiB, versions: 1 }));
+    vi.mocked(ask).mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const tab = openTab({ password: "pw" });
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<InfoDialog tab={tab} onClose={onClose} />);
+    const row = screen.getByText("Recovery data").parentElement!;
+    await user.click(within(row).getByRole("button", { name: "Remove…" }));
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(ask).toHaveBeenCalledWith(removeQuestion("backup.bhive"), expect.objectContaining({ okLabel: "Remove", kind: "warning" })));
+    expect(callsTo("archive.compact")).toHaveLength(0);
+    await user.click(within(row).getByRole("button", { name: "Remove…" }));
+    await waitFor(() => expect(callsTo("archive.compact")[0]?.args).toEqual({ archive: BHIVE, password: "pw", recovery_data: "off" }));
+    await waitFor(() => expect(tabNow(tab.id).version).toBe(1));
+    expect(removeQuestion("backup.bhive")).toBe(
+      "Remove the recovery data from backup.bhive?\n\nBeeZip writes the archive again without it, as compacting does. Repair can't mend damage to it afterwards.",
+    );
+  });
+
+  it("leaves removing it to Compact… when the archive has earlier versions", async () => {
+    fake.handlers.set("archive.versions", () => ({ archive: BHIVE, versions: [], earlier_bytes: MiB }));
+    const tab = openTab({ info: info({ recovery_data: recovery(), history: history({ version: 2, versions: 2, earlier_bytes: MiB }) }) });
+    render(<InfoDialog tab={tab} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Remove…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Compact…" })).toBeInTheDocument();
+    await screen.findByText("Earlier versions use");
   });
 
   it("has no row for other formats", () => {
@@ -454,7 +493,8 @@ describe("a test or an extraction that finds damage", () => {
   it("says what is lost when a Corrupt test's recovery data can't mend it", async () => {
     const failure = {
       code: "Corrupt",
-      message: "3 damaged entries (docs/a.txt: checksum mismatch)",
+      message:
+        "3 damaged entries (docs/a.txt: checksum mismatch). It is damaged in 9 places (2.3 MiB), and that's more than the recovery data mends (up to 128 places, or 3.0 MiB in a row), so it can't mend it",
       details: { errors: [], errors_total: 3, recovery_data: check({ mendable: false, blocks: 9, bytes: 2.25 * MiB, unmendable_parts: 1 }) },
     };
     fake.handlers.set("archive.test", () => {
@@ -465,10 +505,11 @@ describe("a test or an extraction that finds damage", () => {
     testArchive(tab);
     const line = await screen.findByRole("alert", { name: "Damage" });
     expect(line).toHaveTextContent(
-      "backup.bhive: Damaged in 9 places (2.3 MiB): 1 part has more damage than the recovery data mends. What it can't mend is lost: 3 damaged entries (docs/a.txt: checksum mismatch).",
+      "backup.bhive: Damaged in 9 places (2.3 MiB): more than the recovery data mends (up to 128 places, or 3.0 MiB in a row). What it can't mend is lost: 3 damaged entries (docs/a.txt: checksum mismatch).",
     );
     expect(within(line).queryByRole("button")).toBeNull();
-    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Testing backup.bhive: Corrupt" });
+    // The line says what the recovery data can do; the toast, what the test found.
+    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Testing backup.bhive: Corrupt", body: "3 damaged entries (docs/a.txt: checksum mismatch)" });
   });
 
   it("uses a Corrupt test's recovery data that can mend it, and says when the damage is where none covers", () => {
@@ -556,7 +597,7 @@ describe("Repair…", () => {
     bytes_before: 5 * MiB,
     bytes_after: 5 * MiB,
     version: 1,
-    mended: { out: REPAIRED, blocks: 12, bytes: 768 * KiB, unmendable_parts: 0, ...patch },
+    mended: { out: REPAIRED, blocks: 12, bytes: 768 * KiB, recovery_blocks: 0, unmendable_parts: 0, ...patch },
   });
 
   it("writes the mended archive beside the damaged one, says what it did, and opens it", async () => {
@@ -634,14 +675,16 @@ describe("Repair…", () => {
     });
     expect(repairReport(mended({ blocks: 0, bytes: 0 })).done).toBe("Nothing in backup.bhive needed mending.");
     // Only the recovery data's own blocks, and both, as beezip repair says them.
-    const own = (patch: object) => mended(patch as never);
-    expect(repairReport(own({ blocks: 0, bytes: 0, recovery_blocks: 1 })).done).toBe("Rebuilt 1 block of the recovery data itself, byte for byte.");
-    expect(repairReport(own({ recovery_blocks: 2 })).done).toBe("Rebuilt 12 damaged places (768 KiB) and 2 blocks of the recovery data itself, byte for byte.");
+    expect(repairReport(mended({ blocks: 0, bytes: 0, recovery_blocks: 1 })).done).toBe("Rebuilt 1 block of the recovery data itself, byte for byte.");
+    expect(repairReport(mended({ recovery_blocks: 2 })).done).toBe("Rebuilt 12 damaged places (768 KiB) and 2 blocks of the recovery data itself, byte for byte.");
     // Mended beside it, then cut back where an edit had been cut short.
     const cut = { ...mended(), bytes_before: 6 * MiB, bytes_after: 5 * MiB, version: 4 };
     expect(repairReport(cut).cut).toBe("An edit of it had been cut short: the mended archive is cut back to version 4, the last complete one (6.0 MiB → 5.0 MiB).");
     expect(repairSummary(cut)).toBe("Mended backup.bhive into backup (repaired).bhive: rebuilt 12 damaged places (768 KiB); cut backup (repaired).bhive back to version 4; 6.0 MiB → 5.0 MiB");
     expect(repairReport({ archive: BHIVE, bytes_before: 5, bytes_after: 5, version: 3 })).toEqual({ done: "backup.bhive needed no repair." });
+    expect(repairSummary({ archive: BHIVE, bytes_before: 5, bytes_after: 5, version: 3, recovery_data: check({ damaged: false, blocks: 0, bytes: 0 }) })).toBe(
+      "backup.bhive needed no repair: its recovery data finds no damage",
+    );
     expect(repairSummary(mended({ blocks: 0, bytes: 0, unmendable_parts: 1 }))).toBe("Couldn't mend backup.bhive; 1 part with more damage than its recovery data mends left as it was");
     expect(repairSummary({ archive: BHIVE, bytes_before: 6 * MiB, bytes_after: 5 * MiB, version: 4 })).toBe("Cut backup.bhive back to version 4; 6.0 MiB → 5.0 MiB");
 
@@ -684,12 +727,13 @@ describe("the settings' recovery data", () => {
   const got = (s: unknown) => ({ path: "C:\\config.toml", exists: true, settings: s, warnings: [], error: null });
 
   it("sets the default for new .bhive archives, Off putting it back", async () => {
-    let saved: Config = { ...settings, bhive: { recovery_data: null } } as unknown as Config;
+    let saved: Config = { ...settings, bhive: { recovery_data: "off" } } as unknown as Config;
     fake.handlers.set("formats.list", () => ({ formats: [], codecs: [], create: [] }));
     fake.handlers.set("settings.get", () => got(saved));
     fake.handlers.set("settings.set", (args) => {
       const v = (args as { set: Record<string, unknown> }).set["bhive.recovery_data"];
-      saved = { ...saved, bhive: { recovery_data: v } } as unknown as Config;
+      // null puts it back to its default.
+      saved = { ...saved, bhive: { recovery_data: v ?? "off" } } as unknown as Config;
       return got(saved);
     });
     const user = userEvent.setup();
@@ -701,13 +745,5 @@ describe("the settings' recovery data", () => {
     await waitFor(() => expect(screen.getByLabelText("Recovery data")).toHaveValue("3%"));
     await user.selectOptions(screen.getByLabelText("Recovery data"), "off");
     await waitFor(() => expect(callsTo("settings.set")[1]?.args).toEqual({ set: { "bhive.recovery_data": null } }));
-  });
-
-  it("isn't there while the engine has no such setting", async () => {
-    fake.handlers.set("formats.list", () => ({ formats: [], codecs: [], create: [] }));
-    fake.handlers.set("settings.get", () => got(settings));
-    render(<SettingsDialog onClose={() => {}} />);
-    await screen.findByLabelText("Single-file codec");
-    expect(screen.queryByLabelText("Recovery data")).toBeNull();
   });
 });

@@ -16,7 +16,7 @@ import { type Tab, useArchives } from "../../lib/archives";
 import { relistFile } from "../../lib/edit";
 import { baseName, describeError, formatSize, samePath } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
-import { clearDamage, damageLine, mendArgs, mendedText, noteDamage, recoveryBlocksOf, repairedPath, repairSummary, type RepairTo } from "../../lib/recovery";
+import { clearDamage, damageLine, mendArgs, mendedText, noteDamage, repairedPath, repairSummary, type RepairTo } from "../../lib/recovery";
 import { toastError } from "../../lib/toasts";
 import { CopyAsCli } from "../cli/CopyAsCli";
 import { WhyDisabled } from "../create/CreateDialog";
@@ -33,7 +33,7 @@ export function repairNotReady(tab: Pick<Tab, "path">, where: Where, file: strin
 
 /** Whether the repair wrote anything: rebuilt blocks, or cut an edit cut short back. */
 function wrote(out: ArchiveRepairOutput): boolean {
-  return (out.mended ? out.mended.blocks + recoveryBlocksOf(out.mended) > 0 : false) || out.bytes_after !== out.bytes_before;
+  return (out.mended ? out.mended.blocks + out.mended.recovery_blocks > 0 : false) || out.bytes_after !== out.bytes_before;
 }
 
 /** The file the repair wrote: the mended one, else the archive. */

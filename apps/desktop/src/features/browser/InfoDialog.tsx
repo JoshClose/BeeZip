@@ -100,7 +100,7 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
           {info.recovery_record && <Row label="Recovery record">Yes</Row>}
           {info.format === "bhive" && (
             <Row label="Recovery data">
-              <RecoveryDataValue tab={tab} info={info.recovery_data ?? undefined} />
+              <RecoveryDataValue tab={tab} info={info.recovery_data ?? undefined} onLeave={onClose} />
             </Row>
           )}
           {info.comment && (

@@ -1,7 +1,9 @@
 // A .bhive's recovery data in its info, and "Add recovery data…" (docs/M17.md §5): blocks
 // appended with a copy of the index, so adding them needs no password, keeps the signatures and
-// adds no version (docs/bhive.md §14).
-import { LifeBuoy } from "lucide-react";
+// adds no version (docs/bhive.md §14). Removing it is compacting without it: Compact… where the
+// archive has earlier versions to drop, and Remove… where it hasn't.
+import { ask } from "@tauri-apps/plugin-dialog";
+import { LifeBuoy, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
@@ -14,12 +16,26 @@ import { useJobs } from "../../lib/jobs";
 import { AMOUNTS, amountLabel, lastRecoveryData, mendsLine, recoveryLine, SUGGESTED, uncoveredLine } from "../../lib/recovery";
 import { toastInfo } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
+import { compact, hasHistory } from "../browser/Versions";
 import { CopyAsCli } from "../cli/CopyAsCli";
 import { WhyDisabled } from "../create/CreateDialog";
 
+/** "Remove the recovery data from a.bhive?", in Windows' own dialog. */
+export function removeQuestion(name: string): string {
+  return `Remove the recovery data from ${name}?\n\nBeeZip writes the archive again without it, as compacting does. Repair can't mend damage to it afterwards.`;
+}
+
+/** Removes the tab's recovery data once the person agrees: compacting without it, for an archive
+ * with no earlier versions to drop (docs/M17.md decision 5). */
+export async function removeRecoveryData(tab: Tab): Promise<void> {
+  const sure = await ask(removeQuestion(tab.name), { title: "BeeZip", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" });
+  if (sure) await compact(tab, 0, "off");
+}
+
 /** The info's "Recovery data" row: what it mends, what it doesn't cover, and Add recovery
- * data… when it has none or misses the last edit. An earlier version's tab only shows it. */
-export function RecoveryDataValue({ tab, info }: { tab: Tab; info: RecoveryDataInfo | undefined }) {
+ * data… when it has none or misses the last edit. Remove… takes it out of an archive whose
+ * Compact… isn't there, with no earlier versions. An earlier version's tab only shows it. */
+export function RecoveryDataValue({ tab, info, onLeave }: { tab: Tab; info: RecoveryDataInfo | undefined; onLeave: () => void }) {
   const show = useUi((s) => s.show);
   const own = tab.atVersion === undefined;
   const blocked = editBlocked(tab);
@@ -34,6 +50,20 @@ export function RecoveryDataValue({ tab, info }: { tab: Tab; info: RecoveryDataI
         <span title={blocked} className="inline-flex shrink-0">
           <Button size="sm" disabled={!!blocked} onClick={() => show({ kind: "recovery-data", tab: tab.id })}>
             <LifeBuoy /> Add recovery data…
+          </Button>
+        </span>
+      )}
+      {own && info && !hasHistory(tab.info?.history) && (
+        <span title={blocked ?? "Write the archive again without its recovery data"} className="inline-flex shrink-0">
+          <Button
+            size="sm"
+            disabled={!!blocked}
+            onClick={() => {
+              onLeave();
+              void removeRecoveryData(tab);
+            }}
+          >
+            <Trash2 /> Remove…
           </Button>
         </span>
       )}

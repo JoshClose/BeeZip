@@ -160,7 +160,7 @@ export function recoveryHint(chosen: string | undefined, configured: string | un
   const what = "Lets Repair rebuild damaged parts of the archive byte for byte.";
   if (chosen !== undefined) return what;
   const d = configured ?? "off";
-  return `${what} ${d === "off" ? (configured === undefined ? "Default off." : "Default off, from the settings.") : `Default ${d}, from the settings.`}`;
+  return `${what} ${d === "off" ? "Default off." : `Default ${d}, from the settings.`}`;
 }
 
 /** Archive extensions a name may already end with, longest first. */
