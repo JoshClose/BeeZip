@@ -179,9 +179,11 @@ pub(super) fn extract(
         warnings: &warnings,
         progress: &progress,
     };
+    let carry = crate::threads::Carry::here();
     std::thread::scope(|s| {
         for _ in 0..workers.min(order.len()) {
             s.spawn(|| {
+                let _as = carry.enter();
                 if let Err(e) = shared.work() {
                     // The first failure is the job's; the others stopped because of it.
                     lock(&failure).get_or_insert(e);
@@ -655,9 +657,11 @@ pub(super) fn write(
     let room = Condvar::new();
     let ready = Condvar::new();
     let stop = AtomicBool::new(false);
+    let carry = crate::threads::Carry::here();
     std::thread::scope(|s| {
         for _ in 0..workers.min(entries.len()) {
             s.spawn(|| {
+                let _as = carry.enter();
                 let mut wcx = WorkerCtx {
                     stop: &stop,
                     warnings: Vec::new(),

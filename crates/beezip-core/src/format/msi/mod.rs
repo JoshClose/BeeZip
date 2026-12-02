@@ -948,9 +948,11 @@ impl Hasher {
     fn new() -> Option<Self> {
         // At most 16 reads of a file waiting to be hashed.
         let (tx, rx) = mpsc::sync_channel::<HashMsg>(16);
+        let carry = crate::threads::Carry::here();
         let thread = std::thread::Builder::new()
             .name("beezip-msi-md5".to_owned())
             .spawn(move || {
+                let _as = carry.enter();
                 let mut h = md5::Md5::new();
                 while let Ok(m) = rx.recv() {
                     match m {
