@@ -254,7 +254,7 @@ fn mended_through(bytes: &[u8], bad: Vec<Range<u64>>) -> Vec<u8> {
     let src = Faulty { inner: bytes, bad };
     let mut cx = SimpleCtx::new();
     let found = scan::find(&src, len, &mut cx).unwrap().unwrap();
-    let assessed = assess_all(&found, &src, &mut cx).unwrap();
+    let assessed = assess_all(&found, &src, 3, &mut cx).unwrap();
     let mut out = Cursor::new(vec![0u8; bytes.len()]);
     let done = Counter::new();
     work::copy(&src, len, &mut out, &done, &Meter::default(), &mut cx).unwrap();
@@ -265,7 +265,8 @@ fn mended_through(bytes: &[u8], bad: Vec<Range<u64>>) -> Vec<u8> {
             len,
             after: None,
         };
-        assert!(work::mend_part(a, &covered, &mut out, &done, &mut cx).unwrap());
+        let engine = code::Engine::new(3);
+        assert!(work::mend_part(a, &covered, &mut out, &engine, &done, &mut cx).unwrap());
     }
     out.into_inner()
 }

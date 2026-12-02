@@ -370,17 +370,31 @@ pub fn find_in(src: &dyn ReadAt, len: u64, cx: &mut dyn Ctx) -> Result<Option<Re
 /// Reads every byte the recovery data covers against its checksums, on every core. A range that
 /// can't be read is damage, not an error. `None` when the file has no recovery data.
 pub fn check(path: &Path, cx: &mut dyn Ctx) -> Result<Option<CheckReport>> {
+    check_with(path, 0, cx)
+}
+
+/// [`check`] on up to `threads` threads: 0 is one for each logical core.
+pub fn check_with(path: &Path, threads: u32, cx: &mut dyn Ctx) -> Result<Option<CheckReport>> {
     let (file, len) = open(path)?;
-    check_in(&file, len, cx)
+    check_in_with(&file, len, threads, cx)
 }
 
 /// [`check`] of the `len` bytes of `src`.
 #[doc(hidden)]
 pub fn check_in(src: &dyn ReadAt, len: u64, cx: &mut dyn Ctx) -> Result<Option<CheckReport>> {
+    check_in_with(src, len, 0, cx)
+}
+
+fn check_in_with(
+    src: &dyn ReadAt,
+    len: u64,
+    threads: u32,
+    cx: &mut dyn Ctx,
+) -> Result<Option<CheckReport>> {
     let Some(found) = scan::find(src, len, cx)? else {
         return Ok(None);
     };
-    let assessed = assess_all(&found, src, cx)?;
+    let assessed = assess_all(&found, src, threads, cx)?;
     Ok(Some(CheckReport {
         info: found.info(),
         damage: assessed
@@ -391,12 +405,17 @@ pub fn check_in(src: &dyn ReadAt, len: u64, cx: &mut dyn Ctx) -> Result<Option<C
     }))
 }
 
-/// Every part found, checked.
-fn assess_all(found: &Found, src: &dyn ReadAt, cx: &mut dyn Ctx) -> Result<Vec<Assessed>> {
+/// Every part found, checked on up to `threads` threads (0 is every logical core).
+fn assess_all(
+    found: &Found,
+    src: &dyn ReadAt,
+    threads: u32,
+    cx: &mut dyn Ctx,
+) -> Result<Vec<Assessed>> {
     let done = Counter::new();
     let total = found.heads.iter().map(work::to_read).sum();
     let meter = Meter::new(done.clone(), Some(total));
-    let threads = resolve_threads(0) as usize;
+    let threads = resolve_threads(threads) as usize;
     found
         .heads
         .iter()
@@ -417,6 +436,12 @@ fn assess_all(found: &Found, src: &dyn ReadAt, cx: &mut dyn Ctx) -> Result<Vec<A
 /// the file has no recovery data. When nothing could be mended (nothing was damaged, or nothing
 /// damaged mends), nothing is written, and the report's `out` is the archive itself.
 pub fn mend(path: &Path, to: &MendTo, cx: &mut dyn Ctx) -> Result<MendReport> {
+    mend_with(path, to, 0, cx)
+}
+
+/// [`mend`] on up to `threads` threads: 0 is one for each logical core.
+pub fn mend_with(path: &Path, to: &MendTo, threads: u32, cx: &mut dyn Ctx) -> Result<MendReport> {
+    let engine = code::Engine::new(threads);
     let name = name_of(path);
     let (file, len) = open(path)?;
     let Some(found) = scan::find(&file, len, cx)? else {
@@ -424,7 +449,7 @@ pub fn mend(path: &Path, to: &MendTo, cx: &mut dyn Ctx) -> Result<MendReport> {
             "{name} has no recovery data to mend it with"
         )));
     };
-    let assessed = assess_all(&found, &file, cx)?;
+    let assessed = assess_all(&found, &file, threads, cx)?;
     let (mendable, unmendable): (Vec<&Assessed>, Vec<&Assessed>) = assessed
         .iter()
         .filter(|a| a.damaged())
@@ -449,7 +474,7 @@ pub fn mend(path: &Path, to: &MendTo, cx: &mut dyn Ctx) -> Result<MendReport> {
                 after: None,
             };
             let mut mcx = crate::MeteredCtx::new(cx, &meter);
-            if work::mend_part(a, &covered, out, &done, &mut mcx)? {
+            if work::mend_part(a, &covered, out, &engine, &done, &mut mcx)? {
                 report.mended.push(a.damage());
             } else {
                 // A block that read before didn't now, or the result didn't check out.
@@ -537,7 +562,8 @@ pub fn mend_bytes(src: &[u8], cx: &mut dyn Ctx) -> Result<Option<(Vec<u8>, MendR
     let Some(found) = scan::find(&src, len, cx)? else {
         return Ok(None);
     };
-    let assessed = assess_all(&found, &src, cx)?;
+    let assessed = assess_all(&found, &src, 0, cx)?;
+    let engine = code::Engine::new(0);
     let mut out = Cursor::new(src.to_vec());
     let mut report = MendReport {
         out: PathBuf::new(),
@@ -552,7 +578,7 @@ pub fn mend_bytes(src: &[u8], cx: &mut dyn Ctx) -> Result<Option<(Vec<u8>, MendR
             len,
             after: None,
         };
-        if work::mend_part(a, &covered, &mut out, &done, cx)? {
+        if work::mend_part(a, &covered, &mut out, &engine, &done, cx)? {
             report.mended.push(a.damage());
         } else {
             report.unmendable.push(PartDamage {
@@ -607,6 +633,7 @@ fn current_index_block(src: &dyn ReadAt, len: u64) -> Option<Vec<u8>> {
 /// its bytes up to `offset` read back through `back`, then `index`, the index block still to be
 /// written, and its footer. The block goes at `offset` of `out`, which is left at its end.
 /// Returns its length.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn write_part(
     back: &dyn ReadAt,
     out: &mut dyn WriteAt,
@@ -614,6 +641,7 @@ pub(crate) fn write_part(
     offset: u64,
     index: &[u8],
     amount: Amount,
+    threads: u32,
     cx: &mut dyn Ctx,
 ) -> Result<u64> {
     use super::layout::{FOOTER_LEN, footer};
@@ -634,7 +662,8 @@ pub(crate) fn write_part(
         len: offset,
         after: Some(&after),
     };
-    Ok(work::write_block(&covered, out, cx)?.block_len())
+    let engine = code::Engine::new(threads);
+    Ok(work::write_block(&covered, out, &engine, cx)?.block_len())
 }
 
 /// The amount an edit keeps (docs/bhive.md §14.4): the last part's, when the version whose index
@@ -687,6 +716,7 @@ fn planned_add(
     len: u64,
     amount: Amount,
     name: &str,
+    threads: u32,
     cx: &mut dyn Ctx,
 ) -> Result<(block::Head, Vec<u8>)> {
     use super::layout::{FOOTER_LEN, footer};
@@ -696,7 +726,7 @@ fn planned_add(
         ))
     })?;
     if let Some(found) = scan::find(src, len, cx)? {
-        let assessed = assess_all(&found, src, cx)?;
+        let assessed = assess_all(&found, src, threads, cx)?;
         if assessed.iter().any(Assessed::damaged) {
             return Err(Error::corrupt(format!(
                 "{name} is damaged: repair it before adding recovery data, which would keep the                  damage"
@@ -720,6 +750,11 @@ fn planned_add(
 /// and the versions. A file whose recovery data finds damage is refused: mend it first, or the
 /// new block would keep the damage.
 pub fn add(path: &Path, amount: Amount, cx: &mut dyn Ctx) -> Result<AddReport> {
+    add_with(path, amount, 0, cx)
+}
+
+/// [`add`] on up to `threads` threads: 0 is one for each logical core.
+pub fn add_with(path: &Path, amount: Amount, threads: u32, cx: &mut dyn Ctx) -> Result<AddReport> {
     use super::layout::FOOTER_LEN;
     let target = crate::edit::swap::Target::check(path)?;
     let name = target.name.clone();
@@ -728,7 +763,7 @@ pub fn add(path: &Path, amount: Amount, cx: &mut dyn Ctx) -> Result<AddReport> {
         .metadata()
         .map_err(|e| Error::io(format!("reading {name}"), &e))?
         .len();
-    let (head, after) = planned_add(&file, len, amount, &name, cx)?;
+    let (head, after) = planned_add(&file, len, amount, &name, threads, cx)?;
     let mut grown = Grown {
         file: &file,
         len,
@@ -742,7 +777,7 @@ pub fn add(path: &Path, amount: Amount, cx: &mut dyn Ctx) -> Result<AddReport> {
     };
     let written = |e: &std::io::Error| Error::io(format!("writing {name}"), e);
     let mut out = &file;
-    let head = work::write_block(&covered, &mut out, cx)?;
+    let head = work::write_block(&covered, &mut out, &code::Engine::new(threads), cx)?;
     // The block and the index on the disk before the footer that makes them the archive's
     // (docs/bhive.md §3.3).
     let (index, footer) = after.split_at(after.len() - FOOTER_LEN);
@@ -766,7 +801,7 @@ pub fn add(path: &Path, amount: Amount, cx: &mut dyn Ctx) -> Result<AddReport> {
 #[doc(hidden)]
 pub fn add_bytes(src: &[u8], amount: Amount, cx: &mut dyn Ctx) -> Result<Vec<u8>> {
     let len = src.len() as u64;
-    let (head, after) = planned_add(&src, len, amount, "the archive", cx)?;
+    let (head, after) = planned_add(&src, len, amount, "the archive", 0, cx)?;
     let mut out = Cursor::new(src.to_vec());
     let covered = Covered {
         head: &head,
@@ -774,7 +809,7 @@ pub fn add_bytes(src: &[u8], amount: Amount, cx: &mut dyn Ctx) -> Result<Vec<u8>
         len,
         after: Some(&after),
     };
-    let head = work::write_block(&covered, &mut out, cx)?;
+    let head = work::write_block(&covered, &mut out, &code::Engine::new(0), cx)?;
     out.write_all_at(head.block_end(), &after)
         .map_err(|e| Error::io("writing the archive", &e))?;
     Ok(out.into_inner())
