@@ -90,6 +90,9 @@ pub struct BhiveWriteOptions {
     /// edited archive's, `None` keeps it (the archive kept from, [`ArchiveWriter::copy_from`]'s
     /// source, gives it).
     pub comment: Option<String>,
+    /// Recovery data to write before the index (docs/bhive.md §14). An edit in place takes the
+    /// archive's own and ignores this.
+    pub recovery_data: Option<super::parity::Amount>,
 }
 
 /// A chunk's BLAKE3, hashed for the table by its first eight bytes: it is a hash already.

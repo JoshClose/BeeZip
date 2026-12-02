@@ -70,6 +70,10 @@ pub struct ArchiveTestOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub signatures: Option<Vec<SignatureReport>>,
+    /// A `.bhive`'s recovery data, and the damage found in what it covers (docs/bhive.md §14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recovery_data: Option<crate::commands::RecoveryDataCheck>,
 }
 
 pub struct ArchiveTest;
@@ -196,6 +200,7 @@ pub(crate) fn test(
         note: report.note,
         protection,
         signatures,
+        recovery_data: None,
     })
 }
 

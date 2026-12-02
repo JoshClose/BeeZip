@@ -1,7 +1,8 @@
-Cut a .bhive back to its last complete version, after an edit in place was cut short (the
-program was killed, or the machine lost power while it appended). What the cut-short edit
-wrote is lost; the archive as it was before it is kept. An archive that ends in a complete
-version is left as it is.
+Repair a .bhive. Damage its recovery data covers is mended byte for byte, into a new file
+beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An archive whose
+last edit in place was cut short (the program was killed, or the machine lost power while it
+appended) is cut back to its last complete version: what the cut-short edit wrote is lost, and
+the archive as it was before it is kept. An archive with neither is left as it is.
 
 Usage: beezip repair [OPTIONS] <ARCHIVE>
 
@@ -13,6 +14,15 @@ Options:
   -p, --password <PASSWORD>
           The password or recovery key that opens it, if none of your keys does: an encrypted
           archive's versions are checked before anything is cut
+
+      --to <FILE>
+          Write the mended archive here instead of beside the damaged one. It must not exist
+
+      --in-place[=<IN_PLACE>]
+          Mend the archive where it is, instead of writing a new file. On a failing disk, a new file
+          elsewhere is safer
+          
+          [possible values: true, false]
 
   -h, --help
           Print help (see a summary with '-h')

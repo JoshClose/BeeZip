@@ -70,10 +70,12 @@ Commands:
                 differs. Entries are copied without decoding, encrypted ones included; renamed names
                 are stored in UTF-8. A .bhive gets a new index appended; any other archive is
                 written anew beside the old one and swapped in. [alias: rn]
-  repair        Cut a .bhive back to its last complete version, after an edit in place was cut short
-                (the program was killed, or the machine lost power while it appended). What the
-                cut-short edit wrote is lost; the archive as it was before it is kept. An archive
-                that ends in a complete version is left as it is.
+  repair        Repair a .bhive. Damage its recovery data covers is mended byte for byte, into a new
+                file beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An
+                archive whose last edit in place was cut short (the program was killed, or the
+                machine lost power while it appended) is cut back to its last complete version: what
+                the cut-short edit wrote is lost, and the archive as it was before it is kept. An
+                archive with neither is left as it is.
   sign          Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who
                 made the archive's contents and that they haven't changed since; changing who can
                 open it keeps it, changing the contents drops it. Signing reads every cell once, to

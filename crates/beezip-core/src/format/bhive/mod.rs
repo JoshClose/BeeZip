@@ -10,6 +10,8 @@
 //!   repeats enough to list and extract the cells before a cut (`read.rs`).
 //! - **An edit appends** a new version: its cells, a new index and a footer, the earlier
 //!   versions kept readable (`append.rs`, `history.rs`; docs/M15.md §3).
+//! - **Recovery data,** when asked for, is a block before an index that rebuilds damaged parts
+//!   of the file (`parity/`; docs/M17.md).
 
 pub(crate) mod append;
 #[doc(hidden)]
@@ -24,6 +26,7 @@ mod history;
 pub mod layout;
 mod mem;
 mod par;
+pub mod parity;
 mod read;
 pub mod sign;
 #[cfg(test)]

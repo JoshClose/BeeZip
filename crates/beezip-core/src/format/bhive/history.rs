@@ -644,6 +644,8 @@ pub struct CompactOptions {
     pub keep_versions: u32,
     /// Workers, as for writing: 0 is one per core.
     pub threads: u32,
+    /// The recovery data the new file gets: `None` keeps the archive's amount (docs/M17.md §4).
+    pub recovery_data: Option<super::parity::Setting>,
 }
 
 /// What compacting did.

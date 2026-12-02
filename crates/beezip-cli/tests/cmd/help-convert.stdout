@@ -148,6 +148,11 @@ Options:
           Sign it: your signing key by name, a certificate's thumbprint in your stores, a
           certificate file with its key beside it, or a `.pfx` (Windows, macOS). `.bhive` only
 
+      --recovery-data <AMOUNT>
+          Recovery data, so that `repair` can rebuild damaged parts of the new archive byte for
+          byte: a percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off].
+          `.bhive` only
+
       --dry-run[=<DRY_RUN>]
           Show what would be written without writing anything
           

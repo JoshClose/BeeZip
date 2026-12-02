@@ -143,7 +143,12 @@ password?: Secret,
  * Compression threads, for cells that are encoded again; 0 is one per core [default: from
  * config].
  */
-threads?: number, };
+threads?: number,
+/**
+ * The recovery data the compacted archive gets: a percentage (`3%`), a size (`50MiB`), or
+ * `off` [default: the archive's own].
+ */
+recovery_data?: string, };
 
 export type ArchiveCompactOutput = { archive: string, bytes_before: number, bytes_after: number,
 /**
@@ -286,6 +291,12 @@ strength?: StrengthName,
  * certificate file with its key beside it, or a `.pfx` (Windows, macOS). `.bhive` only.
  */
 sign?: Array<string>,
+/**
+ * Recovery data, so that `repair` can rebuild damaged parts of the new archive byte for
+ * byte: a percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off].
+ * `.bhive` only.
+ */
+recovery_data?: string,
 /**
  * Show what would be written without writing anything.
  */
@@ -447,6 +458,12 @@ sign?: Array<string>,
  * The archive's comment. `.bhive` only.
  */
 comment?: string,
+/**
+ * Recovery data, so that `repair` can rebuild damaged parts of the archive byte for byte:
+ * a percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off].
+ * `.bhive` only.
+ */
+recovery_data?: string,
 /**
  * Show what would be added without writing anything.
  */
@@ -674,7 +691,11 @@ signatures?: Array<SignatureReport>,
  * A `.bhive`'s versions: which one this is and how many there are, what only earlier ones
  * use, and what an edit cut short left (docs/M15.md §3, §5).
  */
-history?: HistoryInfo, };
+history?: HistoryInfo,
+/**
+ * A `.bhive`'s recovery data, when it has some (docs/bhive.md §14).
+ */
+recovery_data?: RecoveryDataInfo, };
 
 /**
  * List an archive's entries. Without `flat`, one folder level at a time (the root, or `dir`),
@@ -854,6 +875,29 @@ export type ArchiveProtectionOutput = { encrypted: boolean, ways: Array<WayIn>,
 post_quantum: boolean, };
 
 /**
+ * Add recovery data to a `.bhive`, or more of it: blocks that let `repair` rebuild damaged
+ * parts of the archive byte for byte (docs/bhive.md §14). It is appended with a copy of the
+ * archive's index, so it needs no password, keeps the signatures and adds no version; blocks
+ * added before stay until the archive is compacted. To remove it, compact with
+ * `recovery_data: off`.
+ */
+export type ArchiveRecoveryDataInput = {
+/**
+ * The archive.
+ */
+archive: string,
+/**
+ * How much: a percentage of the archive (`3%`, up to 50%) or a size (`50MiB`).
+ */
+amount: string, };
+
+export type ArchiveRecoveryDataOutput = { archive: string, bytes_before: number, bytes_after: number,
+/**
+ * The archive's recovery data now.
+ */
+recovery_data: RecoveryDataInfo, };
+
+/**
  * Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio under
  * any codec). A folder takes
  * everything under it. A .bhive gets a new index appended, and its bytes stay in the file for
@@ -931,10 +975,11 @@ name_encoding?: NameEncoding,
 dry_run?: boolean, };
 
 /**
- * Cut a .bhive back to its last complete version, after an edit in place was cut short (the
- * program was killed, or the machine lost power while it appended). What the cut-short edit
- * wrote is lost; the archive as it was before it is kept. An archive that ends in a complete
- * version is left as it is.
+ * Repair a .bhive. Damage its recovery data covers is mended byte for byte, into a new file
+ * beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An archive whose
+ * last edit in place was cut short (the program was killed, or the machine lost power while it
+ * appended) is cut back to its last complete version: what the cut-short edit wrote is lost, and
+ * the archive as it was before it is kept. An archive with neither is left as it is.
  */
 export type ArchiveRepairInput = {
 /**
@@ -945,13 +990,26 @@ archive: string,
  * The password or recovery key that opens it, if none of your keys does: an encrypted
  * archive's versions are checked before anything is cut.
  */
-password?: Secret, };
+password?: Secret,
+/**
+ * Write the mended archive here instead of beside the damaged one. It must not exist.
+ */
+to?: string,
+/**
+ * Mend the archive where it is, instead of writing a new file. On a failing disk, a new
+ * file elsewhere is safer.
+ */
+in_place?: boolean, };
 
 export type ArchiveRepairOutput = { archive: string, bytes_before: number, bytes_after: number,
 /**
  * The version the archive ends with now.
  */
-version: number, };
+version: number,
+/**
+ * What the recovery data mended, when there was damage it covers.
+ */
+mended?: MendOutput, };
 
 /**
  * Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who made the
@@ -1042,7 +1100,11 @@ protection?: ArchiveProtectionOutput,
 /**
  * A `.bhive`'s signatures, checked (docs/bhive.md §13).
  */
-signatures?: Array<SignatureReport>, };
+signatures?: Array<SignatureReport>,
+/**
+ * A `.bhive`'s recovery data, and the damage found in what it covers (docs/bhive.md §14).
+ */
+recovery_data?: RecoveryDataCheck, };
 
 /**
  * Bring an archive up to date with files and folders on disk (zip, bhive, 7z, tar, cpio and
@@ -2075,6 +2137,27 @@ roots: Array<string>,
 read_only: boolean, };
 
 /**
+ * What `repair` mended from the recovery data.
+ */
+export type MendOutput = {
+/**
+ * The mended archive: beside the damaged one, unless `in_place` or `to`.
+ */
+out: string,
+/**
+ * Data blocks rebuilt.
+ */
+blocks: number,
+/**
+ * Their bytes.
+ */
+bytes: number,
+/**
+ * Parts with more damage than their recovery data mends, left as they were.
+ */
+unmendable_parts: number, };
+
+/**
  * An item of BeeZip's Explorer menu. The ids are stable: they are config keys
  * (`[shell.items]`), registry values and TypeScript types.
  */
@@ -2234,6 +2317,60 @@ export type Prompt = { "kind": "Password", entry: string | null, } | { "kind": "
  * A front end's answer to a `Prompt`.
  */
 export type PromptReply = { "kind": "Password", password: string, } | { "kind": "Overwrite", choice: OverwriteChoice, } | { "kind": "Unlock", answer: UnlockReply, } | { "kind": "Cancel" };
+
+/**
+ * What `test` found against a `.bhive`'s recovery data.
+ */
+export type RecoveryDataCheck = { info: RecoveryDataInfo,
+/**
+ * Damage in what it covers.
+ */
+damaged: boolean,
+/**
+ * Every damaged part can be mended: `repair` mends it.
+ */
+mendable: boolean,
+/**
+ * Damaged blocks, of the archive's bytes and of the recovery data's.
+ */
+blocks: number,
+/**
+ * The damaged blocks' bytes, of the archive's.
+ */
+bytes: number,
+/**
+ * Parts with more damage than their recovery data mends.
+ */
+unmendable_parts: number, };
+
+/**
+ * A `.bhive`'s recovery data (docs/bhive.md §14).
+ */
+export type RecoveryDataInfo = {
+/**
+ * What it was written with, as `3%`; `None` when it was a size.
+ */
+amount: string | null,
+/**
+ * The recovery data's bytes, every part's.
+ */
+bytes: number,
+/**
+ * Separate damaged places it mends: in the part that mends fewest.
+ */
+places: number,
+/**
+ * The longest run of damage it mends, in bytes: in that part.
+ */
+run: number,
+/**
+ * Parts it is in: one for an archive written at once, and one for each edit in place.
+ */
+parts: number,
+/**
+ * Bytes no recovery data covers: what a BeeZip without it appended.
+ */
+uncovered: number, };
 
 export type RenamedInfo = {
 /**
@@ -2879,6 +3016,14 @@ export type CommandMap = {
    */
   "archive.protection": { input: ArchiveProtectionInput; output: ArchiveProtectionOutput };
   /**
+   * Add recovery data to a `.bhive`, or more of it: blocks that let `repair` rebuild damaged
+   * parts of the archive byte for byte (docs/bhive.md §14). It is appended with a copy of the
+   * archive's index, so it needs no password, keeps the signatures and adds no version; blocks
+   * added before stay until the archive is compacted. To remove it, compact with
+   * `recovery_data: off`.
+   */
+  "archive.recovery_data": { input: ArchiveRecoveryDataInput; output: ArchiveRecoveryDataOutput };
+  /**
    * Remove entries from an archive (zip, bhive, 7z, tar, cpio and ar, and tar and cpio under
    * any codec). A folder takes
    * everything under it. A .bhive gets a new index appended, and its bytes stay in the file for
@@ -2897,10 +3042,11 @@ export type CommandMap = {
    */
   "archive.rename": { input: ArchiveRenameInput; output: EditOutput };
   /**
-   * Cut a .bhive back to its last complete version, after an edit in place was cut short (the
-   * program was killed, or the machine lost power while it appended). What the cut-short edit
-   * wrote is lost; the archive as it was before it is kept. An archive that ends in a complete
-   * version is left as it is.
+   * Repair a .bhive. Damage its recovery data covers is mended byte for byte, into a new file
+   * beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An archive whose
+   * last edit in place was cut short (the program was killed, or the machine lost power while it
+   * appended) is cut back to its last complete version: what the cut-short edit wrote is lost, and
+   * the archive as it was before it is kept. An archive with neither is left as it is.
    */
   "archive.repair": { input: ArchiveRepairInput; output: ArchiveRepairOutput };
   /**

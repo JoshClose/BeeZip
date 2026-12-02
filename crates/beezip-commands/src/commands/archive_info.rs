@@ -114,6 +114,10 @@ pub struct ArchiveInfoOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub history: Option<HistoryInfo>,
+    /// A `.bhive`'s recovery data, when it has some (docs/bhive.md §14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recovery_data: Option<crate::commands::RecoveryDataInfo>,
 }
 
 /// Where a .bhive's open version stands in its history.
@@ -204,6 +208,7 @@ impl Command for ArchiveInfo {
                     protection,
                     signatures,
                     history,
+                    recovery_data: None,
                     format: info.format.name().into(),
                     chain: opened.detection.chain(),
                     codecs: info.codecs.iter().map(|c| c.name().to_owned()).collect(),

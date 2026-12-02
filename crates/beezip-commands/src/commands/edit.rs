@@ -47,6 +47,8 @@ pub struct SpecArgs {
     pub signing: Option<Signing>,
     /// A `.bhive`'s comment (docs/bhive.md §6.2); empty clears an edited archive's.
     pub comment: Option<String>,
+    /// A new `.bhive`'s recovery data (docs/bhive.md §14). An edit in place keeps the archive's.
+    pub recovery_data: Option<beezip_core::format::bhive::parity::Amount>,
     /// An edit: `password` opens the archive. Core keeps an encrypted `.bhive`'s file key and
     /// slots through it (`Protection::Keep`, PR A); `protection` stays `None`.
     pub edit: bool,
@@ -72,12 +74,17 @@ pub fn spec_for(
         Ok(())
     };
     if kind != ArchiveKind::Bhive
-        && (args.protection.is_some() || args.signing.is_some() || args.comment.is_some())
+        && (args.protection.is_some()
+            || args.signing.is_some()
+            || args.comment.is_some()
+            || args.recovery_data.is_some())
     {
         let what = if args.signing.is_some() {
             "sign"
         } else if args.comment.is_some() {
             "comment"
+        } else if args.recovery_data.is_some() {
+            "recovery_data"
         } else {
             "protection"
         };
@@ -139,6 +146,7 @@ pub fn spec_for(
                 protection: args.protection.clone(),
                 signing: args.signing.clone(),
                 comment: args.comment.clone(),
+                recovery_data: args.recovery_data,
             }))
         }
         ArchiveKind::SevenZ => {

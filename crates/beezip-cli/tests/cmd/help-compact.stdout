@@ -22,6 +22,10 @@ Options:
           Compression threads, for cells that are encoded again; 0 is one per core [default: from
           config]
 
+      --recovery-data <AMOUNT>
+          The recovery data the compacted archive gets: a percentage (`3%`), a size (`50MiB`), or
+          `off` [default: the archive's own]
+
   -h, --help
           Print help (see a summary with '-h')
 
