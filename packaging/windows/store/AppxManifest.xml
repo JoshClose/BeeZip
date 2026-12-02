@@ -21,8 +21,9 @@
   - The preview pane's handler is the installer's DLL too, under its own class, the Store
     preview (docs/M16.md §4.2). SystemSurrogate="PreviewHost" runs it in Windows' preview host,
     prevhost.exe, as the installer's runs; that attribute is the base com namespace's, since in
-    com3's the association's Clsid keyref fails. Every association names it, so Explorer uses it
-    whether or not BeeZip opens the type by default.
+    com3's the association's Clsid keyref fails. It has a com:Extension of its own: beside the
+    menu's surrogate in one com:ComServer, the menu didn't show. Every association names it, so
+    Explorer uses it whether or not BeeZip opens the type by default.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -60,6 +61,10 @@
             <com:SurrogateServer DisplayName="BeeZip's Explorer menu">
               <com:Class Id="{{CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
             </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
             <com:SurrogateServer DisplayName="BeeZip archive preview" SystemSurrogate="PreviewHost">
               <com:Class Id="{{PREVIEW_CLSID}}" Path="{{PREVIEW_DLL}}" ThreadingModel="STA" />
             </com:SurrogateServer>

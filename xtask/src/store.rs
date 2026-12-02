@@ -321,6 +321,10 @@ mod tests {
             sample().len()
         );
         assert!(!text.contains("E8CB361A"), "never the installer's preview");
+        // Each surrogate in a COM server of its own: beside the preview's, the menu's class
+        // didn't register (its menu was missing).
+        assert_eq!(text.matches("<com:ComServer>").count(), 2);
+        assert_eq!(text.matches("<com:SurrogateServer ").count(), 2);
         assert!(text.contains(r#"IgnorableNamespaces="uap uap5 rescap com desktop2 "#));
         assert!(text.contains(r#"<uap5:ExecutionAlias Alias="beezip.exe" />"#));
         assert_eq!(

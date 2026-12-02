@@ -93,7 +93,12 @@ foreach ($t in $types) {
   $handler = $t.FileTypeAssociation.DesktopPreviewHandler
   if (-not $handler -or $handler.Clsid -ne $storePreview) { Fail "$ext's preview handler is '$($handler.Clsid)', not the Store preview $storePreview" }
 }
-$servers = @(@($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.comServer' }).ComServer.SurrogateServer)
+# Each surrogate in its own com:ComServer: beside the preview's, the menu's class didn't register.
+$comServers = @(@($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.comServer' }).ComServer)
+foreach ($c in $comServers) {
+  if (@($c.SurrogateServer).Count -ne 1) { Fail "a com:ComServer holds $(@($c.SurrogateServer).Count) surrogates, not one" }
+}
+$servers = @($comServers.SurrogateServer)
 $previewServer = @($servers | Where-Object { $_.Class.Id -eq $storePreview })
 if ($previewServer.Count -ne 1) { Fail "the package declares the Store preview's class $($previewServer.Count) times, not once" }
 if ($previewServer[0].SystemSurrogate -ne 'PreviewHost') { Fail "the Store preview's surrogate is '$($previewServer[0].SystemSurrogate)', not PreviewHost" }
