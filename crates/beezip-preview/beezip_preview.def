@@ -1,0 +1,4 @@
+; The DLL's exports, as beezip_shell.def's (docs/M4.md §4.4).
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

@@ -16,6 +16,7 @@ pub mod io;
 pub mod limits;
 pub mod names;
 pub mod ops;
+pub mod preview;
 pub mod safefs;
 pub mod sinks;
 pub mod source;

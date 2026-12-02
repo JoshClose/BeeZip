@@ -6,6 +6,8 @@
 //!   (docs/M12.md §2.1): served as the modern root is, but never by the installed copy's app;
 //! - **one per item**, used only when the classic menu isn't cascaded (`[shell] cascade = false`).
 //!
+//! The preview handler's two classes live here too (docs/M16.md), though another DLL serves them.
+//!
 //! They are `u128`s in the layout `windows_core::GUID::from_u128` takes, so this crate needs no
 //! Windows API. Never change one: they are registry keys on users' machines.
 
@@ -18,6 +20,15 @@ pub const MODERN_ROOT: u128 = 0x03CB0FA0_5D6C_4547_9B65_956DE58D1AF2;
 /// The root of the Microsoft Store package's menu, served from that package's COM surrogate. Its
 /// own class, so the Store package and the sparse package never declare the same one.
 pub const STORE_ROOT: u128 = 0xE6ACE5B2_5C8B_4F4B_AB86_8A29BE5AAB16;
+
+/// The preview handler (docs/M16.md §3), in `beezip_preview_<version>.dll`, not the menu's DLL:
+/// registered under `HKCU\Software\Classes\CLSID` by `shell install` and run by Windows' preview
+/// host. Explorer finds it under each type's `ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}`.
+pub const PREVIEW: u128 = 0xE8CB361A_58FE_4DD5_9D4F_524E333B737F;
+/// The Microsoft Store package's preview handler: the same object, declared by the package's
+/// file type associations (docs/M16.md §4.2). Its own class, so a PC with both copies never has
+/// two registrations of one class.
+pub const STORE_PREVIEW: u128 = 0xDED06BAC_2919_4546_AE1B_722A500EEE44;
 
 impl Item {
     /// The item's own CLSID: its top-level verb in the classic menu without the cascade, and its
@@ -71,7 +82,13 @@ mod tests {
     #[test]
     fn every_clsid_is_distinct_and_maps_back() {
         let mut all: Vec<u128> = Item::ALL.iter().map(|i| i.clsid()).collect();
-        all.extend([CLASSIC_ROOT, MODERN_ROOT, STORE_ROOT]);
+        all.extend([
+            CLASSIC_ROOT,
+            MODERN_ROOT,
+            STORE_ROOT,
+            PREVIEW,
+            STORE_PREVIEW,
+        ]);
         let n = all.len();
         all.sort_unstable();
         all.dedup();
@@ -79,7 +96,13 @@ mod tests {
         for item in Item::ALL {
             assert_eq!(Item::from_clsid(item.clsid()), Some(item));
         }
-        for root in [CLASSIC_ROOT, MODERN_ROOT, STORE_ROOT] {
+        for root in [
+            CLASSIC_ROOT,
+            MODERN_ROOT,
+            STORE_ROOT,
+            PREVIEW,
+            STORE_PREVIEW,
+        ] {
             assert_eq!(Item::from_clsid(root), None);
         }
     }
