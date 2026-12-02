@@ -507,6 +507,24 @@ fn recovery_throughput() {
             }
         }
     }
+    // The same with the data blocks in calls of 48 MiB, as a writer that reads them back in
+    // batches gives them: each call makes its own tables and starts its own threads.
+    let per = (48 << 20) / b;
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        rec.iter_mut().for_each(|r| r.fill(0));
+        let start = Instant::now();
+        for batch in pairs.chunks(per) {
+            encode(&rows, batch, &mut slices(&mut rec));
+        }
+        best = best.min(start.elapsed().as_secs_f64());
+    }
+    println!(
+        "{:>12}, in 48 MiB calls: {:6.2} GB/s",
+        Kernel::best().name(),
+        size as f64 / best / 1e9
+    );
+    assert!(first.as_ref() == Some(&rec));
     // Mending as many data blocks as there are recovery blocks.
     let damaged: Vec<u32> = (0..k).map(|i| i * (n as u32 / k)).collect();
     let start = Instant::now();
