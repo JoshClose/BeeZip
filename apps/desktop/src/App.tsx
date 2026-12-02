@@ -22,6 +22,8 @@ import { loadCommands, Palette, type PaletteAction, takesOnlyArchive } from "./f
 import { FormDialog } from "./features/palette/SchemaForm";
 import { Prompts } from "./features/prompts/Prompts";
 import { RecoveryKeyDialog } from "./features/protection/RecoveryKey";
+import { AddRecoveryDataDialog } from "./features/recovery/RecoveryData";
+import { RepairDialog } from "./features/recovery/RepairDialog";
 import { UpdateBanner } from "./features/update/UpdateBanner";
 import { Welcome } from "./features/welcome/Welcome";
 import { activeTab, archiveArgs, useArchives } from "./lib/archives";
@@ -32,6 +34,7 @@ import { baseName } from "./lib/format";
 import { loadFormats, readableExtensions } from "./lib/formats";
 import { useJobs } from "./lib/jobs";
 import { encryptedBhive } from "./lib/protection";
+import { openRepair } from "./lib/recovery";
 import { type EntryChanged, entryChanged } from "./lib/opened";
 import { draggingOut } from "./lib/drag";
 import { type DropZone, dropPaths, dropZone, isArchive } from "./lib/drop";
@@ -224,6 +227,13 @@ export default function App() {
           { id: "encoding", label: `Name encoding for ${tab.name}…`, run: () => show({ kind: "encoding", tab: tab.id }) },
           ...(encryptedBhive(tab.info) && !earlier ? [{ id: "protection", label: `Who can open ${tab.name}…`, run: () => show({ kind: "protection", tab: tab.id }) }] : []),
           ...(tab.info?.format === "bhive" ? [{ id: "sign", label: `Sign ${tab.name}…`, disabled: blocked, run: () => show({ kind: "sign", tab: tab.id }) }] : []),
+          // A .bhive's recovery data (docs/M17.md §5): added on its own tab, as an edit is.
+          ...(tab.info?.format === "bhive" && !earlier
+            ? [
+                { id: "recovery-data", label: `Add recovery data to ${tab.name}…`, disabled: blocked, run: () => show({ kind: "recovery-data", tab: tab.id }) },
+                { id: "repair", label: `Repair ${tab.name}…`, run: () => openRepair(tab) },
+              ]
+            : []),
           { id: "close", label: `Close ${tab.name}`, hint: "Ctrl+W", run: () => useArchives.getState().close(tab.id) },
         ]
       : []),
@@ -238,8 +248,14 @@ export default function App() {
     if (c.name === "archive.create") return newArchive();
     if (c.name === "archive.add" && tab && !blocked) return show({ kind: "add", tab: tab.id, inputs: [], dir: tab.dir });
     if (c.name === "archive.update" && tab) return blocked ? toastInfo("Update from a folder", blocked) : void pickAndUpdate(tab);
-    // A .bhive's versions, compacting and repairing are in its info, which asks before it writes.
-    if ((c.name === "archive.versions" || c.name === "archive.compact" || c.name === "archive.repair") && tab) return show({ kind: "info", tab: tab.id });
+    // A .bhive's versions, compacting and cutting back an edit cut short are in its info, which
+    // asks before it writes; mending from recovery data has a dialog of its own.
+    if (c.name === "archive.repair" && tab) return openRepair(tab);
+    if ((c.name === "archive.versions" || c.name === "archive.compact") && tab) return show({ kind: "info", tab: tab.id });
+    if (c.name === "archive.recovery_data" && tab) {
+      if (tab.info?.format === "bhive" && !blocked) return show({ kind: "recovery-data", tab: tab.id });
+      return toastInfo("Add recovery data", tab.info?.format === "bhive" ? (blocked ?? `${tab.name} can't take recovery data now.`) : tab.info ? `Only a .bhive has recovery data; ${tab.name} is a ${tab.info.format}.` : `${tab.name} is still being read.`);
+    }
     if (c.name === "archive.convert" && tab) return show({ kind: "convert", tab: tab.id });
     if (c.name === "archive.test" && tab) return testArchive(tab);
     if (c.name === "archive.info" && tab) return show({ kind: "info", tab: tab.id });
@@ -308,6 +324,8 @@ export default function App() {
           <SignDialog tab={dialogTab} initial={dialog.sign} note={dialog.note} onClose={closeDialog} />
         </Suspense>
       )}
+      {dialog?.kind === "repair" && dialogTab && <RepairDialog tab={dialogTab} onClose={closeDialog} />}
+      {dialog?.kind === "recovery-data" && dialogTab && <AddRecoveryDataDialog tab={dialogTab} onClose={closeDialog} />}
       {dialog?.kind === "about" && <About onClose={closeDialog} />}
       {dialog?.kind === "report" && <ReportDialog title={dialog.title} error={dialog.error} onClose={closeDialog} />}
       {dialog?.kind === "settings" && (

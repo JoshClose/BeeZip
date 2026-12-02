@@ -7,6 +7,7 @@ import { create } from "zustand";
 import type { ArchiveInfoOutput, EntryInfo, NameEncoding, SortKey } from "../gen/commands";
 import { lock } from "./engine";
 import { baseName } from "./format";
+import type { Damage } from "./recovery";
 
 export type Tab = {
   id: string;
@@ -40,6 +41,9 @@ export type Tab = {
   /** An earlier version of a .bhive, numbered from 1, which the tab shows read-only
    * (docs/M15.md §5); unset, the archive as it is now. */
   atVersion?: number;
+  /** Damage a test or an extraction found in a .bhive, with what its recovery data can do
+   * about it (docs/M17.md §5); the line at the tab's top offers Repair. */
+  damage?: Damage;
 };
 
 export type Renaming = {

@@ -15,13 +15,15 @@ import { fit, MIN_WIDTHS, PREVIEW_FROM, usePanes, widest } from "../../lib/panes
 import { encryptedBhive } from "../../lib/protection";
 import { useSize } from "../../lib/size";
 import { startup } from "../../lib/startup";
-import { toastError, toastInfo } from "../../lib/toasts";
+import { clearDamage, damageLine, isDamage, noteDamage } from "../../lib/recovery";
+import { toastError, toastInfo, useToasts } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
 import { deleteSelection } from "../edit/confirmDelete";
 import { cancelRename, saveRename, startRename } from "../edit/rename";
 import { pickAndUpdate } from "../edit/UpdateDialog";
 import { Preview } from "../preview/Preview";
 import { SignatureLine } from "../protection/Signatures";
+import { DamageLine, OpenFailedRepair } from "../recovery/DamageLine";
 import { EntryTable } from "./EntryTable";
 import { FolderTree } from "./FolderTree";
 import { click, count, moveTo, NONE, type Selection, selectAll } from "./select";
@@ -60,19 +62,32 @@ function Why({ reason, children }: { reason?: string; children: ReactNode }) {
   );
 }
 
-/** Runs `archive.test` on a tab's archive, from the toolbar or the palette. */
+/** Runs `archive.test` on a tab's archive, from the toolbar or the palette. A .bhive's recovery
+ * data may find damage its entries' checksums don't, and says whether it can mend it: the tab
+ * then shows a line with Repair… (docs/M17.md §5). */
 export function testArchive(tab: Tab) {
   useJobs
     .getState()
     .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Testing ${tab.name}`, tab: tab.id })
     .then(
-      // A format that stores no checksums (a CHM, a compound file): the note says what was checked.
-      (out) =>
+      (out) => {
+        const check = out.recovery_data;
+        if (check?.damaged) {
+          useArchives.getState().update(tab.id, { damage: { check } });
+          useToasts.getState().push({ tone: "error", title: `${tab.name} is damaged`, body: `${damageLine(check)} Every entry still reads.` });
+          return;
+        }
+        clearDamage(tab.path);
+        // A format that stores no checksums (a CHM, a compound file): the note says what was checked.
         toastInfo(
           `${tab.name} is OK`,
           `${out.entries.toLocaleString()} ${out.entries === 1 ? "entry" : "entries"}, ${formatSize(out.bytes)} checked.${out.note ? ` ${out.note}` : ""}`,
-        ),
-      (e) => toastError(e, `Testing ${tab.name}`),
+        );
+      },
+      (e) => {
+        toastError(e, `Testing ${tab.name}`);
+        noteDamage(tab, e);
+      },
     );
 }
 
@@ -276,6 +291,7 @@ export function Browser({ tab }: { tab: Tab }) {
             <RotateCw /> List again
           </Button>
         </div>
+        {isDamage(listing.error) && <OpenFailedRepair tab={tab} />}
       </div>
     );
   } else if (!ready) {
@@ -368,6 +384,7 @@ export function Browser({ tab }: { tab: Tab }) {
         </div>
       </div>
       <SignatureLine tab={tab} />
+      <DamageLine tab={tab} />
       <div ref={rowRef} className="flex min-h-0 flex-1">
         <aside className="min-w-0 shrink-0" style={{ width: shown.tree }}>
           {ready && <FolderTree tab={tab} ready={ready} />}
