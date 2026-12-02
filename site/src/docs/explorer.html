@@ -1,4 +1,4 @@
-<!-- {"title": "Explorer's menu", "description": "BeeZip's items in Windows Explorer's right-click menu, the job windows they open, and how to install, choose, repair and remove the menu.", "layout": "docs"} -->
+<!-- {"title": "Explorer's menu", "description": "BeeZip's items in Windows Explorer's right-click menu, the job windows they open, archives in the preview pane, and how to install, choose, repair and remove the menu.", "layout": "docs"} -->
 <h1>Explorer's menu</h1>
 <p class="lede">BeeZip adds a “BeeZip” submenu to Explorer's right-click menu, so you can extract, test and pack files without opening its window. This page lists what the menu offers for each kind of selection, what the small job windows do, how Windows 11's menu differs from the classic one, and how to install, change, repair and remove the menu.</p>
 
@@ -80,6 +80,9 @@
 <p>To keep every job window open, turn off <strong>Close the window after a success where nothing was skipped or renamed</strong> in Settings → Job windows, or set it in <code>config.toml</code>:</p>
 <pre><code>[jobs]
 close_when_done = false</code></pre>
+
+<h2 id="preview-pane">The preview pane</h2>
+<p>With Explorer's preview pane on (<kbd>Alt</kbd>+<kbd>P</kbd>), selecting an archive shows what's inside: a summary of its type, files, folders and sizes, then its contents as a tree whose folders open and close. Nothing is extracted. It works for every type BeeZip opens, even where another app opens that type, such as Windows' own zip folders; a type another app already previews keeps that app's preview. To turn it off, clear <strong>Show archive contents in the preview pane</strong> in Settings → Explorer menu, or set <code>preview = false</code> under <code>[shell]</code>; in the Microsoft Store copy the pane then says previews are turned off.</p>
 
 <h2 id="two-menus">Windows 11's menu and the classic menu</h2>
 <p>Windows 11 has two right-click menus: its own, and the classic one, which it shows under <strong>Show more options</strong>. Windows 10 has only the classic one.</p>

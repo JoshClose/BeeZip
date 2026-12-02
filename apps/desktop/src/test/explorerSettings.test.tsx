@@ -23,6 +23,7 @@ const settings: Config = {
   mcp: { roots: [], read_only: false },
   shell: {
     cascade: true,
+    preview: true,
     items: {
       open: true,
       "extract-here": true,
@@ -58,6 +59,7 @@ const notInstalled = (patch: Partial<ShellStatusOutput> = {}): ShellStatusOutput
   app: null,
   hidden: [],
   cascade: true,
+  preview: null,
   problems: [],
   store: null,
   others: [],
@@ -305,5 +307,57 @@ describe("the settings page's Explorer menu section", () => {
     expect(await section.findByText("Installed: Windows 11's menu")).toBeInTheDocument();
     expect(section.getByRole("checkbox", { name: /submenu/ })).toBeDisabled();
     expect(section.getByRole("checkbox", { name: "Test archive" })).toBeEnabled();
+  });
+
+  // docs/M16.md §4: the preview pane's switch.
+  it("turns the preview pane off through settings.set, and checks again", async () => {
+    fake.handlers.set("settings.set", () => ({
+      ...got({ shell: { ...settings.shell, preview: false } }),
+      changed: ["shell.preview"],
+    }));
+    const user = userEvent.setup();
+    const section = await explorer();
+    await section.findByText("Not installed");
+    const before = shellCalls().length;
+    const box = section.getByRole("checkbox", { name: "Show archive contents in the preview pane" });
+    expect(box).toBeChecked();
+    expect(section.getByText(/even where another app opens that type/)).toBeInTheDocument();
+    await user.click(box);
+    await waitFor(() => expect(fake.calls).toContainEqual({ name: "settings.set", args: { set: { "shell.preview": false } } }));
+    await waitFor(() => expect(box).not.toBeChecked());
+    await waitFor(() => expect(shellCalls().length).toBe(before + 1));
+    expect(shellCalls().at(-1)).toBe("shell.status");
+  });
+
+  it("names the types another app previews", async () => {
+    fake.handlers.set("shell.status", () => ({
+      ...installed(),
+      preview: {
+        dll: "C:\\Users\\me\\AppData\\Local\\BeeZip\\beezip_preview_1.0.0.dll",
+        dll_exists: true,
+        on: true,
+        covered: ["7z", "bhive", "zip"],
+        skipped: [{ ext: "rar", handler: "Other preview {11111111-2222-3333-4444-555555555555}" }],
+      },
+    }));
+    const section = await explorer();
+    expect(await section.findByText(".rar keeps its preview from another app.")).toBeInTheDocument();
+  });
+
+  it("in the Store copy, says off shows a line, since the package keeps its preview", async () => {
+    fake.handlers.set("shell.status", () => fromStore());
+    const section = await explorer();
+    await section.findByText("Provided by the Microsoft Store package");
+    expect(section.getByRole("checkbox", { name: "Show archive contents in the preview pane" })).toBeEnabled();
+    expect(section.getByText(/always has its preview, so with this off the pane says previews are turned off/)).toBeInTheDocument();
+  });
+
+  it("is Windows-only elsewhere, the preview too", async () => {
+    fake.handlers.set("shell.status", () => {
+      throw { code: "UnsupportedOperation", message: "Explorer's menu is only on Windows" };
+    });
+    const section = await explorer();
+    await section.findByText("Explorer's menu is only on Windows.");
+    expect(section.getByRole("checkbox", { name: "Show archive contents in the preview pane" })).toBeDisabled();
   });
 });

@@ -53,6 +53,18 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 - **Older BeeZip reads them.** BeeZip 0.8 and 0.9 open an edited `.bhive` at its current
   version; after an edit cut short, they list what's left with `--recover`.
 
+### Explorer's preview pane
+
+- **Select an archive with Explorer's preview pane open (Alt+P) and BeeZip shows what's
+  inside:** a summary of its type, files, folders and sizes, then its contents as a tree whose
+  folders open and close. Nothing is extracted. It works for every type BeeZip opens, even where
+  another app opens that type, such as Windows' own zip folders, in the installer, the portable
+  copy (once its menu is installed) and the Microsoft Store copy. A type another app already
+  previews keeps that preview.
+- **Settings → Explorer menu → Show archive contents in the preview pane** turns it off
+  (`[shell] preview`). In the Microsoft Store copy the pane then says previews are turned off.
+  `beezip shell status` lists the types it's on and those left to other apps.
+
 ### The desktop app
 
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the

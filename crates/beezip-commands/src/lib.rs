@@ -4,6 +4,7 @@
 //! server and the desktop app all look commands up in the same [`Registry`] and run them through
 //! the same [`Engine`], so a new command needs no front-end code (PLAN §1).
 
+pub mod associations;
 pub mod cache;
 pub mod codepages;
 mod command;

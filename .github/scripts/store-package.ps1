@@ -3,7 +3,9 @@
 # - it's named BeeZip_<V>_x64.msix, unsigned (Microsoft signs it), with Partner Center's identity
 #   and version <V>.0 in its manifest;
 # - its programs and documents are the portable zip's, byte for byte, so a signed build's
-#   programs are signed in it too.
+#   programs are signed in it too;
+# - every file type association names the Store preview as its preview handler, and that class
+#   runs the preview DLL in Windows' preview host (docs/M16.md §4.2).
 # With -Register (CI), its layout is also registered under Developer Mode, which the step turns
 # on:
 # - the `beezip` alias runs bin\beezip.exe, with the package's identity;
@@ -27,6 +29,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $name = 'CloseConsultingInc.BeeZip'
 $publisher = 'CN=B81ECA8F-95E1-4C2B-B747-FE4DA97C8BFC'
 $family = 'CloseConsultingInc.BeeZip_x5m1y1n6e4ce4'
+# beezip_menu::clsid::STORE_PREVIEW, as a manifest writes it
+$storePreview = 'DED06BAC-2919-4546-AE1B-722A500EEE44'
 
 $msixFile = Get-Item -LiteralPath $Msix
 if ($msixFile.Name -notmatch '^BeeZip_(\d+\.\d+\.\d+)_x64\.msix$') { Fail "$($msixFile.Name) isn't named BeeZip_<version>_x64.msix" }
@@ -82,8 +86,23 @@ foreach ($t in $types) {
   }
 }
 Write-Host "each of its $($types.Count) file types has its own icon"
+# The preview pane: every association names the Store's own preview class, which runs this
+# version's preview DLL in Windows' preview host (SystemSurrogate, base com namespace).
+foreach ($t in $types) {
+  $ext = "$($t.FileTypeAssociation.SupportedFileTypes.FileType)"
+  $handler = $t.FileTypeAssociation.DesktopPreviewHandler
+  if (-not $handler -or $handler.Clsid -ne $storePreview) { Fail "$ext's preview handler is '$($handler.Clsid)', not the Store preview $storePreview" }
+}
+$servers = @(@($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.comServer' }).ComServer.SurrogateServer)
+$previewServer = @($servers | Where-Object { $_.Class.Id -eq $storePreview })
+if ($previewServer.Count -ne 1) { Fail "the package declares the Store preview's class $($previewServer.Count) times, not once" }
+if ($previewServer[0].SystemSurrogate -ne 'PreviewHost') { Fail "the Store preview's surrogate is '$($previewServer[0].SystemSurrogate)', not PreviewHost" }
+if ($previewServer[0].NamespaceURI -ne 'http://schemas.microsoft.com/appx/manifest/com/windows10') { Fail "the Store preview's surrogate is in $($previewServer[0].NamespaceURI), not the base com namespace" }
+if ($previewServer[0].Class.Path -ne "beezip_preview_$version.dll") { Fail "the Store preview's class runs '$($previewServer[0].Class.Path)', not beezip_preview_$version.dll" }
+if ($manifest.OuterXml -match 'E8CB361A-58FE-4DD5-9D4F-524E333B737F') { Fail "the package names the installer's preview class" }
+Write-Host "each of its $($types.Count) file types names the Store preview, which runs beezip_preview_$version.dll in the preview host"
 
-$programs = 'BeeZip.exe', 'bin/beezip.exe', "beezip_shell_$version.dll", 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md'
+$programs = 'BeeZip.exe', 'bin/beezip.exe', "beezip_shell_$version.dll", "beezip_preview_$version.dll", 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md'
 foreach ($f in $programs) {
   if (-not $inMsix.ContainsKey($f)) { Fail "the package holds no $f" }
   if ($inMsix[$f] -ne $inZip[$f]) { Fail "the package's $f isn't the portable zip's" }

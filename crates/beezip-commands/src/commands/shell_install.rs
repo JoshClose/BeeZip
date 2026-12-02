@@ -13,6 +13,8 @@ use super::shell_status::status;
 #[cfg(windows)]
 use crate::ErrorCode;
 use crate::config::ShellConfig;
+#[cfg(windows)]
+use crate::shell::Dll;
 use crate::shell::Hive;
 use crate::{CliSpec, CmdError, Command, Effect, JobCtx, Surfaces};
 
@@ -44,7 +46,9 @@ pub enum InstallMode {
 
 /// Add BeeZip to Explorer's right-click menu, or repair it. It registers the menu for this
 /// user (no admin), writes the settings the menu reads, removes the other kind of menu, and
-/// deletes DLLs older versions left.
+/// deletes DLLs older versions left. It also registers the preview pane's handler, which lists
+/// an archive's contents in Explorer, on every file type BeeZip opens that no other app
+/// previews.
 ///
 /// Running it again repairs the menu, and moves it to another DLL or app.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
@@ -65,6 +69,11 @@ pub struct ShellInstallInput {
     #[arg(long)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dll: Option<PathBuf>,
+    /// The preview pane's DLL [default: the beezip_preview DLL beside the menu's]. Without one,
+    /// Explorer's preview pane is left without BeeZip.
+    #[arg(long)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_dll: Option<PathBuf>,
     /// The BeeZip.exe a click starts [default: the one in BeeZip's install folder].
     #[arg(long)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,8 +123,9 @@ impl Command for ShellInstall {
     }
 }
 
-/// Remove BeeZip from Explorer's right-click menu: both registrations, the settings the menu
-/// reads, and the menu's DLL files where Explorer lets go of them. config.toml is left alone.
+/// Remove BeeZip from Explorer's right-click menu and its preview pane: both kinds of menu, the
+/// preview's handler, the settings they read, and their DLL files where Explorer lets go of
+/// them. config.toml is left alone.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 pub struct ShellUninstallInput {}
@@ -188,6 +198,8 @@ fn installed_app(dir: &Path) -> Option<PathBuf> {
 struct Plan {
     dll: PathBuf,
     app: PathBuf,
+    /// The preview pane's DLL, when there is one.
+    preview: Option<PathBuf>,
 }
 
 /// `own_app` is the desktop app's own exe, when it is the one asking (the settings page).
@@ -204,13 +216,25 @@ fn plan(
     let dll = match &input.dll {
         Some(d) => absolute(d.clone()),
         None => dir
-            .and_then(crate::shell::default_dll)
+            .and_then(|d| crate::shell::default_dll(d, Dll::Menu))
             .ok_or_else(|| missing("beezip_shell DLL", "--dll"))?,
     };
     if !dll.is_file() {
         return Err(CmdError::not_found(format!(
             "the menu's DLL, {}, isn't there",
             dll.display()
+        )));
+    }
+    let preview = match &input.preview_dll {
+        Some(p) => Some(absolute(p.clone())),
+        None => dll
+            .parent()
+            .and_then(|d| crate::shell::default_dll(d, Dll::Preview)),
+    };
+    if let Some(p) = preview.as_ref().filter(|p| !p.is_file()) {
+        return Err(CmdError::not_found(format!(
+            "the preview pane's DLL, {}, isn't there",
+            p.display()
         )));
     }
     let app = match &input.app {
@@ -226,7 +250,7 @@ fn plan(
             app.display()
         )));
     }
-    Ok(Plan { dll, app })
+    Ok(Plan { dll, app, preview })
 }
 
 /// The first Windows 11 build. Windows 10 keeps the classic menu under `auto` (docs/M4.md §5.3).
@@ -337,7 +361,7 @@ pub(crate) fn install(
     shell: &ShellConfig,
     own_app: Option<&Path>,
 ) -> Result<ShellInstallOutput, CmdError> {
-    use crate::shell::{classic, files, mirror, package, system};
+    use crate::shell::{classic, files, mirror, package, preview, system};
 
     let mode = input.mode.unwrap_or_default();
     if input.dev == Some(true) && mode == InstallMode::Classic {
@@ -357,6 +381,8 @@ pub(crate) fn install(
                 mode: Some(mode.into()),
                 hidden: hidden.clone(),
                 cascade: shell.cascade,
+                preview: shell.preview,
+                preview_dll: plan.preview.clone(),
                 log: false,
             },
         )
@@ -407,7 +433,29 @@ pub(crate) fn install(
             actions.push(format!("removed Windows 11's menu ({})", old.full_name));
         }
     }
-    actions.extend(files::clean(hive, external, Some(&plan.dll))?);
+    // The preview pane (docs/M16.md §4.1): its class, and with `[shell] preview` the file types.
+    // Without its DLL there's nothing to point them at, and an older one goes below.
+    match &plan.preview {
+        Some(dll) => actions.extend(preview::register(hive, dll, shell.preview)?),
+        None => {
+            actions.extend(preview::unregister(hive)?);
+            actions.push(format!(
+                "didn't register the preview pane's handler: there's no beezip_preview DLL \
+                 beside {}",
+                plan.dll.display()
+            ));
+        }
+    }
+    let keep: Vec<&Path> = std::iter::once(plan.dll.as_path())
+        .chain(plan.preview.as_deref())
+        .collect();
+    let mut cleaned: Vec<&Path> = Vec::new();
+    for dir in keep.iter().filter_map(|d| d.parent()) {
+        if !cleaned.iter().any(|c| crate::shell::same_path(c, dir)) {
+            actions.extend(files::clean(hive, dir, &keep)?);
+            cleaned.push(dir);
+        }
+    }
     Ok(ShellInstallOutput {
         status: status(hive)?,
         actions,
@@ -417,13 +465,16 @@ pub(crate) fn install(
 
 #[cfg(windows)]
 pub(crate) fn uninstall(hive: &Hive) -> Result<ShellUninstallOutput, CmdError> {
-    use crate::shell::{classic, files, mirror, package};
+    use crate::shell::{classic, files, mirror, package, preview};
 
     // The DLLs' folders, from what was registered, before it goes.
     let packages = package::find(hive)?;
+    let saved = mirror::read(hive);
     let dirs: Vec<PathBuf> = [
         classic::read(hive).and_then(|k| k.dll),
-        mirror::read(hive).and_then(|m| m.dll),
+        preview::read(hive).and_then(|k| k.dll),
+        saved.as_ref().and_then(|m| m.dll.clone()),
+        saved.as_ref().and_then(|m| m.preview_dll.clone()),
     ]
     .into_iter()
     .flatten()
@@ -441,11 +492,12 @@ pub(crate) fn uninstall(hive: &Hive) -> Result<ShellUninstallOutput, CmdError> {
         package::remove(hive, &p.full_name)?;
         actions.push(format!("removed Windows 11's menu ({})", p.full_name));
     }
+    actions.extend(preview::unregister(hive)?);
     if mirror::remove(hive)? {
         actions.push("removed the menu's settings".into());
     }
     for dir in dirs {
-        actions.extend(files::clean(hive, &dir, None)?);
+        actions.extend(files::clean(hive, &dir, &[])?);
     }
     Ok(ShellUninstallOutput { actions })
 }
@@ -487,11 +539,11 @@ mod tests {
             ..ShellInstallInput::default()
         };
         let shell = ShellConfig {
-            cascade: true,
             items: ShellItems {
                 test: false,
                 ..ShellItems::default()
             },
+            ..ShellConfig::default()
         };
         let out = install(&hive, input.clone(), &shell, None).unwrap();
         assert_eq!(out.fallback, None);
@@ -530,6 +582,125 @@ mod tests {
         let _ = windows_registry::CURRENT_USER.remove_tree(hive.base());
     }
 
+    /// The preview pane (docs/M16.md §4.1): `shell install` registers its DLL on the types
+    /// BeeZip associates, but not on one another app previews; `[shell] preview` takes the
+    /// types' keys away and puts them back; clean-up keeps both registered DLLs and deletes an
+    /// older preview DLL; `shell uninstall` removes it all.
+    #[test]
+    fn the_preview_pane_follows_its_switch() {
+        use windows_registry::CURRENT_USER;
+
+        let hive = Hive::test("install-preview");
+        let (dir, input) = layout();
+        let preview = dir.path().join("beezip_preview_0.1.0.dll");
+        let old = dir.path().join("beezip_preview_0.0.9.dll");
+        for f in [&preview, &old] {
+            std::fs::write(f, "").unwrap();
+        }
+        let other = "{11111111-2222-3333-4444-555555555555}";
+        let rar = r"Classes\.rar\ShellEx\{8895b1c6-b41f-4c1c-a562-0d564250836f}";
+        CURRENT_USER
+            .create(hive.key(rar))
+            .unwrap()
+            .set_string("", other)
+            .unwrap();
+        let input = ShellInstallInput {
+            mode: Some(InstallMode::Classic),
+            ..input
+        };
+        let explicit = ShellInstallInput {
+            preview_dll: Some(preview.clone()),
+            ..input.clone()
+        };
+        let out = install(&hive, explicit, &ShellConfig::default(), None).unwrap();
+        assert!(!old.exists() && preview.is_file(), "{:?}", out.actions);
+        let p = out.status.preview.as_ref().unwrap();
+        assert!(p.on && p.dll_exists);
+        assert_eq!(p.dll.as_deref(), Some(&*preview));
+        let all = crate::associations::windows().len();
+        assert_eq!(p.covered.len(), all - 1);
+        assert_eq!(p.skipped.len(), 1, "{:?}", p.skipped);
+        assert_eq!((&*p.skipped[0].ext, &*p.skipped[0].handler), ("rar", other));
+        assert!(out.status.problems.is_empty(), "{:?}", out.status.problems);
+        let mirror = crate::shell::mirror::read(&hive).unwrap();
+        assert!(mirror.preview);
+        assert_eq!(mirror.preview_dll.as_deref(), Some(&*preview));
+
+        // Off: the types' keys go; the class stays, and a repair (finding the DLL beside the
+        // menu's by itself) keeps them off.
+        let off = ShellConfig {
+            preview: false,
+            ..ShellConfig::default()
+        };
+        let actions = crate::shell::follow(&hive, &off).unwrap();
+        assert!(
+            actions
+                .iter()
+                .any(|a| a.starts_with("took BeeZip's preview off")),
+            "{actions:?}"
+        );
+        assert!(!crate::shell::mirror::read(&hive).unwrap().preview);
+        let out = install(&hive, input.clone(), &off, None).unwrap();
+        let p = out.status.preview.as_ref().unwrap();
+        assert!(!p.on && p.covered.is_empty() && p.dll.as_deref() == Some(&*preview));
+        assert!(out.status.problems.is_empty(), "{:?}", out.status.problems);
+
+        // On again.
+        let actions = crate::shell::follow(&hive, &ShellConfig::default()).unwrap();
+        assert!(
+            actions
+                .iter()
+                .any(|a| a.starts_with("showed archive contents")),
+            "{actions:?}"
+        );
+        let s = status(&hive).unwrap();
+        assert_eq!(s.preview.as_ref().unwrap().covered.len(), all - 1);
+
+        // A DLL that has gone is a problem the status names.
+        std::fs::rename(&preview, dir.path().join("moved.dll")).unwrap();
+        let s = status(&hive).unwrap();
+        assert_eq!(s.problems.len(), 1, "{:?}", s.problems);
+        assert!(
+            s.problems[0].contains("preview pane's DLL"),
+            "{:?}",
+            s.problems
+        );
+        std::fs::rename(dir.path().join("moved.dll"), &preview).unwrap();
+
+        let out = uninstall(&hive).unwrap();
+        assert!(
+            out.actions
+                .iter()
+                .any(|a| a == "removed the preview pane's handler"),
+            "{:?}",
+            out.actions
+        );
+        assert!(!preview.exists(), "the preview's DLL goes too");
+        assert!(status(&hive).unwrap().preview.is_none());
+        let left = CURRENT_USER.open(hive.key(rar)).unwrap();
+        assert_eq!(left.get_string("").unwrap(), other, "another app's stays");
+        let _ = CURRENT_USER.remove_tree(hive.base());
+    }
+
+    #[test]
+    fn a_preview_dll_given_must_be_there() {
+        let (dir, input) = layout();
+        let input = ShellInstallInput {
+            mode: Some(InstallMode::Classic),
+            preview_dll: Some(dir.path().join("beezip_preview_9.dll")),
+            ..input
+        };
+        let hive = Hive::test("install-preview-missing");
+        let err = install(&hive, input, &ShellConfig::default(), None).unwrap_err();
+        assert_eq!(err.code, ErrorCode::NotFound);
+        assert!(
+            err.message.contains("preview pane's DLL"),
+            "{}",
+            err.message
+        );
+        assert_eq!(crate::shell::mirror::read(&hive), None, "nothing written");
+    }
+
     /// The Store copy (docs/M12.md §3.2, §4): its status is the package's menu, an installed
     /// copy's classic menu is another copy, and `follow` writes the mirror the package's DLL
     /// reads though no menu is registered in it.
@@ -554,14 +725,22 @@ mod tests {
             assert!(s.classic.is_none() && s.package.is_none() && s.problems.is_empty());
             assert!(s.others.is_empty(), "{:?}", s.others);
             let shell = ShellConfig {
-                cascade: true,
                 items: ShellItems {
                     add_7z: false,
                     ..ShellItems::default()
                 },
+                ..ShellConfig::default()
             };
             crate::shell::follow(&hive, &shell).unwrap();
             assert_eq!(status(&hive).unwrap().hidden, [beezip_menu::Item::Add7z]);
+            // The package's preview reads the switch from the mirror (docs/M16.md §4.2).
+            assert!(crate::shell::mirror::read(&hive).unwrap().preview);
+            let off = ShellConfig {
+                preview: false,
+                ..shell
+            };
+            crate::shell::follow(&hive, &off).unwrap();
+            assert!(!crate::shell::mirror::read(&hive).unwrap().preview);
         }
 
         // An installed copy's classic menu, which the package sees in the real HKCU.

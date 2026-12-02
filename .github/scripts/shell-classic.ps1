@@ -1,7 +1,11 @@
 # Explorer's classic menu end to end on the runner (docs/M4.md §10): `beezip shell install` with
 # the debug DLL and the stub app, the shell's own menu for a fixture zip (menu_dump, which builds
 # it as Explorer does), a click on "Test archive", and `beezip shell uninstall` leaving nothing.
-# Needs `cargo build -p beezip-cli -p beezip-shell --examples` first (CI runs it).
+# The preview pane's handler (docs/M16.md §4.1) is installed beside it: Windows' association
+# lookup (AssocQueryString) must find its class for .zip and .bhive, and after uninstalling
+# nothing of it may be left.
+# Needs `cargo build -p beezip-cli -p beezip-shell -p beezip-preview --examples` first (CI runs
+# it).
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)   # menu_dump writes UTF-8
 function Fail([string]$message) { Write-Host "::error::$message"; exit 1 }
@@ -12,17 +16,40 @@ $beezip = Join-Path $debug 'beezip.exe'
 $dll = Join-Path $debug 'beezip_shell.dll'
 # `cargo test` builds the DLL into deps\ without copying it up, and a later build may find it fresh.
 if (-not (Test-Path $dll)) { $dll = Join-Path $debug 'deps\beezip_shell.dll' }
+$previewDll = Join-Path $debug 'beezip_preview.dll'
+if (-not (Test-Path $previewDll)) { $previewDll = Join-Path $debug 'deps\beezip_preview.dll' }
 $stub = Join-Path $debug 'examples\stub_app.exe'
 $dump = Join-Path $debug 'examples\menu_dump.exe'
 $zip = Join-Path $root 'tests\fixtures\thirdparty\7z-deflate.zip'
-foreach ($f in $beezip, $dll, $stub, $dump, $zip) { if (-not (Test-Path $f)) { Fail "$f is missing" } }
+foreach ($f in $beezip, $dll, $previewDll, $stub, $dump, $zip) { if (-not (Test-Path $f)) { Fail "$f is missing" } }
+
+# beezip_menu::clsid::PREVIEW, and IPreviewHandler's key under a type's ShellEx.
+$preview = '{E8CB361A-58FE-4DD5-9D4F-524E333B737F}'
+$previewKey = '{8895b1c6-b41f-4c1c-a562-0d564250836f}'
+Add-Type -Namespace BeeZipCi -Name Assoc -MemberDefinition @'
+[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+public static extern int AssocQueryString(int flags, int str, string assoc, string extra, System.Text.StringBuilder outBuffer, ref uint size);
+'@
+# The preview handler Windows finds for `$ext` (ASSOCF_NONE, ASSOCSTR_SHELLEXTENSION), or ''.
+function PreviewOf([string]$ext) {
+  $out = [Text.StringBuilder]::new(256)
+  [uint32]$size = $out.Capacity
+  $hr = [BeeZipCi.Assoc]::AssocQueryString(0, 16, $ext, $previewKey, $out, [ref]$size)
+  if ($hr -ne 0) { return '' }
+  $out.ToString()
+}
 $env:BEEZIP_STUB_OUT = Join-Path $env:RUNNER_TEMP 'beezip-stub'
 New-Item -ItemType Directory -Force $env:BEEZIP_STUB_OUT | Out-Null
 
-& $beezip shell install --mode classic --dll $dll --app $stub
+& $beezip shell install --mode classic --dll $dll --preview-dll $previewDll --app $stub
 if ($LASTEXITCODE) { Fail "shell install failed: exit $LASTEXITCODE" }
 & $beezip shell status
 if ($LASTEXITCODE) { Fail "shell status failed: exit $LASTEXITCODE" }
+foreach ($ext in '.zip', '.bhive') {
+  $found = PreviewOf $ext
+  if ($found -ne $preview) { Fail "Windows finds '$found' as $ext's preview handler, not BeeZip's $preview" }
+}
+Write-Host "Windows finds BeeZip's preview for .zip and .bhive"
 
 # COM ignores per-user classes in an elevated process (checked on Windows 10), and the runner is
 # an administrator. Explorer runs unelevated, so there the HKCU class is used. Here a copy of the
@@ -63,7 +90,10 @@ try {
 & $beezip shell uninstall
 if ($LASTEXITCODE) { Fail "shell uninstall failed: exit $LASTEXITCODE" }
 $hkcu = [Microsoft.Win32.Registry]::CurrentUser
-foreach ($key in 'Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', $class, 'Software\BeeZip\Shell') {
+foreach ($key in 'Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', $class, 'Software\BeeZip\Shell', "Software\Classes\CLSID\$preview", "Software\Classes\.bhive") {
   if ($hkcu.OpenSubKey($key)) { Fail "shell uninstall left HKCU\$key" }
 }
+foreach ($ext in '.zip', '.bhive') { if ((PreviewOf $ext) -eq $preview) { Fail "Windows still finds BeeZip's preview for $ext" } }
+$list = $hkcu.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\PreviewHandlers')
+if ($list -and $null -ne $list.GetValue($preview)) { Fail "shell uninstall left BeeZip in Windows' list of preview handlers" }
 Write-Host 'shell uninstall left no keys'

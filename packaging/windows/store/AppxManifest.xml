@@ -5,8 +5,9 @@
 
   `cargo xtask dist` fills in the placeholders (store.rs): the identity Partner Center assigned
   to the product (`beezip_commands::shell::store`), the version in four parts with the last 0,
-  the menu DLL's file name, the Store root's class, and one file type association per extension
-  the installer associates, from formats.list.
+  the menu's and the preview's DLLs' file names, the Store root's and the Store preview's
+  classes, and one file type association per extension the installer associates, from
+  formats.list, each naming the preview as its desktop2:DesktopPreviewHandler.
   - Virtualization is left on (decision 1): Microsoft keeps the capability that turns it off for
     games. %TEMP% isn't virtualized, and folders that already exist in AppData are written in
     place.
@@ -17,6 +18,11 @@
     process, since a second BeeZip.exe hands its request to the first.
   - The menu is the same DLL the installer has, under its own class, the Store root: one verb
     for files and one for folders, as in the sparse package.
+  - The preview pane's handler is the installer's DLL too, under its own class, the Store
+    preview (docs/M16.md §4.2). SystemSurrogate="PreviewHost" runs it in Windows' preview host,
+    prevhost.exe, as the installer's runs; that attribute is the base com namespace's, since in
+    com3's the association's Clsid keyref fails. Every association names it, so Explorer uses it
+    whether or not BeeZip opens the type by default.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -24,9 +30,10 @@
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
-  IgnorableNamespaces="uap uap5 rescap com desktop4 desktop5">
+  IgnorableNamespaces="uap uap5 rescap com desktop2 desktop4 desktop5">
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>BeeZip</DisplayName>
@@ -52,6 +59,9 @@
           <com:ComServer>
             <com:SurrogateServer DisplayName="BeeZip's Explorer menu">
               <com:Class Id="{{CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
+            </com:SurrogateServer>
+            <com:SurrogateServer DisplayName="BeeZip archive preview" SystemSurrogate="PreviewHost">
+              <com:Class Id="{{PREVIEW_CLSID}}" Path="{{PREVIEW_DLL}}" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>

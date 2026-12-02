@@ -1,7 +1,8 @@
 # The portable copy (xtask/src/dist/portable.rs): the zip holds exactly BeeZip.exe, bin\beezip.exe,
-# this version's Explorer menu DLL, README.txt and the licenses; with -Subject, every program in
-# it is signed by that signer (with -Timestamped, timestamped too); and its CLI runs from the
-# unzipped folder. Unzipped with Windows' own Expand-Archive, as Explorer's Extract All would.
+# this version's Explorer menu DLL and preview pane DLL, README.txt and the licenses; with
+# -Subject, every program in it is signed by that signer (with -Timestamped, timestamped too); and
+# its CLI runs from the unzipped folder. Unzipped with Windows' own Expand-Archive, as Explorer's
+# Extract All would.
 #
 # Usage: portable.ps1 <BeeZip_V_x64-portable.zip> [-Subject <the signer's subject>] [-Timestamped]
 param(
@@ -20,7 +21,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ("beezip-portable-" + [Guid]::NewGu
 
 try {
   Expand-Archive -LiteralPath $zipFile.FullName -DestinationPath $work
-  $want = @('BeeZip.exe', 'bin\beezip.exe', "beezip_shell_$version.dll", 'README.txt', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md')
+  $want = @('BeeZip.exe', 'bin\beezip.exe', "beezip_shell_$version.dll", "beezip_preview_$version.dll", 'README.txt', 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md')
   $have = @(Get-ChildItem -LiteralPath $work -Recurse -File | ForEach-Object { $_.FullName.Substring($work.Length + 1) })
   $missing = @($want | Where-Object { $_ -notin $have })
   $extra = @($have | Where-Object { $_ -notin $want })

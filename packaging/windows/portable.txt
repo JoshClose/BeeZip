@@ -5,8 +5,9 @@ runtime, which Windows 10 and 11 have.
 
 - The command line is bin\beezip.exe. Add the bin folder to your PATH to type `beezip`
   anywhere; `beezip --help` lists its commands.
-- Explorer's right-click menu: Settings > Explorer menu > Install. The menu runs BeeZip from
-  this folder, so remove it there before you move or delete the folder.
+- Explorer's right-click menu, and archives in its preview pane: Settings > Explorer menu >
+  Install. Both run BeeZip from this folder, so remove them there before you move or delete
+  the folder.
 - Settings are kept in %APPDATA%\BeeZip\config.toml, outside this folder.
 - Updates: once a day BeeZip asks GitHub for a newer version, and when there is one it shows a
   banner with a link to download it (Settings turns the check off). To update, close BeeZip and

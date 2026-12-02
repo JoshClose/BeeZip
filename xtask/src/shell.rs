@@ -1,14 +1,16 @@
 //! `cargo xtask shell [--mode classic|modern] [--remove]`: this tree's Explorer menu, for the
 //! developer (docs/M4.md §9).
 //!
-//! 1. It builds the DLL, the CLI and `beezip-desktop` (debug).
-//! 2. It copies the DLL to `target/shell/beezip_shell_<n>.dll`, a new name each time, so a
-//!    rebuild never fights the copy an Explorer window (or the surrogate) still has loaded.
+//! 1. It builds the menu's DLL, the preview pane's, the CLI and `beezip-desktop` (debug).
+//! 2. It copies the DLLs to `target/shell/beezip_shell_<n>.dll` and
+//!    `target/shell/beezip_preview_<n>.dll`, new names each time, so a rebuild never fights the
+//!    copy an Explorer window, the surrogate or the preview host still has loaded.
 //! 3. For `--mode modern`, it writes the package's manifest, naming that copy, and its logos to
 //!    `target/shell/sparse/`.
-//! 4. It runs `beezip shell install` with that copy and `target/debug/beezip-desktop.exe`, which
-//!    deletes the older copies it can. `modern` registers the unsigned package under Developer
-//!    Mode (`--dev`), with `target/shell` as its external location.
+//! 4. It runs `beezip shell install` with those copies and `target/debug/beezip-desktop.exe`,
+//!    which deletes the older copies it can. `modern` registers the unsigned package under
+//!    Developer Mode (`--dev`), with `target/shell` as its external location. The preview pane's
+//!    handler is registered under HKCU either way (docs/M16.md §4.1).
 //!
 //! `--remove` runs `beezip shell uninstall`. A click starts the debug app, which needs
 //! `pnpm dev` serving the page.
@@ -38,7 +40,7 @@ pub fn run(mode: Mode, remove: bool) -> anyhow::Result<()> {
         return beezip(&cli, &["shell", "uninstall"]);
     }
 
-    println!("building the DLL, the CLI and beezip-desktop (debug)");
+    println!("building the DLLs, the CLI and beezip-desktop (debug)");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(&root)
@@ -47,6 +49,8 @@ pub fn run(mode: Mode, remove: bool) -> anyhow::Result<()> {
             "--locked",
             "-p",
             "beezip-shell",
+            "-p",
+            "beezip-preview",
             "-p",
             "beezip-cli",
         ])
@@ -66,9 +70,25 @@ pub fn run(mode: Mode, remove: bool) -> anyhow::Result<()> {
     let dll = dir.join(&name);
     std::fs::copy(debug.join("beezip_shell.dll"), &dll)
         .with_context(|| format!("copying the DLL to {}", dll.display()))?;
+    let preview = dir.join(format!("beezip_preview_{n}.dll"));
+    std::fs::copy(debug.join("beezip_preview.dll"), &preview)
+        .with_context(|| format!("copying the preview's DLL to {}", preview.display()))?;
     let app = debug.join("beezip-desktop.exe");
-    let (dll, app) = (dll.to_string_lossy(), app.to_string_lossy());
-    let mut args = vec!["shell", "install", "--dll", &dll, "--app", &app];
+    let (dll, preview, app) = (
+        dll.to_string_lossy(),
+        preview.to_string_lossy(),
+        app.to_string_lossy(),
+    );
+    let mut args = vec![
+        "shell",
+        "install",
+        "--dll",
+        &dll,
+        "--preview-dll",
+        &preview,
+        "--app",
+        &app,
+    ];
     let sparse = dir.join("sparse");
     let sparse_text = sparse.to_string_lossy();
     match mode {
