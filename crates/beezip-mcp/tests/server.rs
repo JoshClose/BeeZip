@@ -973,6 +973,89 @@ async fn bhive_is_made_described_and_recovered() {
     assert_eq!(output(&r)["total"], 3);
 }
 
+/// Recovery data through the tools (docs/M17.md §5): asked for on create, added later, and a
+/// damaged archive tested and mended beside itself, under the root.
+#[tokio::test]
+async fn bhive_recovery_data_is_made_tested_and_mended() {
+    let (_dir, root) = sandbox();
+    let h = connect(rooted(&root), TestClient::new(), false).await;
+    let src = root.join("src");
+    std::fs::create_dir(&src).unwrap();
+    // Bytes no compressor shrinks, so a quarter of the way in is a cell.
+    let mut x = 0x9e37_79b9_7f4a_7c15_u64;
+    let noise: Vec<u8> = (0..60_000)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 32) as u8
+        })
+        .collect();
+    std::fs::write(src.join("a.bin"), noise).unwrap();
+    let archive = root.join("a.bhive");
+    let r = h
+        .client
+        .call_tool(call(
+            "archive_create",
+            json!({ "output": archive, "inputs": [src], "recovery_data": "3%" }),
+        ))
+        .await
+        .unwrap();
+    output(&r);
+    let whole = std::fs::read(&archive).unwrap();
+    let r = h
+        .client
+        .call_tool(call("archive_info", json!({ "archive": archive })))
+        .await
+        .unwrap();
+    assert_eq!(output(&r)["recovery_data"]["amount"], "3%");
+
+    let mut bytes = whole.clone();
+    bytes[whole.len() / 4] ^= 0x5a;
+    std::fs::write(&archive, &bytes).unwrap();
+    let r = h
+        .client
+        .call_tool(call("archive_test", json!({ "archive": archive })))
+        .await
+        .unwrap();
+    let (code, message) = error(&r);
+    assert_eq!(code, "Corrupt");
+    assert!(
+        message.contains("the recovery data can mend it"),
+        "{message}"
+    );
+    let details = &r.structured_content.as_ref().unwrap()["details"];
+    assert_eq!(details["recovery_data"]["mendable"], true, "{details}");
+    let r = h
+        .client
+        .call_tool(call("archive_repair", json!({ "archive": archive })))
+        .await
+        .unwrap();
+    assert_eq!(output(&r)["mended"]["blocks"], 1);
+    assert!(std::fs::read(root.join("a (repaired).bhive")).unwrap() == whole);
+
+    // Added to an archive made without it.
+    let plain = root.join("plain.bhive");
+    let r = h
+        .client
+        .call_tool(call(
+            "archive_create",
+            json!({ "output": plain, "inputs": [src] }),
+        ))
+        .await
+        .unwrap();
+    output(&r);
+    let r = h
+        .client
+        .call_tool(call(
+            "archive_recovery_data",
+            json!({ "archive": plain, "amount": "5%" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(output(&r)["recovery_data"]["amount"], "5%");
+}
+
 /// MCP never signs, touches no device and makes no recovery key; it lists the ways into an
 /// encrypted `.bhive` and checks signatures (docs/M14.md decisions 15 and 27).
 #[tokio::test]

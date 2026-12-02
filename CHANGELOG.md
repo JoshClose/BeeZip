@@ -61,8 +61,8 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   beside the level (Off, 1, 3, 5 or 10 %), or with `--recovery-data 3%` (or a size, such as
   `50MiB`) on `create`, `convert` and `compact`. `[bhive] recovery_data` in the settings makes
   it the default.
-- **3 % mends up to 128 separate damaged places,** or a run of damage as long as the recovery
-  data itself, and takes a few percent longer to make. `info`, and the app's details, say how
+- **3 % mends up to 128 separate damaged places,** or one run of damage 3 % of the archive
+  long (at least 64 KiB), and takes a few percent longer to make. `info`, and the app's details, say how
   much an archive has and what it mends.
 - **Test says whether it can mend what it finds.** Damage to the files still fails the test,
   and the message ends with what the recovery data can do: "damaged in 2 places (480.0 KiB),

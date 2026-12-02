@@ -156,6 +156,6 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ArchiveVersions>()
         .register::<ArchiveCompact>()
         .register::<ArchiveRepair>()
-        // M17 (docs/M17.md §7): hidden until its PRs build it.
+        // M17 (docs/M17.md §7).
         .register::<ArchiveRecoveryData>();
 }

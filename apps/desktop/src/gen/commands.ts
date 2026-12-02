@@ -2182,7 +2182,8 @@ blocks: number,
  */
 bytes: number,
 /**
- * Blocks of the recovery data itself that were damaged, written again.
+ * Blocks of the recovery data itself that were damaged (its blocks, and the copies of its
+ * head and checksums), written again.
  */
 recovery_blocks: number,
 /**
@@ -2364,7 +2365,8 @@ damaged: boolean,
  */
 mendable: boolean,
 /**
- * Damaged blocks, of the archive's bytes and of the recovery data's.
+ * Damaged blocks, of the archive's bytes and of the recovery data's (its blocks, and the
+ * copies of its head and checksums).
  */
 blocks: number,
 /**

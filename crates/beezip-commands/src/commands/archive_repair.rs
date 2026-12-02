@@ -225,6 +225,19 @@ fn repair(
             (None, _) => MendTo::Beside,
         };
         let done = parity::mend(path, &to, cx)?;
+        // Blocks that read when checked and not when mended: nothing was written.
+        if done.mended.is_empty() {
+            return Err(CmdError::new(
+                ErrorCode::Corrupt,
+                format!(
+                    "{} is {}, and the recovery data couldn't mend it after all: more of it \
+                     failed to read as it was mended. Nothing was written",
+                    input.archive.display(),
+                    damage_text(check)
+                ),
+            )
+            .with_details(details(None)));
+        }
         target = done.out.clone();
         let mut m = MendOutput::of(&done);
         // Shown as the input gave the archive's path.

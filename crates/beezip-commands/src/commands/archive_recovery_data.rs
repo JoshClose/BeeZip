@@ -86,7 +86,8 @@ pub struct RecoveryDataCheck {
     pub damaged: bool,
     /// Every damaged part can be mended: `repair` mends it.
     pub mendable: bool,
-    /// Damaged blocks, of the archive's bytes and of the recovery data's.
+    /// Damaged blocks, of the archive's bytes and of the recovery data's (its blocks, and the
+    /// copies of its head and checksums).
     pub blocks: u32,
     /// The damaged blocks' bytes, of the archive's.
     pub bytes: u64,
@@ -103,7 +104,7 @@ impl From<&CheckReport> for RecoveryDataCheck {
             blocks: report
                 .damage
                 .iter()
-                .map(|d| d.data_blocks + d.recovery_blocks)
+                .map(|d| d.data_blocks + d.recovery_blocks + d.copies)
                 .sum(),
             bytes: report.damage.iter().map(|d| d.bytes).sum(),
             unmendable_parts: report.damage.iter().filter(|d| !d.mendable).count() as u32,
@@ -120,7 +121,8 @@ pub struct MendOutput {
     pub blocks: u32,
     /// Their bytes.
     pub bytes: u64,
-    /// Blocks of the recovery data itself that were damaged, written again.
+    /// Blocks of the recovery data itself that were damaged (its blocks, and the copies of its
+    /// head and checksums), written again.
     #[serde(default)]
     pub recovery_blocks: u32,
     /// Parts with more damage than their recovery data mends, left as they were.
@@ -133,7 +135,11 @@ impl MendOutput {
             out: report.out.clone(),
             blocks: report.mended.iter().map(|d| d.data_blocks).sum(),
             bytes: report.mended.iter().map(|d| d.bytes).sum(),
-            recovery_blocks: report.mended.iter().map(|d| d.recovery_blocks).sum(),
+            recovery_blocks: report
+                .mended
+                .iter()
+                .map(|d| d.recovery_blocks + d.copies)
+                .sum(),
             unmendable_parts: report.unmendable.len() as u32,
         }
     }
@@ -144,6 +150,16 @@ pub(crate) fn setting(input: Option<&str>) -> Result<Option<Setting>, CmdError> 
     input
         .map(|s| s.parse::<Setting>().map_err(CmdError::from))
         .transpose()
+}
+
+/// `recovery_data` for a new archive, split into volumes or not. Recovery data is written only
+/// to a `.bhive` in one file, so the config's default leaves a split one out; an amount asked
+/// for is refused by the writer, saying so.
+pub(crate) fn for_new(input: Option<&str>, split: bool) -> Result<Option<Setting>, CmdError> {
+    Ok(match setting(input)? {
+        None if split => Some(Setting::Off),
+        given => given,
+    })
 }
 
 /// Whether `path` starts as a `.bhive` does. Only a `.bhive` holds recovery data, and looking
@@ -301,8 +317,7 @@ pub struct ArchiveRecoveryData;
 impl Command for ArchiveRecoveryData {
     const NAME: &'static str = "archive.recovery_data";
     const EFFECT: Effect = Effect::Destructive;
-    // Shown once it is built (docs/M17.md §7).
-    const SURFACES: Surfaces = Surfaces::NONE;
+    const SURFACES: Surfaces = Surfaces::ALL;
     const CLI: Option<CliSpec> = Some(CliSpec {
         name: "recovery-data",
         aliases: &[],
