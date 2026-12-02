@@ -60,6 +60,7 @@ pub use archive_info::{
 pub use archive_list::{ArchiveList, ArchiveListInput, ArchiveListOutput};
 pub use archive_protect::{ArchiveProtect, ArchiveProtectInput, ArchiveProtectOutput};
 pub use archive_protection::{ArchiveProtection, ArchiveProtectionInput, ArchiveProtectionOutput};
+pub(crate) use archive_recovery_data::hint as recovery_hint;
 pub use archive_recovery_data::{
     ArchiveRecoveryData, ArchiveRecoveryDataInput, ArchiveRecoveryDataOutput, MendOutput,
     RecoveryDataCheck, RecoveryDataInfo,

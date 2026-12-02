@@ -53,6 +53,35 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 - **Older BeeZip reads them.** BeeZip 0.8 and 0.9 open an edited `.bhive` at its current
   version; after an edit cut short, they list what's left with `--recover`.
 
+### Recovery data
+
+- **A `.bhive` can carry recovery data,** from which BeeZip rebuilds damaged parts of the
+  archive byte for byte, as WinRAR's recovery record does: a bad sector, a copy with a bad spot
+  or a damaged download then costs nothing. It's off unless you ask for it: in New archive,
+  beside the level (Off, 1, 3, 5 or 10 %), or with `--recovery-data 3%` (or a size, such as
+  `50MiB`) on `create`, `convert` and `compact`. `[bhive] recovery_data` in the settings makes
+  it the default.
+- **3 % mends up to 128 separate damaged places,** or a run of damage as long as the recovery
+  data itself, and takes a few percent longer to make. `info`, and the app's details, say how
+  much an archive has and what it mends.
+- **Test says whether it can mend what it finds.** Damage to the files still fails the test,
+  and the message ends with what the recovery data can do: "damaged in 2 places (480.0 KiB),
+  and the recovery data can mend it". Damage only in bytes no file uses passes, with a warning.
+  An extraction that runs into damage says the archive has recovery data.
+- **Repair mends it** (`beezip repair`, or **Repair…** in the app) into a new file beside the
+  archive, `name (repaired).bhive`, leaving the damaged one as it was; `--in-place` mends it
+  where it is, and `--to` writes it elsewhere. Afterwards it's the archive as it was written.
+  Repair still cuts back an edit that was cut short, after mending.
+- **Add it later:** `beezip recovery-data A.bhive 3%`, or **Add recovery data…** in the app,
+  gives it to an archive made without it, or more of it. It needs no password and keeps the
+  signatures and versions. Each edit in place covers what it adds at the archive's amount;
+  compacting writes it again, or takes it out with `--recovery-data off`.
+- **Older BeeZip reads these archives** as if the recovery data weren't there: 0.8 and 0.9 open,
+  test and extract them.
+- **Assistants too:** the MCP server's `archive_create`, `archive_convert` and `archive_compact`
+  take `recovery_data`, `archive_test` and `archive_info` report it, and `archive_repair` and
+  `archive_recovery_data` use it.
+
 ### Explorer's preview pane
 
 - **Select an archive with Explorer's preview pane open (Alt+P) and BeeZip shows what's

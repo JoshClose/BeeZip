@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use beezip_core::{Selection, TestSink};
+use beezip_core::{Selection, TestSink, format::bhive::parity};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -8,8 +8,9 @@ use ts_rs::TS;
 
 use crate::{
     Access, CliSpec, CmdError, Command, Effect, ErrorCode, JobCtx,
-    commands::ArchiveProtectionOutput,
+    commands::archive_recovery_data::{checked, damage_text, is_bhive, way_out},
     commands::util::open_archive,
+    commands::{ArchiveProtectionOutput, RecoveryDataCheck},
     crypt::SignatureReport,
     protect,
     wire::{NameEncoding, Secret, human_size},
@@ -115,6 +116,21 @@ impl Command for ArchiveTest {
         if let Some(sigs) = &out.signatures {
             text.push_str(&protect::signatures_text(sigs));
         }
+        // Every entry read whole, so any damage is in bytes none of them uses.
+        match &out.recovery_data {
+            Some(c) if c.damaged => text.push_str(&format!(
+                "\n  warning: {} that no entry uses; {}",
+                damage_text(c),
+                way_out(c, &out.archive)
+            )),
+            Some(c) if c.info.uncovered > 0 => text.push_str(&format!(
+                "\n  recovery data: no damage found, in all but {} (written by a BeeZip without \
+                 recovery data)",
+                human_size(c.info.uncovered)
+            )),
+            Some(_) => text.push_str("\n  recovery data: no damage found"),
+            None => {}
+        }
         Some(text)
     }
 }
@@ -126,14 +142,29 @@ pub(crate) fn test(
     verify: bool,
     cx: &mut JobCtx,
 ) -> Result<ArchiveTestOutput, CmdError> {
+    let path = crate::commands::util::absolute(&input.archive);
+    // A .bhive's damage is read against its recovery data, when it has some, which says
+    // whether `repair` mends it (docs/M17.md §5).
+    let bhive = is_bhive(&path);
+    let check = |e: CmdError, cx: &mut JobCtx| -> CmdError {
+        if !bhive || e.code != ErrorCode::Corrupt {
+            return e;
+        }
+        match parity::check(&path, cx) {
+            Ok(Some(report)) => checked(e, &RecoveryDataCheck::from(&report), &input.archive),
+            _ => e,
+        }
+    };
     let wanted = protect::wanted(input.require_signer.as_deref().unwrap_or_default(), cx)?;
-    let mut opened = open_archive(
+    let mut opened = match open_archive(
         &input.archive,
         input.password.as_ref(),
         crate::commands::util::Opening::new(input.name_encoding, input.recover).at(input.version),
         cx,
-    )?;
-    let path = crate::commands::util::absolute(&input.archive);
+    ) {
+        Ok(opened) => opened,
+        Err(e) => return Err(check(e, cx)),
+    };
     let (protection, signatures) = protect::security(&path, &mut *opened.reader, cx)?;
     protect::require(
         protect::signatures_of(&mut *opened.reader),
@@ -146,10 +177,11 @@ pub(crate) fn test(
             !wanted.is_empty(),
         )?;
     }
-    // A reader with a test of its own (CHM, CramFS, NSIS, MSI) runs it; the rest read every
-    // entry.
+    // A reader with a test of its own (CHM, CramFS, NSIS, MSI, .bhive) runs it; the rest read
+    // every entry.
     let report = match opened.reader.test(cx) {
-        Some(report) => report?,
+        Some(Ok(report)) => report,
+        Some(Err(e)) => return Err(check(e.into(), cx)),
         None => {
             let mut sink = TestSink::default();
             match opened.reader.extract(&Selection::all(), &mut sink, cx) {
@@ -163,6 +195,16 @@ pub(crate) fn test(
             }
             sink.report
         }
+    };
+    drop(opened);
+    // Every byte the recovery data covers, read against it: damage the entries don't use
+    // (unused bytes, the recovery data itself) shows only here.
+    let recovery_data = if bhive {
+        parity::check(&path, cx)?
+            .as_ref()
+            .map(RecoveryDataCheck::from)
+    } else {
+        None
     };
     if !report.ok() {
         let first = &report.errors[0];
@@ -181,7 +223,7 @@ pub(crate) fn test(
         } else {
             "entries"
         };
-        return Err(CmdError::new(
+        let err = CmdError::new(
             ErrorCode::Corrupt,
             format!("{} damaged {noun} ({what})", report.errors_total),
         )
@@ -191,7 +233,11 @@ pub(crate) fn test(
             "entries": report.entries,
             "bytes": report.bytes,
             "note": report.note,
-        })));
+        }));
+        return Err(match &recovery_data {
+            Some(c) => checked(err, c, &input.archive),
+            None => err,
+        });
     }
     Ok(ArchiveTestOutput {
         archive: input.archive,
@@ -200,7 +246,7 @@ pub(crate) fn test(
         note: report.note,
         protection,
         signatures,
-        recovery_data: None,
+        recovery_data,
     })
 }
 

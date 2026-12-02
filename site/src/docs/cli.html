@@ -1,4 +1,4 @@
-<!-- {"title": "The command line", "description": "Using beezip on the command line: listing, extracting, creating, changing and converting archives, passwords, encrypted and signed .bhive archives, keys, output for scripts and exit codes.", "layout": "docs"} -->
+<!-- {"title": "The command line", "description": "Using beezip on the command line: listing, extracting, creating, changing and converting archives, recovery data, passwords, encrypted and signed .bhive archives, keys, output for scripts and exit codes.", "layout": "docs"} -->
 <h1>The command line</h1>
 <p class="lede"><code>beezip</code> does everything the app does, from a terminal or a script, with the same settings and the same safety rules. This page walks through the everyday commands; the <a href="reference.html">command reference</a> lists every option of every one.</p>
 
@@ -75,7 +75,8 @@ beezip c disc.iso photos                   # ISO 9660 with Joliet and Rock Ridge
 beezip c rootfs.squashfs rootfs -m zstd
 beezip c app.dmg build/App                 # an HFS+ volume in a compressed image
 beezip c project.bhive src                 # BeeZip's own format
-beezip c project.bhive src -l max          # none, fast, balanced, high or max</code></pre>
+beezip c project.bhive src -l max          # none, fast, balanced, high or max
+beezip c project.bhive src --recovery-data 3%   # so damage can be mended</code></pre>
 <ul>
   <li><strong>Each input keeps its own name:</strong> <code>src</code> goes in as <code>src/…</code>.</li>
   <li><strong>The format</strong> comes from the output's extension (<code>.zip</code>, <code>.bhive</code>, <code>.7z</code>, <code>.tar</code>, <code>.tar.zst</code>, <code>.tgz</code>, <code>.cpio.gz</code>, <code>.ar</code>, <code>.cab</code>, <code>.iso</code>, <code>.squashfs</code>, <code>.dmg</code>…), or from <code>-f</code>.</li>
@@ -115,6 +116,22 @@ beezip convert secret.7z open.zip --decrypt # encryption is only dropped when yo
 beezip convert secret.7z secret.zip -p old --new-password new
 beezip convert secret.zip for-bob.bhive -p old --to bob</code></pre>
 <p>The source isn't changed. What the new format can't hold is left out and reported. Entries are copied without decoding when the formats match and no option asks otherwise. An encrypted .bhive converted into a .bhive keeps its ways in unless you give it new ones, and a signed one keeps its signatures as long as its entries stay as they were. Choosing entries, a level or another format drops them, and BeeZip says so first.</p>
+
+<h2 id="recovery-data">Recovery data</h2>
+<p>A <a href="formats.html#bhive-recovery">.bhive with recovery data</a> can have damaged parts rebuilt, byte for byte. It's off unless you ask for it: <code>--recovery-data</code> on <code>create</code>, <code>convert</code> and <code>compact</code> takes a percentage of the archive (<code>3%</code>, up to <code>50%</code>), a size (<code>50MiB</code>) or <code>off</code>, and <code>bhive.recovery_data</code> in <a href="settings.html#create">Settings</a> sets the default for new archives.</p>
+<pre><code>beezip c photos.bhive pics --recovery-data 3%
+beezip info photos.bhive                      # how much, and what it mends
+beezip test photos.bhive                      # damage, and whether it can be mended
+beezip repair photos.bhive                    # mended into "photos (repaired).bhive"
+beezip repair photos.bhive --in-place         # or over it; --to names another file
+beezip recovery-data old.bhive 3%             # add it to an archive made without it
+beezip compact photos.bhive --recovery-data off   # take it out</code></pre>
+<ul>
+  <li><strong><code>info</code></strong> shows how much there is and what it mends: “3%, 31.2 MiB: mends up to 128 damaged places, or 31.2 MiB in a row”. When an edit by an older BeeZip added bytes it doesn't cover, <code>info</code> says so, and <code>recovery-data</code> covers them.</li>
+  <li><strong><code>test</code></strong> reads every byte against it. Damage to the files fails the test, as it always has, and the message ends with what the recovery data can do: “damaged in 2 places (480.0 KiB), and the recovery data can mend it: <code>beezip repair photos.bhive</code>”, or that it's more than it mends. Damage only in bytes no file uses passes, with a warning. Any other command that runs into damage says the archive has recovery data.</li>
+  <li><strong><code>repair</code></strong> writes the mended archive beside the damaged one and leaves the damaged one alone, unless you give <code>--in-place</code>; on a failing disk, <code>--to</code> a file on another one is safer. It also still cuts back an edit that was cut short: when both apply, it mends first, then cuts back the mended archive. Damage past what the recovery data mends fails, and nothing is cut.</li>
+  <li><strong><code>recovery-data</code></strong> adds it to an archive that has none, or more of it, without the password, and keeps the signatures and versions. An archive whose recovery data finds damage is refused: repair it first. Edits in place cover what they add at the archive's amount; <code>compact</code> keeps the archive's amount unless you give another.</li>
+</ul>
 
 <h2 id="bhive-encryption">Encrypted and signed .bhive</h2>
 <p>A <a href="formats.html#bhive-encryption">.bhive</a> can have any number of ways in, and any one opens it. These options are for a .bhive only, on <code>create</code> and <code>convert</code>; the <a href="reference.html#encryption-keys-and-signatures">command reference</a> has every option of the commands below.</p>

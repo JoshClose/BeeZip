@@ -706,6 +706,9 @@ async fn read_only_offers_no_write_tools() {
         "archive_rename",
         "archive_update",
         "archive_convert",
+        "archive_compact",
+        "archive_repair",
+        "archive_recovery_data",
         "stream_compress",
         "test_write",
     ] {

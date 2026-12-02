@@ -271,7 +271,7 @@ impl Command for ArchiveConvert {
             encryption: input.encryption,
             encrypt_headers: input.encrypt_headers,
             solid: input.solid,
-            recovery_data: super::archive_recovery_data::amount(input.recovery_data.as_deref())?,
+            recovery_data: super::archive_recovery_data::setting(input.recovery_data.as_deref())?,
             ..SpecArgs::default()
         };
         let config = cx.config()?.clone();
