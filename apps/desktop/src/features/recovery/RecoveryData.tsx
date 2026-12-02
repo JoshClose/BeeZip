@@ -15,6 +15,7 @@ import { AMOUNTS, amountLabel, lastRecoveryData, mendsLine, recoveryLine, SUGGES
 import { toastInfo } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
 import { CopyAsCli } from "../cli/CopyAsCli";
+import { WhyDisabled } from "../create/CreateDialog";
 
 /** The info's "Recovery data" row: what it mends, what it doesn't cover, and Add recovery
  * data… when it has none or misses the last edit. An earlier version's tab only shows it. */
@@ -97,9 +98,9 @@ export function AddRecoveryDataDialog({ tab, onClose }: { tab: Tab; onClose: () 
       footer={
         <>
           <CopyAsCli command="archive.recovery_data" args={args} />
-          <p className="min-w-0 flex-1 text-right text-[12px] text-muted">{blocked}</p>
+          <WhyDisabled id="recovery-why" why={blocked} />
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy || !!blocked} onClick={() => void add()}>
+          <Button variant="primary" disabled={busy || !!blocked} onClick={() => void add()} aria-describedby={blocked ? "recovery-why" : undefined}>
             <LifeBuoy /> {busy ? "Adding…" : "Add"}
           </Button>
         </>

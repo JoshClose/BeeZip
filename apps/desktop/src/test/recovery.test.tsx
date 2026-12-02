@@ -361,6 +361,14 @@ describe("Add recovery data…", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
   });
 
+  it("says why it can't add to an archive that can't be edited", () => {
+    const tab = openTab({ info: info({ not_editable: "backup.bhive is read-only" }) });
+    render(<AddRecoveryDataDialog tab={tab} onClose={() => {}} />);
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("backup.bhive is read-only");
+  });
+
   it("starts at the amount last chosen for a new archive, else the suggested one", () => {
     expect(startingAmount(undefined)).toBe("3%");
     rememberRecoveryData("off");
