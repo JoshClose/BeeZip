@@ -1,0 +1,27 @@
+[package]
+name = "beezip-preview"
+description = "BeeZip's Explorer preview handler: a COM DLL listing an archive's contents in the preview pane"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The rlib is only so that `cargo test` builds the DLL for its integration tests, as in
+# beezip-shell.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Windows' preview host loads it, never Explorer (docs/M16.md §3). It carries BeeZip's readers.
+[target.'cfg(windows)'.dependencies]
+beezip-core.workspace = true
+beezip-menu.workspace = true
+windows-core.workspace = true
+windows-registry.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_SystemServices",
+] }
+
+[lints]
+workspace = true

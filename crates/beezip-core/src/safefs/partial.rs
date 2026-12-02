@@ -117,9 +117,10 @@ impl Partial {
         })
     }
 
-    /// Creates one in the system's temp directory, for spooling.
+    /// Creates one in the spool directory ([`super::spool_dir`]: the system's temp directory
+    /// unless the process chose another), for spooling.
     pub fn create_temp(name: &str) -> Result<Self> {
-        Self::create(&std::env::temp_dir(), name)
+        Self::create(&super::spool_dir(), name)
     }
 
     pub fn path(&self) -> &Path {

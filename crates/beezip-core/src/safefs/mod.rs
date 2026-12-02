@@ -12,7 +12,24 @@ pub use partial::Partial;
 pub(crate) use sink::FileJob;
 pub use sink::FsSink;
 
+use std::{path::PathBuf, sync::OnceLock};
+
 use crate::{Limits, io::Counter, limits::Budget};
+
+static SPOOL_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Where readers spool what they must seek in ([`Partial::create_temp`]): the system's temp
+/// directory, unless the process set another with [`set_spool_dir`].
+pub fn spool_dir() -> PathBuf {
+    SPOOL_DIR.get().cloned().unwrap_or_else(std::env::temp_dir)
+}
+
+/// Sends every spool to `dir` for the rest of the process. The preview handler's host runs at
+/// low integrity, which can't write `%TEMP%` (docs/M16.md §3). Only the first call counts;
+/// `false` when an earlier one already set it.
+pub fn set_spool_dir(dir: PathBuf) -> bool {
+    SPOOL_DIR.set(dir).is_ok()
+}
 
 /// What to do when an extracted file already exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

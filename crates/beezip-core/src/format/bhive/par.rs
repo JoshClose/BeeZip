@@ -139,9 +139,11 @@ pub(super) fn extract(
         tick: (Mutex::new(()), Condvar::new()),
     };
     let failure: Mutex<Option<Error>> = Mutex::new(None);
+    let carry = crate::threads::Carry::here();
     std::thread::scope(|s| {
         for _ in 0..workers {
             s.spawn(|| {
+                let _as = carry.enter();
                 if let Err(e) = shared.work() {
                     // The first failure is the job's; the others stopped because of it.
                     lock(&failure).get_or_insert(e);

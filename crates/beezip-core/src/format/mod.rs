@@ -547,6 +547,13 @@ pub trait ArchiveReader: Send {
     /// codec, has to decode the whole stream once, so it builds it on first use.
     fn entries(&mut self, cx: &mut dyn Ctx) -> Result<&[Entry]>;
 
+    /// The entries read before `cx` said stop, and whether that was all of them: the preview
+    /// pane's listing, which has a time limit (docs/M16.md §3). Formats that build the index by
+    /// decoding keep what they read; the rest list in full or fail, as this default does.
+    fn entries_partial(&mut self, cx: &mut dyn Ctx) -> Result<(&[Entry], bool)> {
+        self.entries(cx).map(|e| (e, true))
+    }
+
     fn info(&mut self, cx: &mut dyn Ctx) -> Result<ArchiveInfo>;
 
     /// Streams the selected entries to `sink` in archive order, in a single pass. It doesn't
