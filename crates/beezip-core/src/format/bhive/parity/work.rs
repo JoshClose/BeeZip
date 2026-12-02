@@ -119,15 +119,26 @@ fn on_every_core<T: Send>(
     if count == 0 {
         return Ok(Vec::new());
     }
+    /// Counts a worker out however it ends, a panic too: this thread then stops waiting, and
+    /// the scope passes the panic on.
+    struct Out<'a>(&'a AtomicUsize, &'a (Mutex<()>, Condvar));
+    impl Drop for Out<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            drop(lock(&self.1.0));
+            self.1.1.notify_all();
+        }
+    }
     let threads = threads.clamp(1, count);
     let next = AtomicUsize::new(0);
-    let finished = AtomicUsize::new(0);
+    let gone = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let out: Mutex<Vec<Option<T>>> = Mutex::new((0..count).map(|_| None).collect());
     let tick = (Mutex::new(()), Condvar::new());
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
+                let _out = Out(&gone, &tick);
                 let mut buf = vec![0u8; READ];
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
@@ -136,19 +147,16 @@ fn on_every_core<T: Send>(
                     }
                     let r = job(i, &mut buf);
                     lock(&out)[i] = Some(r);
-                    finished.fetch_add(1, Ordering::Relaxed);
-                    drop(lock(&tick.0));
-                    tick.1.notify_all();
                 }
             });
         }
-        while finished.load(Ordering::Relaxed) < count && !stop.load(Ordering::Relaxed) {
+        while gone.load(Ordering::Relaxed) < threads {
             if cx.is_cancelled() {
                 stop.store(true, Ordering::Relaxed);
             }
             cx.progress(&meter.snapshot());
             let waiting = lock(&tick.0);
-            if finished.load(Ordering::Relaxed) < count && !stop.load(Ordering::Relaxed) {
+            if gone.load(Ordering::Relaxed) < threads {
                 drop(tick.1.wait_timeout(waiting, POLL));
             }
         }
