@@ -4,7 +4,7 @@
 //!   whole is damaged, whatever the reason, and a sector that doesn't read is one such reason.
 //! - **Encoding and mending** go a window of each block at a time: the recovery slices of the
 //!   window are in memory, and the data blocks' slices are read in batches and added into them
-//!   (`code::encode`). One window is the whole block unless the recovery blocks are larger than
+//!   (`code::Engine::encode`). One window is the whole block unless the recovery blocks are larger than
 //!   [`ACC_BUDGET`], so memory stays bounded whatever the archive's size.
 //! - **Nothing mended is written unchecked:** the checksums of every block, mended or not, must
 //!   hash to what the head says. With more than one window, a first pass only checks, and a
@@ -38,8 +38,9 @@ use crate::{
 /// The recovery slices (and rebuilt data slices) held at once. Tests take less, to go in
 /// windows and batches with small archives.
 const ACC_BUDGET: u64 = if cfg!(test) { 1 << 20 } else { 96 << 20 };
-/// The data slices read for one call of the code.
-const BATCH_BUDGET: u64 = if cfg!(test) { 256 << 10 } else { 48 << 20 };
+/// The data slices read for one call of the code: each call builds its tables and starts its
+/// threads, so the fewer the better, within 256 MiB with the recovery slices.
+const BATCH_BUDGET: u64 = if cfg!(test) { 256 << 10 } else { 128 << 20 };
 /// What a hashing thread reads at once.
 const READ: usize = 1 << 20;
 /// The most blocks one part's mending rebuilds or computes again: a writer that follows §14.4
@@ -314,6 +315,7 @@ fn read_table(covered: &Covered<'_>, at: u64) -> (Vec<Option<u64>>, bool) {
 pub(super) fn write_block(
     covered: &Covered<'_>,
     out: &mut dyn WriteAt,
+    engine: &code::Engine,
     cx: &mut dyn Ctx,
 ) -> Result<Head> {
     let head = *covered.head;
@@ -363,7 +365,7 @@ pub(super) fn write_block(
                 }
             }
             let mut outs: Vec<&mut [u8]> = acc[..k * wl].chunks_mut(wl).collect();
-            code::encode(&rows, &pairs, &mut outs);
+            engine.encode(&rows, &pairs, &mut outs);
         }
         for (i, s) in acc[..k * wl].chunks(wl).enumerate() {
             match windows {
@@ -414,6 +416,7 @@ struct Pass {
 /// them from and the matrix that does, and the recovery blocks it computes again.
 struct Plan<'a> {
     a: &'a Assessed,
+    engine: &'a code::Engine,
     rows: Vec<u32>,
     m: Vec<Vec<u16>>,
     good_data: Vec<u32>,
@@ -429,6 +432,7 @@ pub(super) fn mend_part(
     a: &Assessed,
     covered: &Covered<'_>,
     out: &mut dyn WriteAt,
+    engine: &code::Engine,
     done: &Counter,
     cx: &mut dyn Ctx,
 ) -> Result<bool> {
@@ -453,6 +457,7 @@ pub(super) fn mend_part(
     let w = window(b, (2 * e + a.bad_recovery.len()) as u64);
     let plan = Plan {
         a,
+        engine,
         rows,
         m,
         good_data: (0..head.data_blocks() as u32)
@@ -461,17 +466,17 @@ pub(super) fn mend_part(
         w,
         windows: b.div_ceil(w),
     };
-    let Some(pass) = pass(&plan, covered, None, done, cx)? else {
+    let Some(checked) = pass(&plan, covered, None, done, cx)? else {
         return Ok(false);
     };
     // Every block's checksum, as one copy of the checksums holds them, must hash to what the
     // head says: then each mended block is the one written.
     let mut data: Vec<u64> = a.data.iter().map(|s| s.unwrap_or(0)).collect();
-    for (&j, &s) in a.bad_data.iter().zip(&pass.data_sums) {
+    for (&j, &s) in a.bad_data.iter().zip(&checked.data_sums) {
         data[j as usize] = s;
     }
     let mut recovery: Vec<u64> = a.recovery.iter().map(|s| s.unwrap_or(0)).collect();
-    for (&i, &s) in a.bad_recovery.iter().zip(&pass.recovery_sums) {
+    for (&i, &s) in a.bad_recovery.iter().zip(&checked.recovery_sums) {
         recovery[i as usize] = s;
     }
     let table = block::table(&data, &recovery);
@@ -481,25 +486,16 @@ pub(super) fn mend_part(
     let written = |e: &io::Error| Error::io("writing the mended archive", e);
     match plan.windows {
         // The one window is still in the buffers.
-        1 => put(&plan, 0, b as usize, &pass.rebuilt, &pass.acc, out).map_err(|e| written(&e))?,
+        1 => put(&plan, 0, b as usize, &checked.rebuilt, &checked.acc, out)
+            .map_err(|e| written(&e))?,
         _ => {
-            if pass_writing(&plan, covered, out, done, cx)?.is_none() {
+            if pass(&plan, covered, Some(out), done, cx)?.is_none() {
                 return Ok(false);
             }
         }
     }
     write_ends(head, &table, out).map_err(|e| written(&e))?;
     Ok(true)
-}
-
-fn pass_writing(
-    plan: &Plan<'_>,
-    covered: &Covered<'_>,
-    out: &mut dyn WriteAt,
-    done: &Counter,
-    cx: &mut dyn Ctx,
-) -> Result<Option<Pass>> {
-    pass(plan, covered, Some(out), done, cx)
 }
 
 /// One pass over every window of the part: the damaged data blocks rebuilt and the damaged
@@ -553,14 +549,14 @@ fn pass(
                     .map(|(x, &j)| (j, &batch[x * wl..][..wl]))
                     .collect();
                 let mut outs: Vec<&mut [u8]> = acc[..(e + q) * wl].chunks_mut(wl).collect();
-                code::encode(&all, &pairs, &mut outs);
+                plan.engine.encode(&all, &pairs, &mut outs);
             }
         }
         if e > 0 {
             let (left, fresh) = acc[..(e + q) * wl].split_at_mut(e * wl);
             let inputs: Vec<&[u8]> = left.chunks(wl).collect();
             let mut outs: Vec<&mut [u8]> = rebuilt[..e * wl].chunks_mut(wl).collect();
-            code::apply(&plan.m, &inputs, &mut outs);
+            plan.engine.apply(&plan.m, &inputs, &mut outs);
             if q > 0 {
                 let pairs: Vec<(u32, &[u8])> = a
                     .bad_data
@@ -569,7 +565,7 @@ fn pass(
                     .map(|(&j, s)| (j, s))
                     .collect();
                 let mut outs: Vec<&mut [u8]> = fresh.chunks_mut(wl).collect();
-                code::encode(&a.bad_recovery, &pairs, &mut outs);
+                plan.engine.encode(&a.bad_recovery, &pairs, &mut outs);
             }
         }
         for (x, s) in data_x.iter_mut().zip(rebuilt[..e * wl].chunks(wl)) {
@@ -586,9 +582,12 @@ fn pass(
                 .map_err(|err| Error::io("writing the mended archive", &err))?;
         }
     }
-    // The last window's slices, at the front of the buffers.
+    // The last window's slices, at the front of the buffers: the batch goes first, so that
+    // memory stays within its budget.
+    drop(batch);
     rebuilt.truncate(e * wl);
-    let acc = acc[e * wl..(e + q) * wl].to_vec();
+    acc.truncate((e + q) * wl);
+    acc.drain(..e * wl);
     Ok(Some(Pass {
         data_sums: data_x.iter().map(Xxh3Default::digest).collect(),
         recovery_sums: recovery_x.iter().map(Xxh3Default::digest).collect(),

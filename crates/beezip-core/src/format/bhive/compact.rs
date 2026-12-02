@@ -61,6 +61,7 @@ pub(super) fn write_kept(
     keep: u32,
     out: std::fs::File,
     recovery: Option<Amount>,
+    threads: u32,
     cx: &mut dyn Ctx,
 ) -> Result<Kept> {
     let links: Vec<Link> = r.links(cx)?.to_vec();
@@ -249,7 +250,8 @@ pub(super) fn write_kept(
         let raw = layout::encode_index_with(&table, row_ids, entries, &items, &sections);
         // The recovery data, one block for the whole file, before the last index.
         let last = k + 1 == old.len();
-        let index_at = w.index(raw, level, &envelope, recovery.filter(|_| last), cx)?;
+        let recovery = recovery.filter(|_| last).map(|a| (a, threads));
+        let index_at = w.index(raw, level, &envelope, recovery, cx)?;
         previous = Some(index_at);
     }
     w.out.flush().map_err(|e| write_error(&e))?;
@@ -339,7 +341,7 @@ impl Out {
         raw: Vec<u8>,
         level: super::Level,
         envelope: &Option<Arc<Envelope>>,
-        recovery: Option<Amount>,
+        recovery: Option<(Amount, u32)>,
         cx: &mut dyn Ctx,
     ) -> Result<u64> {
         let head = IndexHead {
@@ -366,14 +368,14 @@ impl Out {
                 block
             }
         };
-        if let Some(amount) = recovery {
+        if let Some((amount, threads)) = recovery {
             // Read back from the file: what the buffer holds goes first.
             self.out.flush().map_err(|e| write_error(&e))?;
             let file = self.out.get_mut();
             let back = file
                 .try_clone()
                 .map_err(|e| Error::io("opening the archive to read", &e))?;
-            self.pos += parity::write_part(&back, file, 0, self.pos, &block, amount, cx)?;
+            self.pos += parity::write_part(&back, file, 0, self.pos, &block, amount, threads, cx)?;
         }
         let offset = self.pos;
         self.put(&block)?;

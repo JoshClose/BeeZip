@@ -721,8 +721,14 @@ pub fn compact(path: &Path, opts: &CompactOptions, cx: &mut dyn Ctx) -> Result<C
     // Earlier versions kept: written again as a chain of their own (`compact.rs`).
     if opts.keep_versions > 0 && history.versions > 1 {
         let partial = target.partial()?;
-        let kept =
-            super::compact::write_kept(r, opts.keep_versions, partial.try_clone()?, recovery, cx)?;
+        let kept = super::compact::write_kept(
+            r,
+            opts.keep_versions,
+            partial.try_clone()?,
+            recovery,
+            opts.threads,
+            cx,
+        )?;
         if !kept.unsigned.is_empty() {
             let which: Vec<String> = kept.unsigned.iter().map(u32::to_string).collect();
             cx.warn(format!(

@@ -370,6 +370,8 @@ pub struct BhiveWriter {
     recovery: Option<(Amount, Box<dyn ReadAt>)>,
     /// Where this writer's part starts: 0, or the archive's length before an edit in place.
     part_start: u64,
+    /// The threads setting, which the recovery data's code takes too: 0 is every core.
+    threads: u32,
 }
 
 /// What an edit in place starts from (docs/bhive.md §3.3): the archive's cells and where the
@@ -534,6 +536,7 @@ impl BhiveWriter {
             comment: opts.comment.clone(),
             recovery: None,
             part_start: 0,
+            threads: opts.threads,
         })
     }
 
@@ -1140,6 +1143,7 @@ impl BhiveWriter {
                 self.pos,
                 &block,
                 *amount,
+                self.threads,
                 cx,
             )?;
             self.pos += len;
