@@ -992,7 +992,7 @@ export type ArchiveRepairInput = {
 archive: string,
 /**
  * The password or recovery key that opens it, if none of your keys does: an encrypted
- * archive's versions are checked before anything is cut.
+ * archive's versions are checked before anything is cut. Mending needs none.
  */
 password?: Secret,
 /**
@@ -1012,7 +1012,9 @@ export type ArchiveRepairOutput = { archive: string,
  */
 bytes_before: number, bytes_after: number,
 /**
- * The version the archive ends with now.
+ * The version the archive ends with now. 0 when it wasn't read: an encrypted archive the
+ * recovery data mended, which had nothing to cut back and isn't opened, since mending
+ * needs no key.
  */
 version: number,
 /**

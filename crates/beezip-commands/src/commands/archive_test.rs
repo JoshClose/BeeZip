@@ -119,8 +119,13 @@ impl Command for ArchiveTest {
         // Every entry read whole, so any damage is in bytes none of them uses.
         match &out.recovery_data {
             Some(c) if c.damaged => text.push_str(&format!(
-                "\n  warning: {} that no entry uses; {}",
+                "\n  warning: the archive is {}{}; {}",
                 damage_text(c),
+                if c.bytes == 0 {
+                    ""
+                } else {
+                    " that no entry uses"
+                },
                 way_out(c, &out.archive)
             )),
             Some(c) if c.info.uncovered > 0 => text.push_str(&format!(
@@ -259,6 +264,64 @@ mod tests {
         crate::commands::util::tests::cli_matches_json::<ArchiveTestInput>(
             &["a.zip"],
             serde_json::json!({ "archive": "a.zip" }),
+        );
+    }
+
+    /// A test that passes still warns of damage the recovery data found where no entry is.
+    #[test]
+    fn says_what_the_recovery_data_found() {
+        let info = crate::commands::RecoveryDataInfo {
+            amount: Some("3%".into()),
+            bytes: 64 << 10,
+            places: 128,
+            run: 64 << 10,
+            parts: 1,
+            uncovered: 0,
+        };
+        let check = RecoveryDataCheck {
+            info,
+            damaged: false,
+            mendable: true,
+            blocks: 0,
+            bytes: 0,
+            unmendable_parts: 0,
+        };
+        let out = |c: RecoveryDataCheck| ArchiveTestOutput {
+            archive: "a.bhive".into(),
+            entries: 3,
+            bytes: 2048,
+            note: None,
+            protection: None,
+            signatures: None,
+            recovery_data: Some(c),
+        };
+        let say = |c: RecoveryDataCheck| ArchiveTest::human(&out(c)).unwrap();
+        assert_eq!(
+            say(check.clone()),
+            "a.bhive: OK, 3 entries, 2.0 KiB\n  recovery data: no damage found"
+        );
+        assert!(
+            say(RecoveryDataCheck {
+                damaged: true,
+                blocks: 1,
+                bytes: 512,
+                ..check.clone()
+            })
+            .ends_with(
+                "\n  warning: the archive is damaged in 1 place (512 B) that no entry uses; the \
+                 recovery data can mend it: `beezip repair a.bhive`"
+            )
+        );
+        assert!(
+            say(RecoveryDataCheck {
+                damaged: true,
+                blocks: 2,
+                ..check
+            })
+            .ends_with(
+                "\n  warning: the archive is damaged in 2 places of the recovery data itself; \
+                 the recovery data can mend it: `beezip repair a.bhive`"
+            )
         );
     }
 }

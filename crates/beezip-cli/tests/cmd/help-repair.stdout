@@ -16,7 +16,7 @@ Arguments:
 Options:
   -p, --password <PASSWORD>
           The password or recovery key that opens it, if none of your keys does: an encrypted
-          archive's versions are checked before anything is cut
+          archive's versions are checked before anything is cut. Mending needs none
 
       --to <FILE>
           Write the mended archive here instead of beside the damaged one. It must not exist

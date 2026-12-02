@@ -1,7 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read as _,
+    path::{Path, PathBuf},
+};
 
 use beezip_core::format::bhive::{
-    self,
+    self, layout,
     parity::{self, MendTo},
 };
 use schemars::JsonSchema;
@@ -33,7 +36,7 @@ pub struct ArchiveRepairInput {
     /// The archive.
     pub archive: PathBuf,
     /// The password or recovery key that opens it, if none of your keys does: an encrypted
-    /// archive's versions are checked before anything is cut.
+    /// archive's versions are checked before anything is cut. Mending needs none.
     #[arg(short, long)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
@@ -55,7 +58,9 @@ pub struct ArchiveRepairOutput {
     /// recovery data mended it.
     pub bytes_before: u64,
     pub bytes_after: u64,
-    /// The version the archive ends with now.
+    /// The version the archive ends with now. 0 when it wasn't read: an encrypted archive the
+    /// recovery data mended, which had nothing to cut back and isn't opened, since mending
+    /// needs no key.
     pub version: u32,
     /// What the recovery data mended, when there was damage it covers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -252,6 +257,24 @@ fn repair(
         }
         mended = Some(m);
     }
+    // Mending needs no key. Cutting back opens the archive, so an encrypted one is opened only
+    // when something lies after its last recovery block, which only an edit cut short leaves.
+    let tail = report
+        .as_ref()
+        .is_some_and(|r| r.info.uncovered.iter().any(|u| u.end >= r.info.file_len));
+    if mended.is_some() && !tail && encrypted(&target) {
+        let len = std::fs::metadata(&target)
+            .map_err(|e| CmdError::from(beezip_core::Error::io("reading the mended archive", &e)))?
+            .len();
+        return Ok(ArchiveRepairOutput {
+            archive: input.archive,
+            bytes_before: len,
+            bytes_after: len,
+            version: 0,
+            mended,
+            recovery_data: checked,
+        });
+    }
     let open = open_options(None, cx);
     let r = bhive::repair(&target, &open, cx)?;
     Ok(ArchiveRepairOutput {
@@ -262,6 +285,16 @@ fn repair(
         mended,
         recovery_data: checked,
     })
+}
+
+/// Whether the `.bhive` at `path` is encrypted, as its header says.
+fn encrypted(path: &Path) -> bool {
+    let mut header = [0u8; layout::HEADER_LEN];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut header))
+        .ok()
+        .and_then(|()| layout::check_header(&header).ok())
+        .is_some_and(|features| features & layout::FEATURE_ENCRYPTED != 0)
 }
 
 #[cfg(test)]
