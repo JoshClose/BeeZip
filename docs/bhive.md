@@ -1176,10 +1176,10 @@ Not needed to read or mend a file.
   needs no key. A file that doesn't end in a complete version, or whose recovery data finds
   damage, is refused: the new block would keep the damage.
 - **Mending** writes the mended file beside the damaged one (`name (repaired).bhive`) unless
-  told to write over it, and copies what it doesn't mend as it is. It mends up to 4,096 blocks
-  a part, and not a part that reaches past twice the file's length, which no file cut short
-  needs. Recovery blocks are worked on a window of each block at a time, so memory stays
-  bounded whatever the part's size.
+  told to write over it, and copies what it doesn't mend as it is. It rebuilds or computes
+  again at most 4,096 blocks a part, and doesn't mend a part that reaches past twice the file's
+  length, which no file cut short needs. Encoding and mending work on a window of each block at
+  a time, so memory stays bounded whatever the part's size.
 
 ### 14.5 Example
 
