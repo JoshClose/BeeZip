@@ -41,17 +41,16 @@ const NO_LOG: u16 = 0xFFFF;
 impl Kernel {
     /// Every kernel this CPU has, fastest first; scalar, last, is always there.
     pub fn all() -> Vec<Kernel> {
-        let mut all = Vec::new();
         #[cfg(target_arch = "x86_64")]
-        all.extend(
-            super::x86::detect()
-                .into_iter()
-                .map(|h| Kernel(Kind::X86(h))),
-        );
+        let simd = super::x86::detect().into_iter().map(Kind::X86);
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-        all.push(Kernel(Kind::Neon(super::neon::detect())));
-        all.push(Kernel(Kind::Scalar));
-        all
+        let simd = [Kind::Neon(super::neon::detect())].into_iter();
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            all(target_arch = "aarch64", target_feature = "neon")
+        )))]
+        let simd = std::iter::empty();
+        simd.chain([Kind::Scalar]).map(Kernel).collect()
     }
 
     /// The fastest kernel this CPU has.
