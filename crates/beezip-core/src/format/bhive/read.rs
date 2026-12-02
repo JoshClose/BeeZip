@@ -1204,9 +1204,11 @@ impl BhiveReader {
                 tick.1.notify_all();
             }
         };
+        let carry = crate::threads::Carry::here();
         std::thread::scope(|s| {
             for _ in 0..threads {
                 s.spawn(|| {
+                    let _as = carry.enter();
                     if let Err(e) = work() {
                         lock(&failure).get_or_insert(e);
                         stop.store(true, Ordering::Relaxed);

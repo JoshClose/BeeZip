@@ -20,6 +20,7 @@ pub mod preview;
 pub mod safefs;
 pub mod sinks;
 pub mod source;
+pub mod threads;
 pub mod time;
 pub mod volume;
 
