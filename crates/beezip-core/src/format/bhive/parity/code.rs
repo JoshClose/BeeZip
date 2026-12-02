@@ -8,10 +8,28 @@
 //!   part of a Cauchy matrix is invertible: any `e` damaged data blocks come back from any `e`
 //!   good recovery blocks.
 //!
-//! This file is the plain reference. The kernels (SSSE3, AVX2, GFNI, NEON) and the engine that
-//! shares the work out between threads give the same bytes through the same functions.
+//! The functions here give the bytes of the plain definitions (the tests hold them), fast:
+//!
+//! - **Kernels** (`kernel.rs`): the best the CPU has, chosen when the program runs, since BeeZip
+//!   ships for any x86-64: GFNI with AVX-512, GFNI with AVX2, AVX2, SSSE3; NEON on ARM64; scalar
+//!   otherwise. They keep a few outputs' sums in registers while many inputs go past.
+//! - **The engine** (`engine.rs`) shares the bytes of the blocks out between threads, and the
+//!   inputs into rounds whose tables the threads make together.
+
+mod engine;
+mod kernel;
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[allow(unsafe_code)]
+mod neon;
+#[cfg(test)]
+mod tests;
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+mod x86;
 
 use std::sync::OnceLock;
+
+pub use kernel::Kernel;
 
 use crate::{Error, Result};
 
@@ -71,43 +89,28 @@ pub fn coef(i: u32, j: u32) -> u16 {
     inv((0xFFFF - i as u16) ^ j as u16)
 }
 
-/// Adds `c × src` to `dst`. Both are the same length, a multiple of [`CHUNK`].
+/// Adds `c × src` to `dst`. Both are the same length, a multiple of [`CHUNK`]. On the calling
+/// thread, with the fastest kernel.
 pub fn mul_add(c: u16, src: &[u8], dst: &mut [u8]) {
     assert_eq!(src.len(), dst.len(), "slices of different lengths");
     assert_eq!(src.len() % CHUNK, 0, "a slice that isn't whole chunks");
     if c == 0 {
         return;
     }
-    let t = tables();
-    let lc = usize::from(t.log[usize::from(c)]);
-    for (s, d) in src
-        .as_chunks::<CHUNK>()
-        .0
-        .iter()
-        .zip(dst.as_chunks_mut::<CHUNK>().0)
-    {
-        for i in 0..CHUNK / 2 {
-            let v = u16::from(s[i]) | (u16::from(s[32 + i]) << 8);
-            if v != 0 {
-                let p = t.exp[lc + usize::from(t.log[usize::from(v)])];
-                d[i] ^= p as u8;
-                d[32 + i] ^= (p >> 8) as u8;
-            }
-        }
-    }
+    let kernel = Kernel::best();
+    let mut table = [0u8; kernel::MAX_TABLE];
+    kernel.table(c, &mut table);
+    kernel.dot(&table, 0, &[src], 0, &mut [dst], 0, src.len());
 }
 
 /// Adds data blocks into recovery blocks: `acc[r] += Σ coef(rows[r], j) × d` over `data`'s
 /// `(j, d)`. Every slice is the same window of its block, all the same length, a multiple of
 /// [`CHUNK`]. Encoding is this over every data block with `rows` `0..k` and `acc` zeroed;
 /// rebuilding uses it to take the good data blocks out of the recovery blocks it uses.
+///
+/// On every core: [`Engine::encode`] takes a thread count.
 pub fn encode(rows: &[u32], data: &[(u32, &[u8])], acc: &mut [&mut [u8]]) {
-    assert_eq!(rows.len(), acc.len(), "a row for each recovery slice");
-    for (&i, out) in rows.iter().zip(acc.iter_mut()) {
-        for &(j, d) in data {
-            mul_add(coef(i, j), d, out);
-        }
-    }
+    Engine::new(0).encode(rows, data, acc);
 }
 
 /// The inverse of the square matrix `coef(rows[r], cols[c])`, as `m[c][r]`: what rebuilds data
@@ -121,6 +124,66 @@ pub fn invert(rows: &[u32], cols: &[u32]) -> Result<Vec<Vec<u16>>> {
             cols.len()
         )));
     }
+    let xs: Vec<u16> = rows.iter().map(|&i| 0xFFFF - i as u16).collect();
+    let ys: Vec<u16> = cols.iter().map(|&j| j as u16).collect();
+    // With every x and y different, the matrix is a Cauchy matrix and its inverse has a closed
+    // form, e² steps instead of e³. Otherwise elimination finds what is wrong with it.
+    let mut seen = vec![0u64; 65_536 / 64];
+    let apart = xs.iter().chain(&ys).all(|&v| {
+        let (w, bit) = (usize::from(v / 64), 1u64 << (v % 64));
+        let fresh = seen[w] & bit == 0;
+        seen[w] |= bit;
+        fresh
+    });
+    if !apart {
+        return eliminate(rows, cols);
+    }
+    debug_assert!(
+        rows.iter()
+            .all(|&i| cols.iter().all(|&j| u64::from(i) + u64::from(j) < 65_535)),
+        "a recovery block and a data block meet"
+    );
+    Ok(cauchy_inverse(&xs, &ys))
+}
+
+/// The inverse of `1 / (xs[r] + ys[c])`, as `m[c][r]`, every x and y different:
+/// `m[c][r] = u_c · v_r / (x_r + y_c)`, with `u_c = Π_k (y_c + x_k) / Π_{k≠c} (y_c + y_k)` and
+/// `v_r = Π_k (x_r + y_k) / Π_{k≠r} (x_r + x_k)`.
+fn cauchy_inverse(xs: &[u16], ys: &[u16]) -> Vec<Vec<u16>> {
+    // a's factor: Π_k (a + across_k) / Π_{k≠own} (a + alike_k).
+    let factor = |a: u16, own: usize, across: &[u16], alike: &[u16]| {
+        let num = across.iter().fold(1, |p, &b| mul(p, a ^ b));
+        let den = alike
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| k != own)
+            .fold(1, |p, (_, &b)| mul(p, a ^ b));
+        mul(num, inv(den))
+    };
+    let u: Vec<u16> = ys
+        .iter()
+        .enumerate()
+        .map(|(c, &y)| factor(y, c, xs, ys))
+        .collect();
+    let v: Vec<u16> = xs
+        .iter()
+        .enumerate()
+        .map(|(r, &x)| factor(x, r, ys, xs))
+        .collect();
+    ys.iter()
+        .zip(&u)
+        .map(|(&y, &uc)| {
+            xs.iter()
+                .zip(&v)
+                .map(|(&x, &vr)| mul(mul(uc, vr), inv(x ^ y)))
+                .collect()
+        })
+        .collect()
+}
+
+/// [`invert`] by Gauss–Jordan elimination: the plain way, for any rows and columns.
+fn eliminate(rows: &[u32], cols: &[u32]) -> Result<Vec<Vec<u16>>> {
+    let e = rows.len();
     // [A | I], reduced to [I | A⁻¹] (Gauss–Jordan), rows of A indexed by `rows`.
     let mut m: Vec<Vec<u16>> = rows
         .iter()
@@ -155,138 +218,92 @@ pub fn invert(rows: &[u32], cols: &[u32]) -> Result<Vec<Vec<u16>>> {
 }
 
 /// `out[c] = Σ_r m[c][r] × inputs[r]`, every slice the same length, a multiple of [`CHUNK`].
+///
+/// On every core: [`Engine::apply`] takes a thread count.
 pub fn apply(m: &[Vec<u16>], inputs: &[&[u8]], out: &mut [&mut [u8]]) {
-    assert_eq!(m.len(), out.len(), "a row of the matrix for each output");
-    for (row, o) in m.iter().zip(out.iter_mut()) {
-        o.fill(0);
-        for (&c, input) in row.iter().zip(inputs) {
-            mul_add(c, input, o);
-        }
-    }
+    Engine::new(0).apply(m, inputs, out);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// How [`encode`] and [`apply`] run: the kernel, and how many threads they may start. The free
+/// functions use the fastest kernel on every core; a writer passes its `threads` setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Engine {
+    plan: engine::Plan,
+}
 
-    /// A small, fixed random source, so that a failure repeats.
-    fn bytes(seed: u64, n: usize) -> Vec<u8> {
-        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
-        (0..n)
-            .map(|_| {
-                x ^= x << 13;
-                x ^= x >> 7;
-                x ^= x << 17;
-                x as u8
-            })
-            .collect()
-    }
-
-    #[test]
-    fn the_polynomial_is_primitive() {
-        let t = tables();
-        let mut seen = vec![false; 65_536];
-        for &v in &t.exp[..65_535] {
-            assert!(!seen[usize::from(v)], "2 has an order below 65,535");
-            seen[usize::from(v)] = true;
-        }
-        assert!(!seen[0]);
-    }
-
-    #[test]
-    fn products_match_shift_and_add() {
-        fn slow(mut a: u32, mut b: u32) -> u16 {
-            let mut p = 0u32;
-            while b != 0 {
-                if b & 1 != 0 {
-                    p ^= a;
-                }
-                a <<= 1;
-                if a & 0x1_0000 != 0 {
-                    a ^= POLY;
-                }
-                b >>= 1;
-            }
-            p as u16
-        }
-        let r = bytes(1, 40_000);
-        for &[a0, a1, b0, b1] in r.as_chunks::<4>().0 {
-            let a = u16::from_le_bytes([a0, a1]);
-            let b = u16::from_le_bytes([b0, b1]);
-            assert_eq!(mul(a, b), slow(u32::from(a), u32::from(b)));
-            if a != 0 {
-                assert_eq!(mul(a, inv(a)), 1);
-            }
+impl Engine {
+    /// The fastest kernel, on up to `threads` threads; 0 is one for each logical core. Work
+    /// too small to share takes fewer; one thread is the calling thread.
+    pub fn new(threads: u32) -> Self {
+        static CORES: OnceLock<usize> = OnceLock::new();
+        let threads = match threads {
+            0 => *CORES.get_or_init(|| crate::codec::resolve_threads(0) as usize),
+            n => n as usize,
+        };
+        Self {
+            plan: engine::Plan {
+                kernel: Kernel::best(),
+                threads,
+                min_range: engine::MIN_RANGE,
+                min_work: engine::MIN_WORK,
+                slice: 0,
+                batch: 0,
+                round: 0,
+                pieces: 0,
+            },
         }
     }
 
-    #[test]
-    fn symbols_are_split_by_chunk() {
-        // One symbol, 0x0201, at the start of a chunk: bytes 0 and 32.
-        let mut src = vec![0u8; 64];
-        src[0] = 0x01;
-        src[32] = 0x02;
-        let mut dst = vec![0u8; 64];
-        mul_add(3, &src, &mut dst);
-        let p = mul(3, 0x0201);
-        assert_eq!((dst[0], dst[32]), (p as u8, (p >> 8) as u8));
-        assert!(
-            dst.iter()
-                .enumerate()
-                .all(|(i, &b)| b == 0 || i == 0 || i == 32)
+    /// The same, with `kernel`.
+    pub fn with_kernel(mut self, kernel: Kernel) -> Self {
+        self.plan.kernel = kernel;
+        self
+    }
+
+    pub fn kernel(&self) -> Kernel {
+        self.plan.kernel
+    }
+
+    /// [`encode`], on this engine.
+    pub fn encode(&self, rows: &[u32], data: &[(u32, &[u8])], acc: &mut [&mut [u8]]) {
+        assert_eq!(rows.len(), acc.len(), "a row for each recovery slice");
+        let inputs: Vec<&[u8]> = data.iter().map(|&(_, d)| d).collect();
+        same_lengths(&inputs, acc);
+        engine::run(
+            &self.plan,
+            &inputs,
+            acc,
+            &|r, j| coef(rows[r], data[j].0),
+            false,
         );
     }
 
-    /// Encodes, damages up to `k` data blocks, and rebuilds them from as many recovery blocks.
-    fn round_trip(n: u32, k: u32, b: usize, damaged: &[u32], rows: &[u32]) {
-        let data: Vec<Vec<u8>> = (0..n).map(|j| bytes(u64::from(j) + 7, b)).collect();
-        let mut rec = vec![vec![0u8; b]; k as usize];
-        {
-            let pairs: Vec<(u32, &[u8])> = data
-                .iter()
-                .enumerate()
-                .map(|(j, d)| (j as u32, d.as_slice()))
-                .collect();
-            let mut acc: Vec<&mut [u8]> = rec.iter_mut().map(Vec::as_mut_slice).collect();
-            encode(&(0..k).collect::<Vec<_>>(), &pairs, &mut acc);
-        }
-        // What is left of the chosen recovery blocks once the good data blocks are taken out.
-        let mut left: Vec<Vec<u8>> = rows.iter().map(|&i| rec[i as usize].clone()).collect();
-        {
-            let good: Vec<(u32, &[u8])> = data
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| !damaged.contains(&(*j as u32)))
-                .map(|(j, d)| (j as u32, d.as_slice()))
-                .collect();
-            let mut acc: Vec<&mut [u8]> = left.iter_mut().map(Vec::as_mut_slice).collect();
-            encode(rows, &good, &mut acc);
-        }
-        let m = invert(rows, damaged).unwrap();
-        let mut rebuilt = vec![vec![0xAAu8; b]; damaged.len()];
-        {
-            let inputs: Vec<&[u8]> = left.iter().map(Vec::as_slice).collect();
-            let mut out: Vec<&mut [u8]> = rebuilt.iter_mut().map(Vec::as_mut_slice).collect();
-            apply(&m, &inputs, &mut out);
-        }
-        for (c, &j) in damaged.iter().enumerate() {
-            assert_eq!(rebuilt[c], data[j as usize], "data block {j} of {n}, k {k}");
-        }
+    /// [`apply`], on this engine.
+    pub fn apply(&self, m: &[Vec<u16>], inputs: &[&[u8]], out: &mut [&mut [u8]]) {
+        assert_eq!(m.len(), out.len(), "a row of the matrix for each output");
+        same_lengths(inputs, out);
+        // A row shorter than the inputs leaves the rest out, as a zip would.
+        engine::run(
+            &self.plan,
+            inputs,
+            out,
+            &|c, r| m[c].get(r).copied().unwrap_or(0),
+            true,
+        );
     }
+}
 
-    #[test]
-    fn damaged_blocks_come_back() {
-        round_trip(1, 1, 64, &[0], &[0]);
-        round_trip(10, 4, 128, &[0, 3, 9, 5], &[3, 1, 0, 2]);
-        round_trip(37, 8, 192, &[36], &[7]);
-        round_trip(200, 16, 64, &[1, 2, 3, 50, 199], &[0, 4, 8, 12, 15]);
+/// What [`mul_add`] asks of each pair, asked of them all at once.
+fn same_lengths(inputs: &[&[u8]], outputs: &[&mut [u8]]) {
+    let Some(len) = outputs.first().map(|o| o.len()) else {
+        return;
+    };
+    if inputs.is_empty() {
+        return;
     }
-
-    #[test]
-    fn the_last_blocks_the_field_allows_still_meet_nothing() {
-        // n + k = 65,536: the closest x and y are 65,535 − (k − 1) and n − 1, one apart.
-        let (n, k) = (65_520u32, 16u32);
-        assert_ne!(0xFFFF - (k - 1), n - 1);
-        let _ = coef(k - 1, n - 1);
-    }
+    assert!(
+        inputs.iter().all(|s| s.len() == len) && outputs.iter().all(|s| s.len() == len),
+        "slices of different lengths"
+    );
+    assert_eq!(len % CHUNK, 0, "a slice that isn't whole chunks");
 }
