@@ -5,14 +5,27 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Browser } from "../features/browser/Browser";
 import { FolderPrompts, OpenFolders } from "../features/folders/Folders";
+import { FormDialog } from "../features/palette/SchemaForm";
 import { Welcome } from "../features/welcome/Welcome";
 import type { Added, CmdError, FolderCloseOutput, FolderOpenOutput, OpenFolder, ProjFs } from "../gen/commands";
 import { useArchives } from "../lib/archives";
-import { closeFolder, closedLine, leftOutLine, openAsFolder, openedLine, openTabAsFolder, useFolders } from "../lib/folders";
+import type { GuiCommand } from "../lib/engine";
+import {
+  cleanedLine,
+  closeAndSay,
+  closeFolder,
+  closedLine,
+  closeFromPalette,
+  foldersCleaned,
+  leftOutLine,
+  openAsFolder,
+  openedLine,
+  openTabAsFolder,
+  useFolders,
+} from "../lib/folders";
 import { useJobs } from "../lib/jobs";
 import { useToasts } from "../lib/toasts";
 import { fake } from "./fakeEngine";
@@ -28,7 +41,6 @@ vi.mock("@tauri-apps/api/window", () => ({
     },
   }),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(async () => {}), revealItemInDir: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn(async () => null), save: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(async () => {}), listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
@@ -70,7 +82,6 @@ beforeEach(() => {
   useFolders.setState({ folders: [], closing: {}, copies: false, asking: undefined });
   useToasts.setState({ toasts: [] });
   useArchives.setState({ tabs: [], active: undefined });
-  vi.mocked(openPath).mockClear();
   vi.mocked(pickFolder).mockReset().mockResolvedValue(null);
   delete window.__BEEZIP__;
   focus.changed = undefined;
@@ -281,9 +292,9 @@ describe("the open folders in the start view", () => {
     expect(within(list).getByText("3 links and 2 names Windows can't hold aren't shown")).toBeInTheDocument();
     const user = userEvent.setup();
 
-    // Explorer at its real path, the Store's own folder included.
+    // Explorer at its real path, the Store's own folder included, through Rust (cmd_show_folder).
     await user.click(within(list).getByRole("button", { name: "Open music" }));
-    expect(openPath).toHaveBeenCalledWith(music.path);
+    expect(fake.shown).toEqual([music.path]);
 
     fake.handlers.set("folder.close", () => closed());
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [music] }));
@@ -407,6 +418,96 @@ describe("closing a folder with files the person added", () => {
     expect(useToasts.getState().toasts).toEqual([
       expect.objectContaining({ title: "Closed photos", body: `Closed photos; the 12 files you added are in ${ROOT}\\photos (added files).` }),
     ]);
+  });
+});
+
+describe("the cleanup when BeeZip starts (docs/M18.md §3.2)", () => {
+  const kept = String.raw`C:\Users\me\AppData\Local\BeeZip\Open\photos (added files)`;
+
+  it("says where the files the person had added went, once", () => {
+    expect(cleanedLine({ removed: ["photos"], added_to: [kept], failed: [] })).toBe(
+      `photos was left open when BeeZip or Windows last stopped, and is closed now. The files you added are in ${kept}.`,
+    );
+    expect(cleanedLine({ removed: ["photos", "music"], added_to: [kept, String.raw`C:\Open\music (added files)`], failed: [] })).toBe(
+      String.raw`2 folders were left open when BeeZip or Windows last stopped, and are closed now. The files you added are in ${kept} and C:\Open\music (added files).`,
+    );
+  });
+
+  it("reads the list again, and only kept files get a toast", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
+    foldersCleaned({ removed: ["photos"], added_to: [], failed: [] });
+    await waitFor(() => expect(callsTo("folder.list")).toHaveLength(1));
+    expect(useToasts.getState().toasts).toEqual([]);
+
+    foldersCleaned({ removed: ["photos"], added_to: [kept], failed: [] });
+    await waitFor(() => expect(callsTo("folder.list")).toHaveLength(2));
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tone: "info", title: "Kept the files you added" })]);
+  });
+});
+
+describe("the palette's folder.close", () => {
+  const music = folder({ name: "music", path: `${ROOT}\\music`, archive: String.raw`C:\dl\music.tar.xz` });
+
+  it("closes the tab's folder, asking about added files", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));
+    fake.handlers.set("folder.close", (args) => {
+      if (!(args as { added?: string }).added) throw conflict({ files: 1, items: ["notes.txt"] });
+      return closed({ name: "music", added: { files: 1, items: ["notes.txt"] }, added_to: null });
+    });
+    render(<FolderPrompts />);
+    const done = closeFromPalette({ path: String.raw`C:\DL\Music.tar.xz` });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Delete them" }));
+    expect(await done).toBe("done");
+    expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "music" }, { folder: "music", added: "delete" }]);
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ title: "Closed music", body: "Closed music; the 1 file you added was deleted." })]);
+  });
+
+  it("closes the only folder, says when none is open, and asks which of several", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder()] }));
+    fake.handlers.set("folder.close", () => closed());
+    expect(await closeFromPalette()).toBe("done");
+    expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "photos" }]);
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Closed photos", body: "Closed photos." });
+
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
+    expect(await closeFromPalette()).toBe("done");
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Close a folder", body: "No archive is open as a folder." });
+
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));
+    expect(await closeFromPalette()).toBe("form");
+    expect(callsTo("folder.close")).toHaveLength(1);
+  });
+
+  it("whose form asks about added files rather than failing, unless the form chose", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
+    fake.handlers.set("folder.close", (args) => {
+      if (!(args as { added?: string }).added) throw conflict({ files: 2, items: ["a.txt", "b.txt"] });
+      return closed({ added: { files: 2, items: ["a.txt", "b.txt"] }, added_to: `${ROOT}\\photos (added files)` });
+    });
+    const command = {
+      name: "folder.close",
+      description: "Close a folder an archive is open as.",
+      cli: null,
+      input_schema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"] },
+    } as unknown as GuiCommand;
+    const onClose = vi.fn();
+    render(
+      <>
+        <FormDialog command={command} defaults={{ folder: "photos" }} onClose={onClose} />
+        <FolderPrompts />
+      </>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Run/ }));
+    await user.click(await screen.findByRole("button", { name: 'Keep them in "photos (added files)"' }));
+    await waitFor(() => expect(callsTo("folder.close")).toHaveLength(2));
+    expect(callsTo("folder.close")[1].args).toEqual({ folder: "photos", added: "keep" });
+    expect(onClose).toHaveBeenCalled();
+
+    // With `added` given, it runs as asked.
+    fake.calls = [];
+    await closeAndSay({ folder: "photos", added: "delete" });
+    expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "photos", added: "delete" }]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +31,7 @@ const win = {
   setSize: vi.fn(async (_size: { width: number; height: number }) => {}),
 };
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(async () => {}), revealItemInDir: vi.fn(async () => {}) }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn(async () => null) }));
 
 const extracted = (patch: Partial<ArchiveExtractOutput> = {}): ArchiveExtractOutput => ({
@@ -519,7 +519,6 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     win.destroy.mockClear();
     win.setTitle.mockClear();
     win.setSize.mockClear();
-    vi.mocked(openPath).mockClear();
     vi.mocked(revealItemInDir).mockClear();
   });
 
@@ -537,7 +536,8 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     expect(screen.getAllByText("978 links aren't shown")).toHaveLength(2);
     expect(document.querySelector(".comb-mark")).toHaveAttribute("data-kind", "extract");
     await userEvent.setup().click(screen.getAllByRole("button", { name: /Open folder/ })[1]);
-    expect(openPath).toHaveBeenCalledWith(`${ROOT}\\b`);
+    // Explorer on the folder itself, through Rust (cmd_show_folder).
+    expect(fake.shown).toEqual([`${ROOT}\\b`]);
     expect(screen.getByText("Closing…")).toBeInTheDocument();
     await waitFor(() => expect(win.destroy).toHaveBeenCalled(), { timeout: 3000 });
   });

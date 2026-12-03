@@ -2,16 +2,16 @@
 // job window, and the start view's list of open folders, each with Open and Close. Windows only.
 // Windows' Projected File System (ProjFS) shows the archive as a folder; where it's off, BeeZip
 // offers to turn it on (one UAC prompt), or extracts a copy into the folder instead (§3.3).
-// Closing a folder the person added files to asks what to do with them (§3.6).
-import { openPath } from "@tauri-apps/plugin-opener";
+// Closing a folder the person added files to asks what to do with them (§3.6). Folders left
+// open by a crash or a restart go when BeeZip starts (§3.2); the page hears what went.
 import { create } from "zustand";
 import type { Added, CmdError, FolderCloseInput, FolderCloseOutput, FolderOpenOutput, LeftOut, OpenFolder } from "../gen/commands";
 import { keptWayIn, type Tab } from "./archives";
-import { run } from "./engine";
-import { baseName, describeError, isCancelled } from "./format";
+import { run, showFolder as explorerOn } from "./engine";
+import { baseName, describeError, isCancelled, samePath } from "./format";
 import { pickArchives } from "./formats";
 import { useJobs } from "./jobs";
-import { startup } from "./startup";
+import { type FoldersCleaned, startup } from "./startup";
 import { toastError, toastInfo } from "./toasts";
 
 /** Whether this window offers archives as folders: on Windows only (docs/M18.md decision 13). */
@@ -252,17 +252,20 @@ async function openAndSay(archive: string, way: WayIn = {}): Promise<boolean> {
   }
 }
 
-/** The start view's Open: Explorer at the folder's real path (§3.1). */
+/** The start view's Open: Explorer at the folder's real path (§3.1), which Rust opens only for
+ * a folder that is open. */
 export function showFolder(f: Pick<OpenFolder, "name" | "path">): void {
-  openPath(f.path).catch((e) => toastError(e, `Opening ${f.name}`));
+  explorerOn(f.path).catch((e) => toastError(e, `Opening ${f.name}`));
 }
 
-/** The start view's Close, asking about added files; the list is read again after. */
-export async function closeListed(f: OpenFolder): Promise<void> {
+/** The start view's Close, asking about added files; the list is read again after. A toast
+ * says where added files went, or, with `say`, that it closed at all (the palette has no list
+ * to show it). */
+export async function closeListed(f: OpenFolder, say = false): Promise<void> {
   useFolders.setState((s) => ({ closing: { ...s.closing, [f.name]: true } }));
   try {
     const out = await closeFolder(f.name, `Closing ${f.name}`);
-    if (out && out.added.files > 0) toastInfo(`Closed ${f.name}`, `${closedLine(out)}.`);
+    if (out && (say || out.added.files > 0)) toastInfo(`Closed ${f.name}`, `${closedLine(out)}.`);
   } catch (e) {
     toastError(e, `Closing ${f.name}`);
   } finally {
@@ -272,4 +275,53 @@ export async function closeListed(f: OpenFolder): Promise<void> {
     });
     await refreshFolders();
   }
+}
+
+/** `folder.close` as the palette's form gives it: with `added` chosen there it runs as is;
+ * without, files the person added are asked about, as Close in the start view asks. */
+export async function closeAndSay(input: FolderCloseInput): Promise<void> {
+  const name = baseName(input.folder);
+  const title = `Closing ${name}`;
+  try {
+    const out = input.added ? await useJobs.getState().track("folder.close", input, { title }) : await closeFolder(input.folder, title);
+    if (out) toastInfo(`Closed ${out.name}`, `${closedLine(out)}.`);
+  } catch (e) {
+    toastError(e, `Closing ${name}`);
+  } finally {
+    void refreshFolders();
+  }
+}
+
+/** The palette's `folder.close`: the folder of the tab's archive, else the only folder open,
+ * closes as Close in the start view does. With none open it says so; with several, "form": the
+ * palette's form asks which, and runs it through {@link closeAndSay}. */
+export async function closeFromPalette(tab?: Pick<Tab, "path">): Promise<"done" | "form"> {
+  await refreshFolders();
+  const folders = useFolders.getState().folders;
+  const target = (tab && folders.find((f) => samePath(f.archive, tab.path))) ?? (folders.length === 1 ? folders[0] : undefined);
+  if (target) {
+    await closeListed(target, true);
+    return "done";
+  }
+  if (folders.length === 0) {
+    toastInfo("Close a folder", "No archive is open as a folder.");
+    return "done";
+  }
+  return "form";
+}
+
+/** What the cleanup at start did, in a toast's words: where the files the person had added to
+ * the folders it removed went. */
+export function cleanedLine(c: FoldersCleaned): string {
+  const where = c.added_to.length === 1 ? c.added_to[0] : `${c.added_to.slice(0, -1).join(", ")} and ${c.added_to[c.added_to.length - 1]}`;
+  const which = c.removed.length === 1 ? c.removed[0] : c.removed.length > 1 ? `${c.removed.length} folders` : "A folder";
+  const one = c.removed.length <= 1;
+  return `${which} ${one ? "was" : "were"} left open when BeeZip or Windows last stopped, and ${one ? "is" : "are"} closed now. The files you added are in ${where}.`;
+}
+
+/** The cleanup when BeeZip started (src-tauri/src/folders.rs) removed folders or kept files:
+ * the list is read again, and kept files get one quiet toast saying where they are. */
+export function foldersCleaned(c: FoldersCleaned): void {
+  void refreshFolders();
+  if (c.added_to.length > 0) toastInfo("Kept the files you added", cleanedLine(c));
 }

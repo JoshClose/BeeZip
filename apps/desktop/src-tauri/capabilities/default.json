@@ -16,9 +16,7 @@
       "identifier": "opener:allow-open-path",
       "allow": [
         { "path": "$CONFIG/BeeZip/config.toml" },
-        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Roaming/BeeZip/config.toml" },
-        { "path": "$LOCALDATA/BeeZip/Open/*" },
-        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Local/BeeZip/Open/*" }
+        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Roaming/BeeZip/config.toml" }
       ]
     },
     "allow-cmd-run",
@@ -27,6 +25,7 @@
     "allow-cmd-list",
     "allow-cmd-launched",
     "allow-cmd-lock",
+    "allow-cmd-show-folder",
     "allow-cmd-ready",
     "allow-cmd-save-text",
     "allow-cmd-drag-out",

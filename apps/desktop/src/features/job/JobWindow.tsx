@@ -6,7 +6,7 @@
 // copy instead, the way in, and what to do with files the person added.
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { CircleAlert, CircleCheck, CircleSlash, FolderOpen, TriangleAlert, Wrench } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CombMark, type MarkState, markKind } from "../../components/CombMark";
@@ -28,6 +28,7 @@ import type {
   Step,
 } from "../../gen/commands";
 import { useCloseGuard } from "../../lib/closeGuard";
+import { showFolder } from "../../lib/engine";
 import { cancelQuestion, closedLine, closeFolder, leftOutLine, openAsFolder, openedLine, useFolders } from "../../lib/folders";
 import { baseName, formatDuration, formatRate, formatSize, isCancelled, parentDir, samePath } from "../../lib/format";
 import { type JobRecord, orderedJobs, stepTab, useJobs } from "../../lib/jobs";
@@ -457,10 +458,10 @@ const ICONS = {
 };
 
 /** "Open folder": Explorer showing `path` in its folder, or, with `inside`, showing what's in
- * `path` (a folder an archive is open as). */
+ * `path`, a folder an archive is open as (Rust opens only such a folder). */
 function OpenFolder({ path, inside = false }: { path: string; inside?: boolean }) {
   return (
-    <Button size="sm" onClick={() => void (inside ? openPath(path) : revealItemInDir(path)).catch(() => {})}>
+    <Button size="sm" onClick={() => void (inside ? showFolder(path) : revealItemInDir(path)).catch(() => {})}>
       <FolderOpen /> Open folder
     </Button>
   );

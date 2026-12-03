@@ -1,6 +1,7 @@
 //! The BeeZip desktop app: a Tauri shell over the shared command engine.
 
 mod drag;
+mod folders;
 mod ipc;
 mod job;
 mod open;
@@ -107,10 +108,9 @@ pub fn run() {
                 job::sweep(&job::jobs_dir(), SystemTime::now(), job::MAX_REQUEST_AGE);
                 drag::sweep(&drag::drag_dir(), SystemTime::now(), drag::MAX_FOLDER_AGE);
             });
-            // A development build's own folder root (docs/M18.md): its folders open in Explorer
-            // from the page as the real root's do.
-            #[cfg(debug_assertions)]
-            allow_open_root(app.handle())?;
+            // Folders a crash, a sign-out or a restart left go when BeeZip starts, a job
+            // window's process too (docs/M18.md §3.2); the page hears what went.
+            folders::clean_up(app.handle());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             let launch = open::parse_args(&args, Path::new(&cwd));
@@ -124,6 +124,7 @@ pub fn run() {
             ipc::cmd_list,
             ipc::cmd_launched,
             ipc::cmd_lock,
+            folders::cmd_show_folder,
             reveal::cmd_ready,
             save::cmd_save_text,
             drag::cmd_drag_out,
@@ -142,24 +143,6 @@ pub fn run() {
         }
         _ => {}
     });
-}
-
-/// Lets the page open the folders under a development build's folder root (`BEEZIP_OPEN_ROOT`,
-/// docs/M18.md) in Explorer, as capabilities/default.json lets it open the real root's.
-#[cfg(debug_assertions)]
-fn allow_open_root(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let Ok(folders) = beezip_commands::mount::Folders::user() else {
-        return Ok(());
-    };
-    if folders.is_real() {
-        return Ok(());
-    }
-    let folder = serde_json::json!({ "path": folders.root().join("*") });
-    app.add_capability(
-        tauri::ipc::CapabilityBuilder::new("open-root")
-            .windows([MAIN, "job-*"])
-            .permission_scoped("opener:allow-open-path", vec![folder], Vec::new()),
-    )
 }
 
 /// `[desktop] theme` as Tauri takes it: `None` follows Windows.

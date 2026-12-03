@@ -30,7 +30,7 @@ import { activeTab, archiveArgs, useArchives } from "./lib/archives";
 import { useCloseGuard } from "./lib/closeGuard";
 import { browserOf, editBlocked } from "./lib/edit";
 import type { GuiCommand } from "./lib/engine";
-import { foldersHere, openTabAsFolder, pickAndOpenAsFolders } from "./lib/folders";
+import { closeFromPalette, foldersCleaned, foldersHere, openTabAsFolder, pickAndOpenAsFolders } from "./lib/folders";
 import { baseName } from "./lib/format";
 import { pickArchives } from "./lib/formats";
 import { useJobs } from "./lib/jobs";
@@ -40,7 +40,7 @@ import { type EntryChanged, entryChanged } from "./lib/opened";
 import { draggingOut } from "./lib/drag";
 import { type DropZone, dropPaths, dropZone, isArchive } from "./lib/drop";
 import { themeActions, useTheme } from "./lib/settings";
-import { launched, type OpenDialog, startup } from "./lib/startup";
+import { type FoldersCleaned, launched, type OpenDialog, startup } from "./lib/startup";
 import { toastError, toastInfo, useToasts } from "./lib/toasts";
 import { useUi } from "./lib/ui";
 import { useUpdate } from "./lib/updates";
@@ -143,15 +143,22 @@ export default function App() {
     const dialogs = listen<OpenDialog>("open-dialog", (e) => void openDialog(e.payload));
     // An entry opened in its app changed (docs/M5.md §8.3).
     const changed = listen<EntryChanged>("entry-changed", (e) => entryChanged(e.payload));
-    // What a second BeeZip.exe forwarded before these listened (docs/M6.md §8.1).
-    void Promise.all([paths, dialogs])
+    // Folders left open by a crash or a restart, which BeeZip removed as it started (docs/M18.md §3.2).
+    const cleaned = listen<FoldersCleaned>("folders-cleaned", (e) => foldersCleaned(e.payload));
+    // What a second BeeZip.exe forwarded before these listened (docs/M6.md §8.1), and the
+    // cleanup's result if it came first.
+    void Promise.all([paths, dialogs, cleaned])
       .then(launched)
-      .then((q) => openPaths(q.paths).then(() => q.dialog && openDialog(q.dialog)))
+      .then((q) => {
+        if (q.cleaned) foldersCleaned(q.cleaned);
+        return openPaths(q.paths).then(() => q.dialog && openDialog(q.dialog));
+      })
       .catch((e) => toastError(e, "Opening"));
     return () => {
       void paths.then((f) => f());
       void dialogs.then((f) => f());
       void changed.then((f) => f());
+      void cleaned.then((f) => f());
     };
   }, []);
 
@@ -252,6 +259,12 @@ export default function App() {
     if (c.name === "bench.run") return show({ kind: "bench", file: tab?.path });
     // As the toolbar and the start view offer it: ProjFS offered first, the tab's way in kept.
     if (c.name === "folder.open") return void (tab && !earlier ? openTabAsFolder(tab) : pickAndOpenAsFolders());
+    // The tab's folder, or the only one, closes asking about added files; with several the form
+    // asks which, and closes it the same way (SchemaForm).
+    if (c.name === "folder.close") {
+      void closeFromPalette(tab).then((how) => how === "form" && show({ kind: "form", command: c.name }));
+      return;
+    }
     // As the toolbar offers them: Who can open this for an encrypted .bhive, Sign for any .bhive.
     if ((c.name === "archive.protection" || c.name === "archive.protect") && tab) {
       if (earlier) return toastInfo("Who can open this", `${tab.name} is an earlier version: change who can open the archive from its own tab.`);

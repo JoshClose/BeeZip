@@ -18,7 +18,7 @@ use std::{
     sync::Mutex,
 };
 
-use beezip_commands::{Engine, Theme};
+use beezip_commands::{Engine, Theme, mount::Cleaned};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
@@ -89,6 +89,10 @@ pub struct Queued {
     ready: bool,
     pub paths: Vec<PathBuf>,
     pub dialog: Option<OpenDialog>,
+    /// What the cleanup when BeeZip started did to the folders archives are open as
+    /// (docs/M18.md §3.2), for the start view's list and a toast.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cleaned: Option<Cleaned>,
 }
 
 impl Pending {
@@ -122,6 +126,19 @@ impl Pending {
         }
     }
 
+    /// Hands what the cleanup at start did to `send` if the page listens, or keeps it for the
+    /// page's drain, as [`Pending::deliver`] does a launch.
+    pub fn deliver_cleaned(&self, cleaned: Cleaned, send: impl FnOnce(&Cleaned)) -> Delivered {
+        let mut q = self.lock();
+        if q.ready {
+            send(&cleaned);
+            Delivered::Sent
+        } else {
+            q.cleaned = Some(cleaned);
+            Delivered::Kept
+        }
+    }
+
     /// The page listens now: what waited for it, and events from here on.
     pub fn drain(&self) -> Queued {
         let mut q = self.lock();
@@ -130,6 +147,7 @@ impl Pending {
             ready: true,
             paths: std::mem::take(&mut q.paths),
             dialog: q.dialog.take(),
+            cleaned: q.cleaned.take(),
         }
     }
 }
@@ -624,6 +642,36 @@ mod tests {
         pending.deliver(vec!["e.zip".into()], None, send);
         assert_eq!(sent.borrow().len(), 1);
         assert_eq!(pending.drain().paths, [PathBuf::from("e.zip")]);
+    }
+
+    /// What the cleanup at start did waits for the page as a launch does, then goes straight
+    /// to it (docs/M18.md §3.2).
+    #[test]
+    fn a_cleanup_waits_for_the_page() {
+        let pending = Pending::default();
+        let sent = std::cell::RefCell::new(Vec::new());
+        let cleaned = Cleaned {
+            removed: vec!["photos".into()],
+            added_to: vec![PathBuf::from(r"C:\Open\photos (added files)")],
+            failed: vec![],
+        };
+        let kept = pending.deliver_cleaned(cleaned.clone(), |c| sent.borrow_mut().push(c.clone()));
+        assert_eq!(kept, Delivered::Kept);
+        assert!(sent.borrow().is_empty());
+        let drained = pending.drain();
+        assert_eq!(drained.cleaned.as_ref(), Some(&cleaned));
+        assert_eq!(
+            serde_json::to_value(&drained).unwrap()["cleaned"],
+            serde_json::json!({
+                "removed": ["photos"],
+                "added_to": [r"C:\Open\photos (added files)"],
+                "failed": []
+            })
+        );
+        assert_eq!(pending.drain().cleaned, None);
+        let again = pending.deliver_cleaned(cleaned.clone(), |c| sent.borrow_mut().push(c.clone()));
+        assert_eq!(again, Delivered::Sent);
+        assert_eq!(*sent.borrow(), [cleaned]);
     }
 
     #[test]

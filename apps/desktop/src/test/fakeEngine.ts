@@ -14,6 +14,8 @@ export const fake = {
   commands: [] as GuiCommand[],
   /** The archives locked again, in order (`lock`). */
   locked: [] as string[],
+  /** The folders Explorer was opened on, in order (`showFolder`). */
+  shown: [] as string[],
   nextJob: 1,
   reset() {
     this.handlers.clear();
@@ -21,6 +23,7 @@ export const fake = {
     this.replies = [];
     this.commands = [];
     this.locked = [];
+    this.shown = [];
     this.nextJob = 1;
   },
 };
@@ -51,6 +54,10 @@ export const respond = vi.fn(async (job: number, prompt: number, reply: PromptRe
 });
 
 export const listCommands = vi.fn(async () => fake.commands);
+
+export const showFolder = vi.fn(async (folder: string) => {
+  fake.shown.push(folder);
+});
 
 export const lock = vi.fn(async (path: string) => {
   fake.locked.push(path);
