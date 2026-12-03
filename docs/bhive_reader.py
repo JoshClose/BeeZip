@@ -14,6 +14,8 @@ that a typed secret or a key file gives, and checks signatures (§13).
     python bhive_reader.py hashes  ARCHIVE [options]
     python bhive_reader.py comment ARCHIVE [options]
     python bhive_reader.py versions ARCHIVE [options]
+    python bhive_reader.py recovery ARCHIVE
+    python bhive_reader.py mend     ARCHIVE OUT
 
 `list` prints one entry a line: kind, size, modification time and creation time (seconds and
 nanoseconds since 1970, or `-`), Unix mode and DOS attributes (octal and hex, or `-`), path, and
@@ -32,6 +34,17 @@ escaped, as `\\n` for a newline.
 
 A file that doesn't end in a complete version (an edit in place cut short) is read at its last
 complete version, and the reader says how many bytes follow it (§3.3).
+
+`recovery` finds the archive's recovery data (§14) and checks every byte it covers. It prints a
+line for each part, the first first: `part`, where the part starts and ends, where its block
+starts and its length, the amount it was written with (a percentage, or `size`), B, n and k, the
+damaged data blocks, recovery blocks and copies of the head and the checksums, and `whole`,
+`mendable` or `unmendable`; then a line `uncovered`, start, end for each range no part covers.
+`mend` does the same, mends every part it can, and writes the mended file to OUT, which mustn't
+exist (nothing is written when nothing was mended); each part's line ends in `mended` once it
+is. Both read the file's bytes as they are, the whole file in memory, and need no key: recovery
+data covers an encrypted archive as it is written. They exit 1 when damage is left, or there is
+no recovery data.
 
 A signature is checked against the index, whose cell digests it signs; a signature says
 `checked` only once every cell matches its digest, so `verify`, `test` and `extract` read them
@@ -2432,6 +2445,12 @@ class Archive:
         while pos + 4 <= self.len:
             tag = self.at(pos, 4)
             try:
+                if tag == RECOVERY_TAG and pos + 64 <= self.len:
+                    h = RecoveryHead.at(self.at(pos, 64), pos)
+                    if h is None or h.offset != pos or h.block_end > self.len:
+                        break
+                    pos = h.block_end
+                    continue
                 if tag in (b"BHIX", b"BHIE") and pos + 48 <= self.len:
                     if self.envelope is None and tag == b"BHIX":
                         end = pos + 48 + self.index_head(self.at(pos, 32))[1]
@@ -2556,6 +2575,359 @@ class Archive:
         return [check_signature(r, manifest, self.digests is not None) for r in records]
 
 
+# Recovery data (§14): Reed–Solomon blocks that mend a damaged file byte for byte. Nothing else in
+# the file points at them, so these commands read the file's bytes as they are, and need no key.
+
+RECOVERY_TAG = b"BHRC"
+_FIELD = None
+
+
+def _field():
+    """GF(2^16) with the polynomial x^16 + x^12 + x^3 + x + 1 (§14.3): powers of 2, and logs."""
+    global _FIELD
+    if _FIELD is None:
+        exp, log, x = [0] * (2 * 65535), [0] * 65536, 1
+        for i in range(65535):
+            exp[i] = exp[i + 65535] = x
+            log[x] = i
+            x <<= 1
+            if x & 0x10000:
+                x ^= 0x1100B
+        _FIELD = exp, log
+    return _FIELD
+
+
+def gf_mul(a, b):
+    exp, log = _field()
+    return 0 if a == 0 or b == 0 else exp[log[a] + log[b]]
+
+
+def gf_inv(a):
+    exp, log = _field()
+    return exp[65535 - log[a]]
+
+
+def cauchy(i, j):
+    """The coefficient of data block j in recovery block i: 1 / (x_i + y_j) (§14.3)."""
+    return gf_inv((0xFFFF - i) ^ j)
+
+
+def block_symbols(block):
+    """A block's symbols (§14.3): each 64 bytes are 32, symbol s being byte s plus 256 times byte
+    32 + s. As an int of the symbols' little-endian bytes, so that XOR adds whole blocks."""
+    half = len(block) // 2
+    low, high = bytearray(half), bytearray(half)
+    for s in range(32):
+        low[s::32] = block[s::64]
+        high[s::32] = block[32 + s :: 64]
+    pairs = bytearray(len(block))
+    pairs[0::2], pairs[1::2] = low, high
+    return int.from_bytes(pairs, "little")
+
+
+def symbols_block(value, size):
+    """The block whose symbols `value` holds: block_symbols, undone."""
+    pairs = value.to_bytes(size, "little")
+    low, high = pairs[0::2], pairs[1::2]
+    block = bytearray(size)
+    for s in range(32):
+        block[s::64] = low[s::32]
+        block[32 + s :: 64] = high[s::32]
+    return bytes(block)
+
+
+def scaled(c, value, size):
+    """c times every symbol of `value`, a block's symbols as block_symbols gives them."""
+    if c == 0 or value == 0:
+        return 0
+    exp, log = _field()
+    lc = log[c]
+    syms = array("H")
+    syms.frombytes(value.to_bytes(size, "little"))
+    if sys.byteorder == "big":
+        syms.byteswap()
+    out = array("H", [exp[lc + log[v]] if v else 0 for v in syms])
+    if sys.byteorder == "big":
+        out.byteswap()
+    return int.from_bytes(out.tobytes(), "little")
+
+
+def cauchy_inverse(rows, cols):
+    """The inverse of the square matrix cauchy(rows[r], cols[c]), as m[c][r], by Gauss–Jordan."""
+    e = len(rows)
+    m = [[cauchy(i, j) for j in cols] + [int(x == r) for x in range(e)] for r, i in enumerate(rows)]
+    for c in range(e):
+        p = next(r for r in range(c, e) if m[r][c])
+        m[c], m[p] = m[p], m[c]
+        ic = gf_inv(m[c][c])
+        m[c] = [gf_mul(ic, v) for v in m[c]]
+        for r in range(e):
+            if r != c and m[r][c]:
+                f = m[r][c]
+                m[r] = [v ^ gf_mul(f, w) for v, w in zip(m[r], m[c])]
+    return [row[e:] for row in m]
+
+
+class RecoveryHead:
+    """A head of a recovery block (§14.2) that checks out on its own; where it lies is at's."""
+
+    def __init__(self, raw):
+        if len(raw) != 64 or raw[:4] != RECOVERY_TAG or raw[4] != 1 or xxh3_64(raw[:56]) != _u64(raw, 56):
+            raise Bad("not a recovery block's head")
+        self.raw = bytes(raw)
+        self.amount = struct.unpack_from("<H", raw, 6)[0]
+        self.B, self.n, self.k = struct.unpack_from("<III", raw, 8)
+        self.start, self.end, self.offset, self.table_sum = struct.unpack_from("<QQQQ", raw, 24)
+        B, n, k = self.B, self.n, self.k
+        if B == 0 or B % 64 or not n or not k or n + k > 65536 or not self.start <= self.offset < self.end:
+            raise Bad("a recovery block's head whose fields don't agree")
+        self.table = 8 * (n + k)
+        self.length = 128 + 2 * self.table + k * B
+        self.block_end = self.offset + self.length
+        self.covered = (self.offset - self.start) + (self.end - self.block_end)
+        if self.block_end > self.end or self.covered <= (n - 1) * B or self.covered > n * B:
+            raise Bad("a recovery block's head whose fields don't agree")
+
+    @staticmethod
+    def at(raw, pos):
+        """The head read at pos, if it checks out and lies there: the first copy at the block's
+        offset, the second 64 bytes before its end. None otherwise."""
+        try:
+            h = RecoveryHead(raw)
+        except Bad:
+            return None
+        return h if pos in (h.offset, h.block_end - 64) else None
+
+    def runs(self, c, n):
+        """Where the covered bytes c to c + n lie in the file: around the block."""
+        before = self.offset - self.start
+        out = []
+        if c < before:
+            out.append((self.start + c, min(c + n, before) - c))
+        if c + n > before:
+            lo = max(c, before)
+            out.append((self.block_end + lo - before, c + n - lo))
+        return out
+
+    def recovery_at(self, i):
+        return self.offset + 64 + self.table + i * self.B
+
+
+def _bytes_at(data, at, n):
+    return data[at : at + n] if at + n <= len(data) else None
+
+
+def find_recovery(data):
+    """The parts whose blocks a file has, first first, and the ranges no part covers (§14.2):
+    from the end, else by walking the blocks from the start, and scanning what the walk doesn't
+    reach."""
+    heads, whole, end = [], False, len(data)
+    while end >= 96:
+        footer = _bytes_at(data, end - 16, 16)
+        if footer is None or footer[8:] != MAGIC:
+            break
+        x = _u64(footer, 0)
+        if x < 80 or x >= end:
+            break
+        h = RecoveryHead.at(data[x - 64 : x], x - 64)
+        if h is None or h.end != end or h.block_end != x:
+            break
+        heads.append(h)
+        if h.start == 0:
+            whole = True
+            break
+        end = h.start
+    if not whole:
+        walked, stop = _walk(data)
+        heads += walked
+        if stop < len(data):
+            at = data.find(RECOVERY_TAG)
+            while at >= 0:
+                h = RecoveryHead.at(data[at : at + 64], at)
+                if h is not None:
+                    heads.append(h)
+                at = data.find(RECOVERY_TAG, at + 1)
+    # From the end: the block that ends last, then the one that ends last at or before its start.
+    chosen, limit = [], None
+    for h in sorted(heads, key=lambda h: (-h.end, h.start)):
+        if limit is None or h.end <= limit:
+            chosen.append(h)
+            limit = h.start
+    chosen.reverse()
+    uncovered, at = [], 0
+    for h in chosen:
+        if h.start > at:
+            uncovered.append((at, min(h.start, len(data))))
+        at = h.end
+    if at < len(data):
+        uncovered.append((at, len(data)))
+    return chosen, [u for u in uncovered if u[0] < u[1]]
+
+
+def _walk(data):
+    """The recovery blocks a walk from the first block reaches by the lengths the heads give (§8),
+    and where it stopped."""
+    found, pos, n = [], 16, len(data)
+    if data[:8] != MAGIC:
+        return found, 0
+    if struct.unpack_from("<I", data, 12)[0] & 1:
+        head = _bytes_at(data, 16, 60)
+        if head is None or head[:4] != b"BHKY":
+            return found, 16
+        pos = 16 + 60 + _u32(head, 8) + 32
+    while pos < n:
+        tag = data[pos : pos + 4]
+        if tag == b"BHCL" and pos + 48 <= n:
+            nxt = pos + 48 + _u32(data, pos + 28) + _u32(data, pos + 12)
+        elif tag == b"BHCE" and pos + 24 <= n:
+            nxt = pos + 24 + _u32(data, pos + 4) + _u32(data, pos + 8)
+        elif tag == b"BHIX" and pos + 32 <= n:
+            nxt = pos + 32 + _u64(data, pos + 8) + 16
+        elif tag == b"BHIE" and pos + 48 <= n:
+            nxt = pos + 48 + _u64(data, pos + 8) + 16
+        elif tag == RECOVERY_TAG:
+            h = RecoveryHead.at(data[pos : pos + 64], pos)
+            if h is None or h.offset != pos:
+                break
+            found.append(h)
+            nxt = h.block_end
+        else:
+            break
+        if nxt > n:
+            break
+        pos = nxt
+    return found, pos
+
+
+class PartCheck:
+    """A part, checked (§14.2): each block's XXH3-64 as read (None where it can't be read
+    whole), the damaged blocks, and the copies of the head and the checksums that are."""
+
+    def __init__(self, data, h):
+        self.h = h
+        B, n, k = h.B, h.n, h.k
+        self.data = [self.covered(data, j * B, B) for j in range(n)]
+        self.recovery = [_bytes_at(data, h.recovery_at(i), B) for i in range(k)]
+        sums = [None if b is None else xxh3_64(b) for b in self.data + self.recovery]
+        copies = []
+        for at in (h.offset + 64, h.recovery_at(k)):
+            t = data[at : at + h.table]
+            copies.append([_u64(t, 8 * i) if 8 * i + 8 <= len(t) else None for i in range(n + k)])
+            copies[-1].append(len(t) == h.table and xxh3_64(t) == h.table_sum)
+        self.sums = sums
+        good = [s is not None and s in (copies[0][i], copies[1][i]) for i, s in enumerate(sums)]
+        self.bad_data = [j for j in range(n) if not good[j]]
+        self.good_recovery = [i for i in range(k) if good[n + i]]
+        self.bad_recovery = [i for i in range(k) if not good[n + i]]
+        self.copies = (not copies[0][-1]) + (not copies[1][-1])
+        self.copies += sum(data[at : at + 64] != h.raw for at in (h.offset, h.block_end - 64))
+
+    def covered(self, data, c, n):
+        """Covered bytes c to c + n, zeros past the last; None when the file doesn't hold them."""
+        h = self.h
+        real = max(0, min(n, h.covered - c))
+        out = b""
+        for at, m in h.runs(c, real):
+            piece = _bytes_at(data, at, m)
+            if piece is None:
+                return None
+            out += piece
+        return out + bytes(n - real)
+
+    def damaged(self):
+        return bool(self.bad_data or self.bad_recovery or self.copies)
+
+    def mendable(self):
+        return len(self.bad_data) <= len(self.good_recovery)
+
+    def mend(self):
+        """What mending writes (§14.3): (offset, bytes) pairs, the rebuilt data blocks where their
+        bytes lie, the damaged recovery blocks computed again, both copies of the checksums and both
+        heads. None when there are too few good recovery blocks, or the result doesn't check out."""
+        h, B = self.h, self.h.B
+        if not self.mendable():
+            return None
+        e, bad = len(self.bad_data), set(self.bad_data)
+        rows = self.good_recovery[:e]
+        syms = [None if j in bad else block_symbols(d) for j, d in enumerate(self.data)]
+        if e:
+            left = []
+            for i in rows:
+                acc = block_symbols(self.recovery[i])
+                for j, s in enumerate(syms):
+                    if s is not None:
+                        acc ^= scaled(cauchy(i, j), s, B)
+                left.append(acc)
+            m = cauchy_inverse(rows, self.bad_data)
+            for c, j in enumerate(self.bad_data):
+                acc = 0
+                for r in range(e):
+                    acc ^= scaled(m[c][r], left[r], B)
+                syms[j] = acc
+        data = [symbols_block(s, B) if j in bad else self.data[j] for j, s in enumerate(syms)]
+        recovery = list(self.recovery)
+        for i in self.bad_recovery:
+            acc = 0
+            for j, s in enumerate(syms):
+                acc ^= scaled(cauchy(i, j), s, B)
+            recovery[i] = symbols_block(acc, B)
+        table = b"".join(struct.pack("<Q", xxh3_64(b)) for b in data + recovery)
+        if xxh3_64(table) != h.table_sum:
+            return None
+        out = []
+        for j in self.bad_data:
+            c = j * B
+            real = max(0, min(B, h.covered - c))
+            piece = 0
+            for at, m in h.runs(c, real):
+                out.append((at, data[j][piece : piece + m]))
+                piece += m
+        out += [(h.recovery_at(i), recovery[i]) for i in self.bad_recovery]
+        out += [(h.offset, h.raw), (h.offset + 64, table), (h.recovery_at(h.k), table), (h.block_end - 64, h.raw)]
+        return out
+
+
+def recovery_command(path, out_path, out):
+    """`recovery` (out_path None) and `mend`: the parts and their damage, and the mended file."""
+    with open(path, "rb") as f:
+        data = f.read()
+    heads, uncovered = find_recovery(data)
+    if not heads:
+        print("bhive_reader: no recovery data (§14)", file=sys.stderr)
+        return 1
+    checks = [PartCheck(data, h) for h in heads]
+    mended, left = bytearray(data), 0
+    for c in checks:
+        h = c.h
+        state = "whole" if not c.damaged() else "mendable" if c.mendable() else "unmendable"
+        if out_path is not None and c.damaged():
+            writes = c.mend()
+            if writes is None:
+                state, left = "unmendable", left + 1
+            else:
+                state = "mended"
+                for at, piece in writes:
+                    if len(mended) < at + len(piece):
+                        mended.extend(bytes(at + len(piece) - len(mended)))
+                    mended[at : at + len(piece)] = piece
+        elif c.damaged():
+            left += 1
+        amount = f"{h.amount // 100}.{h.amount % 100:02d}%" if h.amount else "size"
+        fields_ = ["part", h.start, h.end, h.offset, h.length, amount, h.B, h.n, h.k]
+        fields_ += [len(c.bad_data), len(c.bad_recovery), c.copies, state]
+        out.write("\t".join(map(str, fields_)) + "\n")
+    for lo, hi in uncovered:
+        out.write(f"uncovered\t{lo}\t{hi}\n")
+    out.flush()
+    if out_path is not None and any(c.damaged() for c in checks) and bytes(mended) != data:
+        if os.path.exists(out_path):
+            print(f"bhive_reader: {out_path} already exists", file=sys.stderr)
+            return 2
+        with open(out_path, "wb") as f:
+            f.write(mended)
+    return 1 if left else 0
+
+
 def safe(path):
     """The path's components, or None for one this reader won't write."""
     parts = path.split("/")
@@ -2605,6 +2977,7 @@ def parse(argv):
             words.append(a)
     commands = {
         "list": 2, "test": 2, "extract": 3, "verify": 2, "slots": 2, "hashes": 2, "comment": 2, "versions": 2,
+        "recovery": 2, "mend": 3,
     }  # fmt: skip
     if not words or commands.get(words[0]) != len(words):
         raise Usage("a command and its arguments, as below")
@@ -2640,6 +3013,16 @@ def main(argv):
     except Usage as e:
         print(f"bhive_reader: {e}\n{__doc__}", file=sys.stderr)
         return 2
+    if command in ("recovery", "mend"):
+        if root is not None and os.path.exists(root):
+            print(f"bhive_reader: {root} already exists", file=sys.stderr)
+            return 2
+        out = open(sys.stdout.fileno(), "w", encoding="utf-8", newline="\n", closefd=False)
+        try:
+            return recovery_command(path, root, out)
+        except OSError as e:
+            print(f"bhive_reader: {e}", file=sys.stderr)
+            return 2
     try:
         archive = Archive(path, recover, keys, unlock=command != "slots" or keys.any(), version=version)
     except Usage as e:

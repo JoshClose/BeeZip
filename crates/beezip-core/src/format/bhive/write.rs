@@ -41,6 +41,7 @@ use super::{
         SECTION_LEVEL, SECTION_PREVIOUS, SECTION_SIGNATURES, SECTION_SLOTS, checksum, stamp,
     },
     mem,
+    parity::{self, Amount, ReadAt},
     read::BhiveReader,
     sign::{self, Signing},
 };
@@ -364,6 +365,13 @@ pub struct BhiveWriter {
     comment: Option<String>,
     /// Writing in place: the version this one follows (docs/bhive.md §3.3).
     in_place: Option<InPlace>,
+    /// Recovery data to write before the index (docs/bhive.md §14), and what the part's bytes
+    /// are read back through: the file written.
+    recovery: Option<(Amount, Box<dyn ReadAt>)>,
+    /// Where this writer's part starts: 0, or the archive's length before an edit in place.
+    part_start: u64,
+    /// The threads setting, which the recovery data's code takes too: 0 is every core.
+    threads: u32,
 }
 
 /// What an edit in place starts from (docs/bhive.md §3.3): the archive's cells and where the
@@ -381,6 +389,9 @@ pub(super) struct Base {
     pub previous: u64,
     /// When the new version is written, for section 7.
     pub written: SystemTime,
+    /// The recovery data the archive's last part has, kept for the new one (docs/bhive.md
+    /// §14.4), and the archive read back through.
+    pub recovery: Option<(Amount, Box<dyn ReadAt>)>,
 }
 
 /// An edit in place under way: how many cells the archive had, and section 7's link.
@@ -391,9 +402,38 @@ struct InPlace {
 }
 
 impl BhiveWriter {
-    /// Writes the header to `out`.
-    pub fn new(mut out: Box<dyn WriteSeek>, opts: &BhiveWriteOptions) -> Result<Self> {
+    /// Writes the header to `out`. Recovery data needs the archive read back: [`Self::to_file`]
+    /// or [`Self::new_with`].
+    pub fn new(out: Box<dyn WriteSeek>, opts: &BhiveWriteOptions) -> Result<Self> {
+        Self::new_with(out, None, opts)
+    }
+
+    /// Writes the header to `file`, which is read back for recovery data.
+    pub fn to_file(file: std::fs::File, opts: &BhiveWriteOptions) -> Result<Self> {
+        let out = file
+            .try_clone()
+            .map_err(|e| Error::io("opening the archive to write", &e))?;
+        Self::new_with(Box::new(out), Some(Box::new(file)), opts)
+    }
+
+    /// Writes the header to `out`; `back` reads what was written to `out`, for recovery data
+    /// (docs/bhive.md §14.4), which an archive written to a stream or split into volumes
+    /// doesn't get.
+    pub fn new_with(
+        mut out: Box<dyn WriteSeek>,
+        back: Option<Box<dyn ReadAt>>,
+        opts: &BhiveWriteOptions,
+    ) -> Result<Self> {
         cell_size(opts)?;
+        let recovery = match (opts.recovery_data, back) {
+            (Some(amount), Some(back)) => Some((amount, back)),
+            (Some(_), None) => {
+                return Err(Error::invalid_args(
+                    "recovery data is written only to a .bhive in one file: not to volumes, or                      to a stream",
+                ));
+            }
+            (None, _) => None,
+        };
         let signing = opts.signing.clone().filter(|s| !s.is_empty());
         if let Some(signing) = &signing {
             sign::ready(signing)?;
@@ -413,7 +453,9 @@ impl BhiveWriter {
             start.extend_from_slice(env.key_block());
         }
         out.write_all(&start).map_err(|e| write_error(&e))?;
-        Self::begin(out, opts, envelope, signing, start.len() as u64)
+        let mut w = Self::begin(out, opts, envelope, signing, start.len() as u64)?;
+        w.recovery = recovery;
+        Ok(w)
     }
 
     /// A writer that adds a version to an archive in place (docs/bhive.md §3.3): `out` is the
@@ -435,6 +477,8 @@ impl BhiveWriter {
             check_comment(comment)?;
         }
         let mut w = Self::begin(out, opts, envelope, signing, base.end)?;
+        w.part_start = base.end;
+        w.recovery = base.recovery;
         w.sealed = u32::try_from(base.cells.len())
             .map_err(|_| Error::limit("bhive: more than 2^32 cells"))?;
         w.in_place = Some(InPlace {
@@ -490,6 +534,9 @@ impl BhiveWriter {
             whole: WholeFiles::new(u64::from(cell_size)),
             beside: None,
             comment: opts.comment.clone(),
+            recovery: None,
+            part_start: 0,
+            threads: opts.threads,
         })
     }
 
@@ -1073,19 +1120,36 @@ impl BhiveWriter {
             stored: stored.len() as u64,
             ..head
         };
-        let offset = self.pos;
-        match envelope {
+        let block = match envelope {
             Some(env) => {
                 let mut inner = head.encode().to_vec();
                 inner.extend_from_slice(&stored);
-                let block = env.index_block(&inner)?;
-                self.write(&block)?;
+                env.index_block(&inner)?
             }
             None => {
-                self.write(&head.encode())?;
-                self.write(&stored)?;
+                let mut block = head.encode().to_vec();
+                block.extend_from_slice(&stored);
+                block
             }
+        };
+        // Recovery data, from the part read back and the index block and footer still to come
+        // (docs/bhive.md §14.4).
+        if let Some((amount, back)) = &self.recovery {
+            self.out.flush().map_err(|e| write_error(&e))?;
+            let len = parity::write_part(
+                &**back,
+                &mut self.out,
+                self.part_start,
+                self.pos,
+                &block,
+                *amount,
+                self.threads,
+                cx,
+            )?;
+            self.pos += len;
         }
+        let offset = self.pos;
+        self.write(&block)?;
         // In place, the cells and the index are on the disk before the footer that makes them
         // the archive: a file never ends in a footer whose index isn't there (§3.3).
         if self.in_place.is_some() {

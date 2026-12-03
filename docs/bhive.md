@@ -1073,7 +1073,10 @@ without its key and a signed one keeps its signatures. Why it is built this way 
   it covers only what an edit in place appended (§3.3).
 - **A file may have several:** an archive written at once has one; each edit in place that keeps
   recovery data adds one for its own part; recovery data added to an archive later is a block,
-  a copy of the current index block and a footer, appended, its part the whole file.
+  a copy of the current index block and a footer, appended, its part the whole file. The copy
+  is the index block byte for byte: an index names no offset of its own (§12.7, §13.1), so the
+  archive, its signatures and its versions read as before, and the index block it copies is
+  then bytes no version uses.
 - **Bytes no block covers** (an edit by a writer without recovery data) are just not covered.
 
 ### 14.2 The block
@@ -1105,35 +1108,51 @@ The head:
 | 56 | 8 | the checksum of head bytes 0 to 55 |
 
 - **The block's length** is 128 + 16 × (n + k) + k × B. It ends where the index block starts,
-  and start ≤ offset < end.
+  and start ≤ offset < end, with the block's end at most end.
 - **The part's data** is its bytes from start to offset, then from the block's end to end, laid
   end to end and cut into n blocks of B bytes, the last padded with zeros; n is the smallest
-  that holds them.
+  that holds them, and they are at least one byte.
 - **A head checks out** when its checksum, tag, code and the rules above hold, and its offset
   puts it where it lies: the first head at the offset, the second 64 bytes before the block's
-  end.
-- **A block of the part is damaged** when it can't be read whole, or its checksum is in neither
-  copy of the checksums. So damage to one copy costs at most the blocks whose entries it hit.
+  end. Both heads are the same 64 bytes.
+- **A block of the part is damaged** when it can't be read whole (a cut, or a sector that won't
+  read), or its checksum is in neither copy of the checksums. So damage to one copy costs at most
+  the blocks whose entries it hit, and only when the other copy's entries are damaged too.
+- **A copy of the checksums is whole** when it hashes to the head's checksum of the checksums.
+  A copy that isn't, and a head that isn't the 64 bytes of the head that checked out, are
+  damaged too: mending writes them again.
 
 **Finding the blocks.** The head before the last index block (the 64 bytes before it) is the
-last part's. Its start, when it isn't 0, is the end of a footer: that footer's index block has
-the part before's block before it, if it has one. When the end of the file is damaged, a
-reader scans the file for `BHRC` heads that check out; either copy will do.
+last part's when its end is the file's length and its block ends at that index. Its start,
+when it isn't 0, is the end of a footer: that footer's index block has the part before's block
+before it, if it has one, and so on back to start 0. When that chain doesn't reach the start
+of the file (a part without a block, or damage at the end), a reader walks the blocks from
+the first, by the lengths their heads give, as §8 does, and takes each recovery block whose
+first head checks out; and when the walk doesn't reach the end of the file, it scans the rest
+for `BHRC` heads that check out, either copy. Of the blocks found, the parts are chosen from
+the end: the block that ends last, then the one that ends last at or before its start, and so
+on. A block inside a part another block covers (recovery data added again, over the whole
+file) is that part's data, and the bytes between chosen parts are uncovered.
 
 ### 14.3 Code 1: Reed–Solomon over GF(2^16), Cauchy matrix
 
-- **The field** is GF(2^16) with the polynomial x^16 + x^12 + x^3 + x + 1 (`0x1100B`).
+- **The field** is GF(2^16) with the polynomial x^16 + x^12 + x^3 + x + 1 (`0x1100B`), in which
+  2 generates every nonzero element.
 - **Symbols:** each 64 bytes of a block are 32 symbols. Symbol s, from 0, is byte s plus 256
   times byte 32 + s.
 - **Recovery block i**, from 0 to k − 1, is, symbol by symbol, the sum over the data blocks j,
   from 0 to n − 1, of d_j × 1 / (x_i + y_j), where x_i = 65,535 − i and y_j = j, and adding is
   XOR. x_i and y_j never meet while n + k ≤ 65,536.
-- **Mending:** with e damaged data blocks and e good recovery blocks, take the good data blocks'
-  terms out of those recovery blocks, and solve the e × e system their coefficients make. Every
-  square part of a Cauchy matrix can be inverted, so any e good recovery blocks will do.
+- **Mending:** with e damaged data blocks and at least e good recovery blocks, take the good
+  data blocks' terms out of e of those recovery blocks, and solve the e × e system their
+  coefficients make. Every square part of a Cauchy matrix can be inverted, so any e good
+  recovery blocks will do. More damaged data blocks than good recovery blocks can't be mended.
 - **Afterwards,** a reader that writes the mended file writes the recovery block again too:
   the damaged recovery blocks computed from the mended data, both copies of the checksums and
   both heads, so the file is the one that was written.
+- **It writes nothing it can't check:** the checksums of every block of the part, mended or not,
+  must hash to the head's checksum of the checksums. A part whose mended blocks don't is left as
+  it is.
 
 ### 14.4 What BeeZip writes
 
@@ -1142,12 +1161,35 @@ Not needed to read or mend a file.
 - **At most 128 recovery blocks a part,** each B the smallest multiple of 64 that makes k × B
   at least the amount, and large enough that n + k ≤ 65,536. The amount is at least 64 KiB, or
   the whole part when it is smaller, and never more than the part.
-- **Before the index,** computed from the part as written and the index block and footer still
-  to come, then the block, the index block, a flush, the footer and a flush (§3.3).
-- **Edits in place** write a block for their part at the amount of the part before, when that
-  part had one.
+- **Before the index,** computed from the part as written, read back, and the index block and
+  footer still to come; then the block, the index block, a flush, the footer and a flush
+  (§3.3). An archive split into volumes, or written to a stream, gets none.
+- **Edits in place** write a block for their part when the part before has one (the head before
+  the index the edit follows), at its amount: the percentage its head records, or, for a part
+  written with a size, the share of its part its recovery blocks are, rounded up to a hundredth
+  of a percent, at most 50 %. A rename or a remove appends only an index, which the 64 KiB floor
+  copies whole.
+- **Edits that write the file anew** keep the last part's amount, as edits in place do, and
+  compacting does unless told another amount or none; either writes one block for the whole
+  new file, before its last index.
+- **Adding recovery data** appends a block, a copy of the current index block and a footer, and
+  needs no key. A file that doesn't end in a complete version, or whose recovery data finds
+  damage, is refused: the new block would keep the damage.
+- **Mending** writes the mended file beside the damaged one (`name (repaired).bhive`) unless
+  told to write over it, and copies what it doesn't mend as it is. It rebuilds or computes
+  again at most 4,096 blocks a part, and doesn't mend a part that reaches past twice the file's
+  length, which no file cut short needs. Encoding and mending work on a window of each block at
+  a time, so memory stays bounded whatever the part's size.
 
 ### 14.5 Example
 
-`tests/fixtures/bhive-m17/` holds archives with recovery data and `vectors.json`: the field's
-first powers, a small part's data and recovery blocks, and a mend.
+`tests/fixtures/bhive-m17/` holds archives with recovery data, and `manifest.json`, which says
+where each one's parts are: `plain.bhive` (one part), `sealed.bhive` (encrypted with the
+password `honey`), `uncovered.bhive` (a version appended without a block), `signed.bhive` and
+`added.bhive` (recovery data added to an archive that had none, which keeps its signature and
+its five versions), and `versions.bhive` (edited in place three times, four parts end to end).
+`vectors.json` gives the field's first powers of 2 and a few inverses, one chunk's symbols, a
+part of 300 bytes in blocks of 128 with its two recovery blocks and every checksum, and a mend
+of two data blocks: what is left of the recovery blocks used, the inverse, and the blocks
+rebuilt. BeeZip's tests and `bhive_reader.py` are checked against them, and damage each
+archive, mend it, and compare the result with the file.
