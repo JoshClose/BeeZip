@@ -23,6 +23,10 @@
 //!   whole number of grains). Decoded grains were cached by their sector, so grain 0 found the
 //!   last grain's 1,536 bytes there without its marker being checked, and copying 64 KiB out of
 //!   them panicked. They're cached by their number now.
+//! - `fuzz-bhive-recovery-padding-*.bin` (the `bhive-recovery` fuzzer): recovery data whose
+//!   mending, with the checksums a fuzzer lets pass, rebuilt the last data block with bytes in
+//!   its padding. The padding isn't in the file, so the part checked as damaged again after it
+//!   was mended. A rebuilt block is now checked on its own before anything is written.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -59,7 +63,7 @@ fn regressions_end_quickly_without_panicking() {
             Err(mpsc::RecvTimeoutError::Disconnected) => panic!("{} panicked", path.display()),
         }
     }
-    assert_eq!(n, 5);
+    assert_eq!(n, 7);
 }
 
 fn dir() -> PathBuf {
@@ -97,6 +101,38 @@ fn a_failed_codec_is_not_read_again() {
     assert_eq!(paths, ["a.bin"]);
     assert_eq!(err.kind, ErrorKind::Corrupt);
     assert_eq!(err.message, "tar: bzip2: invalid data");
+}
+
+/// What the `bhive-recovery` fuzzer asks of mending, on the inputs it found: a part mended
+/// checks out afterwards. Under a fuzzer the checksums let anything pass, so these inputs mend
+/// only in a `--cfg fuzzing` build (`RUSTFLAGS="--cfg fuzzing" cargo test --test regress`);
+/// otherwise their recovery data isn't found, as it should not be.
+#[test]
+fn a_part_mended_from_recovery_data_checks_out_afterwards() {
+    use beezip_core::format::bhive::parity;
+    for name in [
+        "fuzz-bhive-recovery-padding-1.bin",
+        "fuzz-bhive-recovery-padding-2.bin",
+    ] {
+        let data = std::fs::read(dir().join(name)).unwrap();
+        let mut cx = SimpleCtx::new();
+        let len = data.len() as u64;
+        if !matches!(parity::check_in(&data, len, &mut cx), Ok(Some(_))) {
+            continue;
+        }
+        let Ok(Some((out, mended))) = parity::mend_bytes(&data, &mut cx) else {
+            continue;
+        };
+        let again = parity::check_in(&out, out.len() as u64, &mut cx)
+            .expect("a mended file reads")
+            .expect("and has its recovery data");
+        for d in &again.damage {
+            assert!(
+                !mended.mended.iter().any(|m| m.part == d.part),
+                "{name}: a part mended is still damaged: {d:?}"
+            );
+        }
+    }
 }
 
 /// Only the grain a VMDK grain's marker names may use it: grain 0 of

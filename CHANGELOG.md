@@ -71,7 +71,8 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 - **Repair mends it** (`beezip repair`, or **Repair…** in the app) into a new file beside the
   archive, `name (repaired).bhive`, leaving the damaged one as it was; `--in-place` mends it
   where it is, and `--to` writes it elsewhere. Afterwards it's the archive as it was written.
-  Repair still cuts back an edit that was cut short, after mending.
+  Repair still cuts back an edit that was cut short, after mending. A job window from
+  Explorer's menu whose test or extraction finds damage it can mend offers **Repair** too.
 - **Add it later:** `beezip recovery-data A.bhive 3%`, or **Add recovery data…** in the app,
   gives it to an archive made without it, or more of it. It needs no password and keeps the
   signatures and versions. Each edit in place covers what it adds at the archive's amount;

@@ -1,4 +1,4 @@
-<!-- {"title": "The command line", "description": "Using beezip on the command line: listing, extracting, creating, changing and converting archives, recovery data, passwords, encrypted and signed .bhive archives, keys, output for scripts and exit codes.", "layout": "docs"} -->
+<!-- {"title": "The command line", "description": "Using beezip on the command line: listing, extracting, creating, changing and converting archives, a .bhive's versions, recovery data, passwords, encrypted and signed .bhive archives, keys, output for scripts and exit codes.", "layout": "docs"} -->
 <h1>The command line</h1>
 <p class="lede"><code>beezip</code> does everything the app does, from a terminal or a script, with the same settings and the same safety rules. This page walks through the everyday commands; the <a href="reference.html">command reference</a> lists every option of every one.</p>
 
@@ -33,12 +33,14 @@ beezip list backup.zip --glob "*.md"    # every entry matching a pattern
 beezip list photos.rar --sort size --reverse --kind file
 beezip read backup.zip docs/a.md        # print part of an entry
 beezip read backup.zip app.bin --encoding hex --max-bytes 256
-beezip test backup.zip                  # read it all back, checking CRCs</code></pre>
+beezip test backup.zip                  # read it all back, checking CRCs
+beezip list photos.bhive --flat --hashes   # each file's SHA-256, without decoding it</code></pre>
 <ul>
   <li><strong><code>list</code> shows one folder level</strong> unless you pass <code>--flat</code> or a <code>--glob</code>. Folders come first; <code>--sort</code> takes another column and <code>--kind</code> shows only files or folders.</li>
   <li><strong>Patterns:</strong> without a <code>/</code>, a pattern matches a name at any depth (<code>*.txt</code>); with one, the whole path (<code>docs/**/*.md</code>).</li>
   <li><strong><code>read</code> prints part of one entry</strong> without extracting it, as text, hex or base64, from <code>--offset</code> for up to <code>--max-bytes</code>.</li>
-  <li><strong><code>test</code> fails with exit code 8</strong> when an entry is damaged, and names it.</li>
+  <li><strong><code>test</code> fails with exit code 8</strong> when an entry is damaged, and names it. A .bhive's files are checked against their SHA-256 too.</li>
+  <li><strong><code>--hashes</code></strong> adds each file's SHA-256 to a .bhive's list, read from the archive, to compare with a published one without extracting the file. Files kept from a .bhive written before BeeZip 1.0 have none, and other formats have none.</li>
   <li><strong><code>detect</code></strong> says what a file is: <code>zstd → tar</code>, a self-extracting zip, a split set, or "not an archive" and what it is instead.</li>
   <li><strong><code>formats</code></strong> lists every format and compressor, with what BeeZip does with each, its methods and levels.</li>
 </ul>
@@ -104,8 +106,26 @@ beezip update backup.7z src --compare content --dry-run</code></pre>
   <li><strong><code>update</code></strong> stores each folder under its own name, as <code>add</code> does, and changes only what's under it: new files are added, changed ones replaced, and the rest left as they are. A file has changed when its size does, or its modification time by more than the format keeps (two seconds in a zip from older tools, one in tar, cpio and ar); <code>--compare content</code> compares the bytes instead, slower but sure. <code>--delete</code> also takes out entries whose files are gone. Files <code>--exclude</code> leaves out are neither added nor taken out. With <code>--dry-run</code> it lists what would change, so <code>--compare content --dry-run</code> checks an archive against a folder.</li>
   <li><strong>Encrypted archives:</strong> adding to one needs <code>-p</code> for the new files, or <code>--unencrypted</code> to add them in the clear. An encrypted .bhive keeps its key and its ways in: <code>-p</code>, or one of your keys, is the way in, and the new files are sealed with the rest.</li>
   <li><strong>Signed .bhive archives</strong> lose their signatures when their files change, and BeeZip says so first. <code>add --sign</code> signs again as it adds; after a removal or a rename, <code>beezip sign</code> does.</li>
-  <li><strong>Nothing is changed in place:</strong> a new archive is written beside the old one and swapped in, so a failed or cancelled change leaves it as it was. What stays is copied without being compressed again.</li>
+  <li><strong>A .bhive is changed in place:</strong> the new files and a new index are appended to it, so adding one file to a big archive writes that file, and removing or renaming writes only the index. The version before stays readable (see <a href="#versions">Versions</a>), a failed or cancelled change is cut off at once, and while BeeZip changes it, no other program can write to it or delete it. A new level with <code>-l</code>, or <code>protect</code>, writes it anew with only its current version, and BeeZip warns first when that drops earlier versions.</li>
+  <li><strong>Other formats are written anew</strong> beside the old archive and swapped in, so a failed or cancelled change leaves it as it was. What stays is copied without being compressed again.</li>
+  <li><strong>A .bhive's comment:</strong> <code>--comment</code> on <code>create</code>, <code>add</code> and <code>update</code> sets it, and an empty one clears it. <code>info</code> shows it.</li>
   <li><strong><code>--dry-run</code></strong> shows each change without making it.</li>
+</ul>
+
+<h2 id="versions">Versions of a .bhive</h2>
+<p>Every change to a .bhive is appended to it, and the version before stays in the file, readable as it was, until the archive is compacted.</p>
+<pre><code>beezip versions photos.bhive                    # each version, numbered from 1
+beezip list photos.bhive --version 2            # version 2, as it was
+beezip x photos.bhive --version 2 -o then       # its files
+beezip compact photos.bhive                     # only the current version stays
+beezip compact photos.bhive --keep-versions 3   # and the 3 before it
+beezip repair photos.bhive                      # cut off an edit that was cut short</code></pre>
+<ul>
+  <li><strong><code>versions</code></strong> lists them oldest first, with the time of each edit, its entries and size, and which are signed, then how much of the file only the earlier ones take. <code>info</code> says which version you're reading and how much they take.</li>
+  <li><strong><code>--version <var>N</var></code></strong> on <code>list</code>, <code>extract</code>, <code>test</code>, <code>info</code>, <code>verify</code> and <code>convert</code> reads version N instead of the current one. A version keeps its signatures after later edits.</li>
+  <li><strong>Removing doesn't free space:</strong> a removed file stays in the file for the versions that hold it, until you compact the archive.</li>
+  <li><strong><code>compact</code></strong> writes the archive anew without what only its earlier versions use, and swaps it in. <code>--keep-versions <var>N</var></code> keeps the latest N earlier versions too, each reading as it did; a signed one whose cells move loses its signatures, and <code>compact</code> says which. The compacted archive keeps its <a href="#recovery-data">recovery data</a>'s amount, unless <code>--recovery-data</code> gives another, or <code>off</code>. Nothing compacts on its own.</li>
+  <li><strong>An edit cut short:</strong> if BeeZip is killed, or the power goes, while it changes a .bhive, the archive opens at its last complete version, and BeeZip says the last edit was cut short. <code>repair</code> cuts off what that edit wrote, which is lost. An encrypted archive needs its way in (<code>-p</code>, or one of your keys), since its versions are checked before anything is cut.</li>
 </ul>
 
 <h2 id="converting">Converting</h2>
@@ -115,7 +135,7 @@ beezip convert disk.vhdx files.zip          # a disk image's files, as a zip
 beezip convert secret.7z open.zip --decrypt # encryption is only dropped when you say so
 beezip convert secret.7z secret.zip -p old --new-password new
 beezip convert secret.zip for-bob.bhive -p old --to bob</code></pre>
-<p>The source isn't changed. What the new format can't hold is left out and reported. Entries are copied without decoding when the formats match and no option asks otherwise. An encrypted .bhive converted into a .bhive keeps its ways in unless you give it new ones, and a signed one keeps its signatures as long as its entries stay as they were. Choosing entries, a level or another format drops them, and BeeZip says so first.</p>
+<p>The source isn't changed, and <code>--version <var>N</var></code> converts an earlier <a href="#versions">version</a> of a .bhive. What the new format can't hold is left out and reported. Entries are copied without decoding when the formats match and no option asks otherwise. An encrypted .bhive converted into a .bhive keeps its ways in unless you give it new ones, and a signed one keeps its signatures as long as its entries stay as they were. Choosing entries, a level or another format drops them, and BeeZip says so first.</p>
 
 <h2 id="recovery-data">Recovery data</h2>
 <p>A <a href="formats.html#bhive-recovery">.bhive with recovery data</a> can have damaged parts rebuilt, byte for byte. It's off unless you ask for it: <code>--recovery-data</code> on <code>create</code>, <code>convert</code> and <code>compact</code> takes a percentage of the archive (<code>3%</code>, up to <code>50%</code>), a size (<code>50MiB</code>) or <code>off</code>, and <code>bhive.recovery_data</code> in <a href="settings.html#create">Settings</a> sets the default for new archives.</p>
@@ -129,7 +149,7 @@ beezip compact photos.bhive --recovery-data off   # take it out</code></pre>
 <ul>
   <li><strong><code>info</code></strong> shows how much there is and what it mends: “3%, 30.8 MiB: mends up to 128 damaged places, or 30.7 MiB in a row” for a 1 GiB archive. When an edit by an older BeeZip added bytes it doesn't cover, <code>info</code> says so, and <code>recovery-data</code> covers them.</li>
   <li><strong><code>test</code></strong> reads every byte against it. Damage to the files fails the test, as it always has, and the message ends with what the recovery data can do: “damaged in 2 places (480.0 KiB), and the recovery data can mend it: <code>beezip repair photos.bhive</code>”, or that it's more than it mends. Damage only in bytes no file uses passes, with a warning. Any other command that runs into damage says the archive has recovery data.</li>
-  <li><strong><code>repair</code></strong> writes the mended archive beside the damaged one and leaves the damaged one alone, unless you give <code>--in-place</code>; on a failing disk, <code>--to</code> a file on another one is safer. It also still cuts back an edit that was cut short: when both apply, it mends first, then cuts back the mended archive. Damage past what the recovery data mends fails, and nothing is cut.</li>
+  <li><strong><code>repair</code></strong> writes the mended archive beside the damaged one and leaves the damaged one alone, unless you give <code>--in-place</code>; on a failing disk, <code>--to</code> a file on another one is safer. It also still cuts back an <a href="#versions">edit that was cut short</a>: when both apply, it mends first, then cuts back the mended archive. Damage past what the recovery data mends fails, and nothing is cut.</li>
   <li><strong><code>recovery-data</code></strong> adds it to an archive that has none, or more of it, without the password, and keeps the signatures and versions. An archive whose recovery data finds damage is refused: repair it first. Edits in place cover what they add at the archive's amount; <code>compact</code> keeps the archive's amount unless you give another.</li>
 </ul>
 

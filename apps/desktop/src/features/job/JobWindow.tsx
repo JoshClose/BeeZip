@@ -1,23 +1,38 @@
 // The job window (docs/M4.md §6.3): one click on Explorer's menu. Its steps run one after
 // another, with progress, Cancel and M3's prompts; then the result, "Open folder", and, after a
-// clean success, it closes itself.
+// clean success, it closes itself. A .bhive whose recovery data can mend the damage a step found
+// gets Repair, which mends it beside the archive in the window (docs/M17.md §5).
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { CircleAlert, CircleCheck, CircleSlash, FolderOpen } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CircleAlert, CircleCheck, CircleSlash, FolderOpen, TriangleAlert, Wrench } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CombMark, type MarkState, markKind } from "../../components/CombMark";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
-import type { ArchiveCreateOutput, ArchiveExtractOutput, ArchiveInfoOutput, CmdError, CommandName, EditOutput, Existing, Step } from "../../gen/commands";
+import type {
+  ArchiveCreateOutput,
+  ArchiveExtractOutput,
+  ArchiveInfoOutput,
+  ArchiveRepairOutput,
+  ArchiveTestOutput,
+  CmdError,
+  CommandName,
+  EditOutput,
+  Existing,
+  MendOutput,
+  Step,
+} from "../../gen/commands";
 import { useCloseGuard } from "../../lib/closeGuard";
 import { baseName, formatDuration, formatRate, formatSize, isCancelled, parentDir, samePath } from "../../lib/format";
 import { type JobRecord, orderedJobs, stepTab, useJobs } from "../../lib/jobs";
+import { damageLine, isDamage, recoveryCheckOf, recoveryInfoOf, withoutRepairHint } from "../../lib/recovery";
 import { changedSinceSigned } from "../../lib/signatures";
 import type { JobStartup } from "../../lib/startup";
 import { Bar, CANCELLED_TEXT, outputSummary } from "../jobs/JobsPanel";
 import { ReportDialog } from "../jobs/ReportDialog";
 import { Prompts } from "../prompts/Prompts";
+import { repairReport, writtenElsewhere } from "../recovery/RepairDialog";
 
 export type RunStep = Extract<Step, { kind: "run" }>;
 
@@ -101,12 +116,60 @@ export function withKept(args: Record<string, unknown>, kept: string | undefined
   return kept && args.password === undefined ? { ...args, password: kept } : args;
 }
 
-/** Whether a finished step lets the window close itself: nothing was skipped or renamed. */
+/** Whether a finished step lets the window close itself: nothing was skipped or renamed, and a
+ * test found no damage. */
 export function isClean(step: RunStep, output: unknown, command = step.command): boolean {
   if (command === "archive.add") return (output as EditOutput).skipped === 0;
+  if (command === "archive.test") return !(output as ArchiveTestOutput).recovery_data?.damaged;
   if (step.command !== "archive.extract") return true;
   const o = output as ArchiveExtractOutput;
   return o.skipped_total === 0 && o.renamed_total === 0 && o.unsafe_total === 0;
+}
+
+/** The archive a run step works on: the one it added to, after "Add to it", else its own. */
+export function stepArchive(step: RunStep, command = step.command): string | undefined {
+  if (command === "archive.add") return step.existing?.path;
+  const archive = (step.args as { archive?: unknown }).archive;
+  return typeof archive === "string" ? archive : undefined;
+}
+
+/** What a .bhive's recovery data says of the damage a step met (docs/M17.md §5): the line the
+ * row adds (a test that passed says it in its result already), and whether Repair can mend it. */
+export function stepDamage(step: Step, outcome: Outcome): { line?: string; repair: boolean } | undefined {
+  if (step.kind !== "run") return undefined;
+  if (outcome.status === "done") {
+    if ((outcome.command ?? step.command) !== "archive.test") return undefined;
+    const check = (outcome.output as ArchiveTestOutput).recovery_data;
+    return check?.damaged ? { repair: check.mendable } : undefined;
+  }
+  if (outcome.status !== "failed") return undefined;
+  const check = recoveryCheckOf(outcome.error);
+  if (check?.damaged) return { line: damageLine(check), repair: check.mendable };
+  // Any other command's error says only that the archive has recovery data, which may mend it.
+  if (!check && isDamage(outcome.error) && recoveryInfoOf(outcome.error)) return { line: "It has recovery data, which may mend it.", repair: true };
+  return undefined;
+}
+
+/** "Repairing backup.bhive". */
+export function repairTitle(archive: string): string {
+  return `Repairing ${baseName(archive)}`;
+}
+
+/** A repair that failed after mending what it could into the new file (`details.mended`): as
+ * its output, which says what was rebuilt, where, and what couldn't be. */
+export function partlyMended(archive: string, error: CmdError): ArchiveRepairOutput | undefined {
+  const mended = (error.details as { mended?: MendOutput } | null | undefined)?.mended;
+  if (!mended || typeof mended !== "object" || typeof mended.out !== "string") return undefined;
+  return { archive, bytes_before: 0, bytes_after: 0, version: 0, mended };
+}
+
+/** What a repair that wrote nothing says: damage past what the recovery data mends, in the
+ * main window's words, else the error. */
+export function repairFailure(error: CmdError): string {
+  const check = recoveryCheckOf(error);
+  if (check?.damaged && !check.mendable)
+    return `${damageLine(check)} Nothing was written. What it can't mend is lost; extracting still takes out every file the damage doesn't reach.`;
+  return `${error.code}: ${error.message}`;
 }
 
 function initial(steps: Step[]): Outcome[] {
@@ -332,44 +395,99 @@ const ICONS = {
   skipped: <CircleSlash className="size-4 shrink-0 text-muted" />,
 };
 
+function OpenFolder({ path }: { path: string }) {
+  return (
+    <Button size="sm" onClick={() => void revealItemInDir(path).catch(() => {})}>
+      <FolderOpen /> Open folder
+    </Button>
+  );
+}
+
 function Row({
   step,
   title,
   outcome,
   onReport,
+  onRepair,
 }: {
   step: Step;
   title: string;
   outcome: Outcome;
   onReport: (title: string, error: CmdError) => void;
+  /** Runs Repair, offered when the recovery data can mend the damage found; unset while a job
+   * runs, and once a repair has run. */
+  onRepair?: () => void;
 }) {
   let detail = "";
   let reveal: string | undefined;
+  const damage = stepDamage(step, outcome);
   if (outcome.status === "done" && step.kind === "run") {
     const command = outcome.command ?? step.command;
     detail = outputSummary(command, outcome.output);
     reveal = revealTarget(step, outcome.output, command);
-  } else if (outcome.status === "failed") detail = `${outcome.error.code}: ${outcome.error.message}`;
-  else if (outcome.status === "cancelled") detail = CANCELLED_TEXT;
+  } else if (outcome.status === "failed") {
+    // The row says what the recovery data can do, so the error needn't point to `beezip repair`.
+    const message = damage?.line ? withoutRepairHint(outcome.error.message) : outcome.error.message;
+    detail = `${outcome.error.code}: ${message}`;
+  } else if (outcome.status === "cancelled") detail = CANCELLED_TEXT;
   else if (outcome.status === "skipped") detail = outcome.why ?? "Skipped: the archive was left as it was.";
   else return null;
   return (
     <li className="flex items-start gap-2 border-t border-rule py-2 first:border-t-0">
-      {ICONS[outcome.status]}
+      {damage && outcome.status === "done" ? <TriangleAlert className="size-4 shrink-0 text-danger" /> : ICONS[outcome.status]}
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{title}</p>
         <p className={`selectable break-words ${outcome.status === "failed" ? "text-danger" : "text-muted"}`}>{detail}</p>
+        {damage?.line && <p className="selectable break-words text-danger">{damage.line}</p>}
       </div>
-      {reveal && (
-        <Button size="sm" onClick={() => void revealItemInDir(reveal).catch(() => {})}>
-          <FolderOpen /> Open folder
-        </Button>
-      )}
+      {reveal && <OpenFolder path={reveal} />}
       {outcome.status === "failed" && outcome.error.code === "Unsafe" && (
         <Button size="sm" onClick={() => onReport(title, outcome.error)}>
           Show report
         </Button>
       )}
+      {damage?.repair && onRepair && (
+        <Button size="sm" onClick={onRepair}>
+          <Wrench /> Repair
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** A repair run from a step's row, as the main window's Repair… says it: what was rebuilt and
+ * where, what couldn't be, or that damage past what the recovery data mends left it as it was. */
+function RepairRow({ archive, outcome }: { archive: string; outcome: Outcome }) {
+  if (outcome.status !== "done" && outcome.status !== "failed" && outcome.status !== "cancelled") return null;
+  const out = outcome.status === "done" ? (outcome.output as ArchiveRepairOutput) : outcome.status === "failed" ? partlyMended(archive, outcome.error) : undefined;
+  const report = out ? repairReport(out) : undefined;
+  const elsewhere = out ? writtenElsewhere(out) : undefined;
+  const failed = outcome.status === "failed" || !!report?.lost;
+  return (
+    <li className="flex items-start gap-2 border-t border-rule py-2">
+      {outcome.status === "cancelled" ? ICONS.cancelled : failed ? ICONS.failed : ICONS.done}
+      <div role="status" className="selectable min-w-0 flex-1 break-words">
+        <p className="truncate font-semibold">{repairTitle(archive)}</p>
+        {outcome.status === "cancelled" && <p className="text-muted">{CANCELLED_TEXT}</p>}
+        {outcome.status === "failed" && !report && <p className="text-danger">{repairFailure(outcome.error)}</p>}
+        {report && (
+          <>
+            <p>{report.done}</p>
+            {report.where &&
+              (elsewhere ? (
+                <p>
+                  <span className="text-muted">The mended archive: </span>
+                  {report.where}
+                </p>
+              ) : (
+                <p>{report.where}</p>
+              ))}
+            {report.cut && <p>{report.cut}</p>}
+            {report.lost && <p className="text-danger">{report.lost}</p>}
+          </>
+        )}
+      </div>
+      {elsewhere && <OpenFolder path={elsewhere} />}
     </li>
   );
 }
@@ -394,15 +512,31 @@ export function JobWindow({ job }: { job: JobStartup }) {
   const steps = job.steps;
   const { outcomes, titles, current, finished, cancelAll, choose, changed, decide } = useSteps(steps);
   const [report, setReport] = useState<{ title: string; error: CmdError }>();
+  // Repair, run from a step's row: the archive it mends beside itself, and how that went.
+  const [repairs, setRepairs] = useState<Record<number, { archive: string; outcome: Outcome }>>({});
   const jobs = useJobs((s) => s.jobs);
   const order = useJobs((s) => s.order);
   const running = useMemo(() => orderedJobs({ jobs, order }).find((j) => j.status === "running"), [jobs, order]);
   const close = useCallback(() => void getCurrentWindow().destroy().catch(() => {}), []);
   useCloseGuard("close");
 
+  const repair = useCallback(async (i: number, archive: string) => {
+    const put = (outcome: Outcome) => setRepairs((all) => ({ ...all, [i]: { archive, outcome } }));
+    put({ status: "running" });
+    try {
+      // Beside the archive, as `name (repaired).bhive`: the damaged one is left as it was.
+      const output = await useJobs.getState().track("archive.repair", { archive }, { title: repairTitle(archive) });
+      put({ status: "done", output, command: "archive.repair" });
+    } catch (e) {
+      put(isCancelled(e) ? { status: "cancelled" } : { status: "failed", error: e as CmdError });
+    }
+  }, []);
+  const repairing = Object.values(repairs).find((r) => r.outcome.status === "running");
+  const repaired = Object.values(repairs).some((r) => r.outcome.status !== "running");
+
   const runSteps = steps.filter((s) => s.kind === "run").length;
   const position = current === undefined ? undefined : steps.slice(0, current + 1).filter((s) => s.kind === "run").length;
-  const title = heading(steps, titles, outcomes, current, finished);
+  const title = repairing ? repairTitle(repairing.archive) : heading(steps, titles, outcomes, current, finished);
   const step = current === undefined ? undefined : steps[current];
   const asking = step?.kind === "run" && outcomes[current ?? -1]?.status === "asking" ? step.existing : undefined;
 
@@ -416,7 +550,7 @@ export function JobWindow({ job }: { job: JobStartup }) {
 
   // A prompt or the report gets the room it needs; the window starts small.
   const prompting = useJobs((s) => Object.values(s.jobs).some((j) => j.prompts.length > 0));
-  const [needW, needH] = report ? REPORT_SIZE : prompting || asking || changed ? PROMPT_SIZE : [0, 0];
+  const [needW, needH] = report ? REPORT_SIZE : prompting || asking || changed || repaired ? PROMPT_SIZE : [0, 0];
   useEffect(() => {
     if (needW > 0) void growTo(needW, needH).catch(() => {});
   }, [needW, needH]);
@@ -436,20 +570,20 @@ export function JobWindow({ job }: { job: JobStartup }) {
   }, [clean, close]);
 
   // The comb shows what the job does (the step running, or the first), and a badge how it ended.
-  const ended: Exclude<MarkState, "running"> = outcomes.every((o) => o.status === "done")
-    ? "done"
-    : outcomes.some((o) => o.status === "failed")
-      ? "failed"
-      : "cancelled";
+  const all = [...outcomes, ...Object.values(repairs).map((r) => r.outcome)];
+  const ended: Exclude<MarkState, "running"> = all.every((o) => o.status === "done") ? "done" : all.some((o) => o.status === "failed") ? "failed" : "cancelled";
   const shown = (step?.kind === "run" ? step : undefined) ?? steps.find((s): s is RunStep => s.kind === "run");
-  const kind = markKind(shown?.command ?? "");
+  const kind = markKind(repairing ? "archive.repair" : (shown?.command ?? ""));
+  const done = finished && !repairing;
+  // Repair is offered once nothing runs: one job at a time, as the steps are.
+  const canRepair = finished && !running && !repairing;
 
   return (
     <div className="flex h-full flex-col bg-paper">
       <header className="flex items-center gap-3 px-4 pt-3 pb-2">
         <span className="relative shrink-0">
-          <CombMark kind={kind} state={finished ? ended : "running"} className="size-9" />
-          {finished && <span className="absolute -right-1 -bottom-1 rounded-full bg-paper">{ICONS[ended]}</span>}
+          <CombMark kind={kind} state={done ? ended : "running"} className="size-9" />
+          {done && <span className="absolute -right-1 -bottom-1 rounded-full bg-paper">{ICONS[ended]}</span>}
         </span>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h1>
         {!finished && runSteps > 1 && position !== undefined && (
@@ -460,15 +594,24 @@ export function JobWindow({ job }: { job: JobStartup }) {
       </header>
       {running && <Progress job={running} />}
       <ul className="min-h-0 flex-1 overflow-auto px-4" aria-label="Results">
-        {steps.map((s, i) => (
-          <Row
-            key={i}
-            step={s}
-            title={titles[i]}
-            outcome={outcomes[i]}
-            onReport={(t, e) => setReport({ title: t, error: e })}
-          />
-        ))}
+        {steps.map((s, i) => {
+          const o = outcomes[i];
+          const archive = s.kind === "run" ? stepArchive(s, o.status === "done" ? o.command : undefined) : undefined;
+          const mend = repairs[i];
+          const offer = canRepair && archive && (!mend || mend.outcome.status === "cancelled");
+          return (
+            <Fragment key={i}>
+              <Row
+                step={s}
+                title={titles[i]}
+                outcome={o}
+                onReport={(t, e) => setReport({ title: t, error: e })}
+                onRepair={offer ? () => void repair(i, archive) : undefined}
+              />
+              {mend && <RepairRow archive={mend.archive} outcome={mend.outcome} />}
+            </Fragment>
+          );
+        })}
       </ul>
       <footer className="flex items-center justify-end gap-2 border-t border-rule bg-panel px-4 py-2.5">
         {clean && <span className="mr-auto text-[12px] text-muted">Closing…</span>}
