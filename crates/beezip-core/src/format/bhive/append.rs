@@ -225,8 +225,8 @@ impl Drop for Append {
 /// file's bytes are cut in segments from its start, as the writer cuts a new file's, and each
 /// chunk that lies within one extent is remembered there (docs/M15.md §5). The segments are
 /// decoded, cut and hashed on every core, and their chunks remembered in order, so the table is
-/// the same however many threads work. A segment in a damaged cell is left out: it is only
-/// what new files might have shared.
+/// the same however many threads work; a cell leaves the cache with its last segment. A segment
+/// in a damaged cell is left out: it is only what new files might have shared.
 fn seed(w: &mut BhiveWriter, r: &mut BhiveReader, ids: &[usize], cx: &mut dyn Ctx) -> Result<()> {
     // Each segment of each file, as the runs of stored bytes it is made of.
     let mut jobs: Vec<Vec<Extent>> = Vec::new();
@@ -267,6 +267,12 @@ fn seed(w: &mut BhiveWriter, r: &mut BhiveReader, ids: &[usize], cx: &mut dyn Ct
     let found: Mutex<Vec<Vec<Found>>> = Mutex::new(vec![Vec::new(); jobs.len()]);
     let tick = (Mutex::new(()), Condvar::new());
     let (source, cells, cache, crypt) = (&r.source, &r.cells[..], &r.cache, &r.crypt);
+    // Each run is a visit to its cell, which goes after the last one.
+    let mut planned = vec![0u32; cells.len()];
+    for x in jobs.iter().flatten() {
+        planned[x.cell as usize] += 1;
+    }
+    let _planned = cache.plan(planned);
     let read = Counter::new();
     let work = || -> Result<()> {
         let mut input = source.input()?;
@@ -293,6 +299,7 @@ fn seed(w: &mut BhiveWriter, r: &mut BhiveReader, ids: &[usize], cx: &mut dyn Ct
                         data.extend_from_slice(
                             &cell[x.offset as usize..(x.offset + x.len) as usize],
                         );
+                        cache.release(x.cell, cell);
                     }
                     Err(e) => {
                         gathered = Err(e);

@@ -3,8 +3,10 @@
 //! - **Opening** reads the footer, the index block and nothing else: every cell and entry is in
 //!   the index, and everything docs/bhive.md §9 asks is checked before an entry is listed.
 //! - **A file's bytes** come from its extents, each a run of one cell. Cells are decoded whole,
-//!   checked against their checksum, and kept in a [`Cache`] while there is room, so the files
-//!   of one cell cost one decode.
+//!   checked against their checksum, and kept in a [`Cache`], so the files of one cell cost one
+//!   decode. A job that knows what it will read says how many times it comes to each cell, and
+//!   a cell goes when its last visit is done: a whole archive takes the memory of the cells
+//!   being read, not of every cell read so far.
 //! - **Extracting to disk** runs on every core (`par.rs`); so does testing, cell by cell.
 //! - **A damaged cell** fails the files with bytes in it, and the rest of the archive is read.
 //! - **A missing or damaged index** is `Corrupt`, unless the archive is opened to recover
@@ -455,12 +457,26 @@ struct CacheState {
     bytes: u64,
     tick: u64,
     wanted: VecDeque<u32>,
+    /// The visits to each cell, by number, that the job has still to finish ([`Cache::plan`]);
+    /// empty when no job said.
+    visits: Vec<u32>,
+    /// The most `bytes` has been, and the cells decoded into the cache: what the tests measure.
+    #[cfg(test)]
+    peak: u64,
+    #[cfg(test)]
+    decodes: u64,
 }
 
 /// Decoded cells, shared by every thread that reads the archive: a cell is decoded once however
 /// many ask for it at the same time, and kept while the budget has room, the least recently
 /// used going first. A cell someone is reading is never dropped, so the budget is a target: the
 /// cells in use come on top of it.
+///
+/// A job that knows its reads ahead plans them ([`Cache::plan`]): how many times it comes to each
+/// cell. Each visit ends with [`Cache::release`], and a cell whose visits are all done goes as
+/// soon as nobody holds it, rather than when the budget is full: most cells of a whole-archive
+/// job are never read again once their files are done. A count too low only decodes a cell
+/// again, and one too high keeps it as if there were no plan.
 pub(super) struct Cache {
     state: Mutex<CacheState>,
     changed: Condvar,
@@ -577,6 +593,11 @@ impl Cache {
                 let data = Arc::new(raw);
                 Self::make_room(&mut st, data.len() as u64, self.budget);
                 st.bytes += data.len() as u64;
+                #[cfg(test)]
+                {
+                    st.peak = st.peak.max(st.bytes);
+                    st.decodes += 1;
+                }
                 st.tick += 1;
                 let used = st.tick;
                 st.slots.insert(
@@ -632,6 +653,56 @@ impl Cache {
         self.fill(cells, n, io)
     }
 
+    /// Plans a job's reads: `visits[n]` is how many times the job will come to cell `n` (see
+    /// [`visits`]). Each visit ends with [`Cache::release`], and a cell goes when its last one
+    /// does. Until the guard is dropped, as the job ends.
+    #[must_use]
+    pub(super) fn plan(&self, visits: Vec<u32>) -> Planned<'_> {
+        lock(&self.state).visits = visits;
+        Planned(self)
+    }
+
+    /// Ends a visit to cell `n`: `data` is what [`Cache::get`] gave for it. When the job planned
+    /// no more visits to it and nobody else holds it, the cell goes now.
+    pub(super) fn release(&self, n: u32, data: Arc<Vec<u8>>) {
+        self.put_down(n, data, true);
+    }
+
+    /// Lets go of cell `n`, one of the job's visits to it when `visit` says, and drops it when
+    /// none are left and nobody else holds it. Under the lock, so nobody takes it meanwhile.
+    fn put_down(&self, n: u32, data: Arc<Vec<u8>>, visit: bool) {
+        let mut st = lock(&self.state);
+        drop(data);
+        let Some(left) = st.visits.get_mut(n as usize) else {
+            return;
+        };
+        if visit {
+            *left = left.saturating_sub(1);
+        }
+        if *left > 0 {
+            return;
+        }
+        if let Some(Slot::Ready { data, .. }) = st.slots.get(&n)
+            && Arc::strong_count(data) == 1
+        {
+            let len = data.len() as u64;
+            st.slots.remove(&n);
+            st.bytes -= len;
+        }
+    }
+
+    /// What the cache did since the tests last asked.
+    #[cfg(test)]
+    pub(super) fn measure(&self) -> Measured {
+        let mut st = lock(&self.state);
+        let held = st.bytes;
+        Measured {
+            peak: std::mem::replace(&mut st.peak, held),
+            decodes: std::mem::take(&mut st.decodes),
+            held,
+        }
+    }
+
     /// Drops cells nobody is reading until at most `keep` bytes are left: after a job, an open
     /// archive holds a cell or two, not the job's worth.
     pub(super) fn shrink(&self, keep: u64) {
@@ -680,12 +751,58 @@ impl Cache {
                 }
             }
         };
-        let _ = self.fill(cells, n, io);
+        // Through the cache: a reader may have come and gone while this held the cell, and
+        // left it to go now.
+        if let Ok(data) = self.fill(cells, n, io) {
+            self.put_down(n, data, false);
+        }
         true
     }
 }
 
-/// A file's bytes: its extents, one after another, each from its cell.
+/// What the cache did since the tests last asked ([`Cache::measure`]).
+#[cfg(test)]
+#[derive(Debug)]
+pub(super) struct Measured {
+    /// The most bytes of decoded cells it held at once.
+    pub peak: u64,
+    /// The cells it decoded.
+    pub decodes: u64,
+    /// The bytes it holds now.
+    pub held: u64,
+}
+
+/// A job's plan of its reads ([`Cache::plan`]), forgotten when the job ends.
+pub(super) struct Planned<'a>(&'a Cache);
+
+impl Drop for Planned<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.state).visits = Vec::new();
+    }
+}
+
+/// How many times reading `files` comes to each of `cells` cells, by number, as
+/// [`ExtentReader`] reads them: a run of extents in one cell is one visit, and a file that
+/// comes back to a cell after another visits it again.
+pub(super) fn visits<'x>(cells: usize, files: impl IntoIterator<Item = &'x [Extent]>) -> Vec<u32> {
+    let mut visits = vec![0u32; cells];
+    for extents in files {
+        let mut last = None;
+        for x in extents {
+            if last != Some(x.cell) {
+                last = Some(x.cell);
+                if let Some(v) = visits.get_mut(x.cell as usize) {
+                    *v = v.saturating_add(1);
+                }
+            }
+        }
+    }
+    visits
+}
+
+/// A file's bytes: its extents, one after another, each from its cell. A run of extents in one
+/// cell is a visit to it, which ends ([`Cache::release`]) when the reader moves to another cell,
+/// reaches the end, or goes.
 pub(super) struct ExtentReader<'a> {
     cells: &'a [Cell],
     extents: &'a [Extent],
@@ -754,12 +871,19 @@ impl<'a> ExtentReader<'a> {
         }
         self.hinted = self.hinted.max(i);
     }
+
+    /// Ends the visit to the cell being read, if any.
+    fn let_go(&mut self) {
+        if let Some((n, data)) = self.cell.take() {
+            self.cache.release(n, data);
+        }
+    }
 }
 
 impl Drop for ExtentReader<'_> {
     fn drop(&mut self) {
+        self.let_go();
         if self.alone {
-            self.cell = None;
             self.cache.shrink(KEEP);
         }
     }
@@ -769,12 +893,14 @@ impl Read for ExtentReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         while self.left == 0 {
             let Some(e) = self.extents.get(self.next) else {
+                // The end: the last cell's visit is over, whenever the reader goes.
+                self.let_go();
                 return Ok(0);
             };
             self.next += 1;
             if self.cell.as_ref().map(|(n, _)| *n) != Some(e.cell) {
                 // Let go of the last cell before asking for the next: one a reader at a time.
-                self.cell = None;
+                self.let_go();
                 if self.ahead > 0 {
                     self.hint();
                 }
@@ -1114,24 +1240,49 @@ impl BhiveReader {
         &self.crypt.ids
     }
 
-    /// Cell `n`'s raw bytes, decoded and checked.
-    pub(super) fn raw(&mut self, n: u32) -> Result<Arc<Vec<u8>>> {
+    /// The raw bytes of each of the cells `ns`, decoded and checked, handed to `each` in turn. A
+    /// job that reads each cell once: none is kept after it.
+    pub(super) fn each_raw(
+        &mut self,
+        ns: &[u32],
+        mut each: impl FnMut(u32, &[u8]) -> Result<()>,
+    ) -> Result<()> {
         self.input()?;
         let Some(input) = self.input.as_mut() else {
             return Err(Error::new(ErrorKind::Io, "bhive: no input"));
         };
+        let mut planned = vec![0u32; self.cells.len()];
+        for &n in ns {
+            planned[n as usize] += 1;
+        }
+        let _planned = self.cache.plan(planned);
         let mut io = CellIo {
             input,
             limits: &self.source.limits,
             progress: &self.source.counter,
             crypt: &self.crypt,
         };
-        self.cache.get(&self.cells, n, &mut io)
+        for &n in ns {
+            let raw = self.cache.get(&self.cells, n, &mut io)?;
+            let done = each(n, &raw);
+            self.cache.release(n, raw);
+            done?;
+        }
+        Ok(())
     }
 
     pub(super) fn extents_of(&self, id: usize) -> &[Extent] {
         let (first, count) = self.spans[id];
         &self.extents[first..first + count]
+    }
+
+    /// How many times reading the entries `ids` comes to each cell ([`visits`]): what a job
+    /// that reads them plans ([`Cache::plan`]).
+    pub(super) fn visits(&self, ids: impl IntoIterator<Item = usize>) -> Vec<u32> {
+        visits(
+            self.cells.len(),
+            ids.into_iter().map(|id| self.extents_of(id)),
+        )
     }
 
     /// Refuses a job whose files are more than `max_ratio` times the archive's size. Extents may
@@ -1365,6 +1516,7 @@ impl ArchiveReader for BhiveReader {
         let mut failed: Option<Error> = None;
         let mut failures = 0u64;
         self.input()?;
+        let _planned = self.cache.plan(self.visits(selected.iter().copied()));
         for (done, &id) in selected.iter().enumerate() {
             cx.check()?;
             meter.entries_done = done as u64;

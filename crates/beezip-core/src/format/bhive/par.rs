@@ -9,6 +9,9 @@
 //!   as there are workers, and a cell is decoded once for all its files. A worker whose cell is
 //!   done takes files of the cells others are on. A file that reaches into other cells finds
 //!   them in the shared cache, or decodes them.
+//! - **A cell goes when its last file is done with it:** the cache is told up front how many
+//!   times the files come to each cell, so the job holds the cells being written and the ones
+//!   decoded ahead, not every cell it has read.
 //! - **A worker with no files left** decodes cells ahead for the others: one big file is read
 //!   by one worker, and decoded by all.
 //! - **A damaged cell** fails its files, and the rest are written; the job then fails. So does
@@ -120,6 +123,8 @@ pub(super) fn extract(
         }
     }
 
+    // Every job is read, a superseded one too: a cell goes when the last of them is done with it.
+    let _planned = r.cache.plan(r.visits(jobs.iter().map(|j| j.id)));
     let bytes: Vec<AtomicU64> = jobs.iter().map(|_| AtomicU64::new(0)).collect();
     let shared = Shared {
         r: &*r,

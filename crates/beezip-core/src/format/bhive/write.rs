@@ -1789,20 +1789,22 @@ impl ArchiveWriter for BhiveWriter {
         self.sealed = copies;
 
         // What is left of the others, stored again in cells of this writer's.
-        for (n, fate) in fates.iter_mut().enumerate() {
-            if !matches!(fate, Fate::Repack(_)) {
-                continue;
-            }
+        let repack: Vec<u32> = (0..fates.len())
+            .filter(|&n| matches!(fates[n], Fate::Repack(_)))
+            .map(|n| n as u32)
+            .collect();
+        r.each_raw(&repack, |n, raw| {
             cx.check()?;
-            let raw = r.raw(n as u32)?;
+            let n = n as usize;
             let mut runs = Vec::with_capacity(live[n].len());
             for &(start, end) in &live[n] {
                 let mut to = Vec::new();
                 self.store(&raw[start as usize..end as usize], &mut to, cx)?;
                 runs.push((start, end, to));
             }
-            *fate = Fate::Repack(runs);
-        }
+            fates[n] = Fate::Repack(runs);
+            Ok(())
+        })?;
         let mut recompressed = 0;
         for k in &keep[early..] {
             extents.clear();

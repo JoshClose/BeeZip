@@ -4,9 +4,10 @@
 //! - **A file whose bytes don't match** is damaged, as a file with bytes in a cell that fails
 //!   its checksum is: it isn't written, and the rest of the archive is read.
 //! - **Testing** still decodes every cell once, on every core. A file whose bytes all lie in
-//!   one cell is hashed while that cell is decoded; files across cells are read after, through
-//!   the cache, a file a thread, while the threads with none left decode cells ahead; a cell
-//!   only such files use is left to them, so it is decoded once.
+//!   one cell is hashed while that cell is decoded, and nothing is kept; files across cells are
+//!   read after, through the cache, a file a thread, while the threads with none left decode
+//!   cells ahead; a cell only such files use is left to them, so it is decoded once. The cache
+//!   knows how often these files come to each cell, and lets a cell go after the last of them.
 //! - **Files with the same extents and hash** are the same bytes checked against the same hash:
 //!   one is checked for all of them, as whole-file dedup makes them (`hashes.rs`).
 
@@ -229,6 +230,8 @@ impl BhiveReader {
             return Ok(Vec::new());
         }
         let threads = self.threads();
+        // A cell goes when the last of these files is done with it.
+        let _planned = self.cache.plan(self.visits(ids.iter().copied()));
         let progress = Counter::new();
         let meter = Meter::new(progress.clone(), Some(self.source.size));
         let next = AtomicUsize::new(0);
