@@ -293,6 +293,8 @@ impl Folders {
     pub fn write_state(&self, state: &State) -> Result<()> {
         let dir = self.state_dir();
         std::fs::create_dir_all(&dir).map_err(|e| Error::io(dir.display(), &e))?;
+        #[cfg(windows)]
+        crate::win::sys::mark_hidden(&dir);
         let path = self.state_file(&state.name);
         let tmp = path.with_extension("json.tmp");
         std::fs::write(&tmp, state.to_json()).map_err(|e| Error::io(tmp.display(), &e))?;

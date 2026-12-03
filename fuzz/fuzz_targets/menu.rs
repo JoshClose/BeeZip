@@ -1,5 +1,6 @@
 //! The Explorer menu model (docs/M4.md §10): whatever names a selection has, `menu()` doesn't
-//! panic, titles fit, hidden items stay hidden, and a job file's text is read or refused.
+//! panic, titles fit, hidden items stay hidden, "Close" shows only on open folders, and a job
+//! file's text is read or refused.
 
 #![no_main]
 
@@ -29,11 +30,21 @@ fuzz_target!(|data: &[u8]| {
             _ => Selected::file(format!(r"C:\dir\{line}")),
         })
         .collect();
-    let settings = Settings { hidden };
+    // The second byte's low bit makes `C:\dir` a root of open folders (docs/M18.md §4), so the
+    // selected folders get "Close".
+    let open_roots = if data.get(1).is_some_and(|b| b & 1 != 0) {
+        vec![r"C:\dir".to_owned()]
+    } else {
+        Vec::new()
+    };
+    let settings = Settings { hidden, open_roots };
     let entries = menu(&selection, &settings);
     for e in &entries {
         assert!(e.title.chars().count() <= TITLE_MAX, "{:?}", e.title);
         assert!(!settings.hidden.contains(&e.item));
+        if e.item == Item::CloseFolder {
+            assert!(selection.iter().all(|s| s.folder));
+        }
     }
     assert!(entries.iter().filter(|e| e.separator_before).count() <= 1);
     for item in Item::ALL {

@@ -54,6 +54,26 @@ jobs:
           git diff --exit-code -- apps/desktop/src/gen crates/beezip-menu/src/gen_exts.rs
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Windows' Projected File System, so the tests open archives as folders (docs/M18.md §5)
+        shell: pwsh
+        run: |
+          try {
+            $f = Enable-WindowsOptionalFeature -Online -FeatureName Client-ProjFS -NoRestart -ErrorAction Stop
+            "Client-ProjFS: restart needed = $($f.RestartNeeded)"
+          } catch {
+            "Client-ProjFS can't be turned on here: $_"
+          }
+          $svc = Get-Service PrjFlt -ErrorAction SilentlyContinue
+          if ($svc -and $svc.Status -ne 'Running') {
+            try { Start-Service PrjFlt -ErrorAction Stop } catch { "PrjFlt won't start: $_" }
+            $svc = Get-Service PrjFlt -ErrorAction SilentlyContinue
+          }
+          if ($svc -and $svc.Status -eq 'Running') {
+            "ProjFS is on: the folder tests must run"
+            "BEEZIP_REQUIRE_PROJFS=1" >> $env:GITHUB_ENV
+          } else {
+            "ProjFS is off: the folder tests skip"
+          }
       - name: test
         run: cargo test --workspace --locked
       - name: Explorer's classic menu, end to end (docs/M4.md §10)

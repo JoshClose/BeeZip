@@ -59,7 +59,13 @@ fn name() -> impl Strategy<Value = String> {
     "[a-zA-Z0-9éü日本_-][a-zA-Z0-9éü日本 ._-]{0,10}[a-zA-Z0-9éü日本_-]|[a-z0-9]".prop_filter(
         "a Windows device name",
         |n| {
-            let base = n.split('.').next().unwrap_or(n).to_lowercase();
+            // As Windows, and `sanitize`, read it: `coN .a` is the device CON too.
+            let base = n
+                .split('.')
+                .next()
+                .unwrap_or(n)
+                .trim_end_matches(' ')
+                .to_lowercase();
             !DEVICES.contains(&base.as_str())
         },
     )
