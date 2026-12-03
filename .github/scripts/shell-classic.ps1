@@ -114,7 +114,9 @@ try {
     if ($other -contains '    Close') { Fail "$folder's menu has Close" }
   }
   # On the background: "Close" at the top level, for the open folder only, and a click sends it.
-  # The DLL's log says what the shell's builder asked it.
+  # The classic menu's background verb gets no selection, only its site: menu_dump gives the menu
+  # a stand-in for the folder's view, as a view does, and the DLL asks it for the folder. The
+  # DLL's log says what the shell's builder asked it.
   $log = Join-Path ([IO.Path]::GetTempPath()) 'BeeZip\shell.log'
   Remove-Item $log -ErrorAction SilentlyContinue
   $hkcu.CreateSubKey('Software\BeeZip\Shell').SetValue('Log', 1, 'DWord')
@@ -122,17 +124,14 @@ try {
   if ($LASTEXITCODE) { Fail "menu_dump --background failed: exit $LASTEXITCODE" }
   $back | Write-Host
   if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'the DLL wrote no log: nothing asked it' }
-  if ($back -notcontains 'Close') {
-    Write-Host '::warning::the shell''s builder has no "Close" on the open folder''s background (the log above says why)'
-  } else {
-    if (@(& $dump --background $plainFolder) -contains 'Close') { Fail 'a folder that isn''t open has "Close" on its background' }
-    & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
-    if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
-    $seen = Click
-    $request = $seen.request | ConvertFrom-Json
-    if ($request.item -ne 'close-folder' -or $request.paths.Count -ne 1 -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($seen.request)" }
-    Write-Host "Close on the open folder's background started the app with $($seen.request)"
-  }
+  if ($back -notcontains 'Close') { Fail 'the open folder''s background has no "Close" (the log above says why)' }
+  if (@(& $dump --background $plainFolder) -contains 'Close') { Fail 'a folder that isn''t open has "Close" on its background' }
+  & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+  if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
+  $seen = Click
+  $request = $seen.request | ConvertFrom-Json
+  if ($request.item -ne 'close-folder' -or $request.paths.Count -ne 1 -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($seen.request)" }
+  Write-Host "Close on the open folder's background started the app with $($seen.request)"
   $hkcu.OpenSubKey('Software\BeeZip\Shell', $true).DeleteValue('Log')
 } finally {
   foreach ($c in $copied) { reg.exe delete "HKLM\$c" /f | Out-Null }
