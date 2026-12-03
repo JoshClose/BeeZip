@@ -393,6 +393,7 @@ dependencies = [
  "tokio",
  "trycmd",
  "walkdir",
+ "zeroize",
 ]
 
 [[package]]
@@ -404,9 +405,12 @@ dependencies = [
  "beezip-keys",
  "beezip-menu",
  "beezip-mount",
+ "block2",
  "clap",
  "dirs",
  "filetime",
+ "libc",
+ "objc2",
  "open",
  "ring",
  "schemars 1.2.3",
@@ -575,6 +579,9 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ts-rs",
+ "uuid",
+ "windows-registry",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

@@ -25,6 +25,8 @@ export type Startup = {
   platform: "windows" | "macos" | "linux" | (string & {});
   /** Running from the Microsoft Store package: the Store updates BeeZip and provides its menu (docs/M12.md §3). */
   store?: boolean;
+  /** An installed copy, which asks once, on the welcome screen, to be the app for archives (pre-1.0 item 9). */
+  default_app?: boolean;
   /** A dialog to open at once (main window). */
   dialog?: OpenDialog;
   /** Set in a job window, which shows only its job (docs/M4.md §6.3). */

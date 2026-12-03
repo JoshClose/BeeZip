@@ -6,6 +6,7 @@
 
 mod generated;
 mod interact;
+mod mount;
 mod output;
 mod progress;
 
@@ -142,8 +143,6 @@ fn mount_command() -> clap::Command {
              files can't be changed there; files added to the folder are kept apart and, when \
              it closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
         )
-        // M18 (docs/M18.md §7): hidden until PR 1 builds it.
-        .hide(true)
         .arg(
             Arg::new("archive")
                 .value_name("ARCHIVE")
@@ -207,6 +206,13 @@ fn main() -> ExitCode {
         .unwrap_or_default();
     let quiet = matches.get_flag("quiet");
     let out = Output::new(mode, quiet, std::io::stderr().is_terminal());
+    // Folders a crash, a sign-out or a restart left go when BeeZip starts (docs/M18.md §3.2);
+    // not in a folder's own background process.
+    let background =
+        matches!(matches.subcommand(), Some(("mount", sub)) if sub.get_flag("background"));
+    if !background {
+        beezip_commands::mount::cleanup_at_start();
+    }
     match dispatch(&matches, &out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -245,7 +251,7 @@ fn dispatch(matches: &ArgMatches, out: &Output) -> Result<(), CmdError> {
             Ok(())
         }
         Some(("mcp", sub)) => mcp(sub, out),
-        Some(("mount", sub)) => mount(sub),
+        Some(("mount", sub)) => mount::run(matches, sub, out),
         Some((subcommand, sub)) => {
             // `beezip settings get`: the group, then the command's own subcommand.
             let (group, name, sub) = match sub.subcommand() {
@@ -276,10 +282,14 @@ static PRESSES: AtomicU32 = AtomicU32::new(0);
 
 /// The first Ctrl+C cancels the job (it removes its partial file and exits 130). The second
 /// exits at once: `process::exit` runs no destructors, so it deletes every partial file first
-/// (docs/M3.md §3.7).
+/// (docs/M3.md §3.7). While `beezip mount` shows a folder, with no job running, Ctrl+C closes
+/// it instead ([`mount::ctrl_c`]).
 fn install_ctrl_c() {
     let _ = ctrlc::set_handler(|| {
         let token = CURRENT.lock().ok().and_then(|t| t.clone());
+        if token.is_none() && mount::ctrl_c() {
+            return;
+        }
         match (PRESSES.fetch_add(1, Ordering::SeqCst), token) {
             (0, Some(token)) => {
                 eprintln!("\ncancelling… (Ctrl+C again to quit at once)");
@@ -327,16 +337,6 @@ fn mcp(sub: &ArgMatches, out: &Output) -> Result<(), CmdError> {
     let server = BeeZipServer::new(engine, &options)?;
     beezip_mcp::serve_stdio_blocking(server)
         .map_err(|e| CmdError::internal(format!("MCP server failed: {e:#}")))
-}
-
-/// `beezip mount`: the provider in this process until Ctrl+C, `--background` for the app, and
-/// `--list`, `--close` and `--cleanup` (docs/M18.md §4). Not built yet.
-fn mount(sub: &ArgMatches) -> Result<(), CmdError> {
-    let _ = sub;
-    Err(CmdError::new(
-        ErrorCode::UnsupportedOperation,
-        "`beezip mount` is not built yet (docs/M18.md)",
-    ))
 }
 
 /// The key files `--identity` gives, wherever on the line it was.
@@ -407,6 +407,18 @@ fn password_from_stdin(name: &str, args: &mut Value) -> Result<(), CmdError> {
 }
 
 fn run(name: &str, args: Value, identities: &[PathBuf], out: &Output) -> Result<(), CmdError> {
+    let output = invoke(name, args, identities, out)?;
+    out.result(registry().get(name), &output);
+    Ok(())
+}
+
+/// Runs a command as `run` does and gives its output, unprinted.
+fn invoke(
+    name: &str,
+    args: Value,
+    identities: &[PathBuf],
+    out: &Output,
+) -> Result<Value, CmdError> {
     // The config is read once, when the process starts (docs/M1.md §4.1).
     let loaded = config::load();
     for w in &loaded.warnings {
@@ -430,9 +442,11 @@ fn run(name: &str, args: Value, identities: &[PathBuf], out: &Output) -> Result<
     if let Ok(mut current) = CURRENT.lock() {
         *current = Some(job.cancel_token());
     }
-    let output = job.join()?;
-    out.result(registry().get(name), &output);
-    Ok(())
+    let output = job.join();
+    if let Ok(mut current) = CURRENT.lock() {
+        *current = None;
+    }
+    output
 }
 
 /// Reads `--json`: a literal, `@path`, or `-` for stdin. Absent means `{}`.

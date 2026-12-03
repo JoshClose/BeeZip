@@ -168,7 +168,7 @@ const GROUPS = [
   [".bhive versions and recovery data", ["versions", "compact", "repair", "recovery-data"]],
   ["Encryption, keys and signatures", ["protection", "protect", "keys list", "keys create", "keys import", "keys export", "keys delete", "certificates list", "sign", "verify"]],
   ["Single files", ["compress", "decompress"]],
-  ["Settings and Explorer's menu", ["settings get", "settings set", "shell status", "shell install", "shell uninstall", "shell plan"]],
+  ["Settings, Explorer's menu and default apps", ["settings get", "settings set", "shell status", "shell install", "shell uninstall", "shell plan", "associations status", "associations choose"]],
   ["Everything else", ["bench", "version", "mcp", "commands", "schema", "run"]],
 ];
 

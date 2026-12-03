@@ -5,6 +5,7 @@
 use beezip_core::Result;
 use serde::{Deserialize, Serialize};
 
+#[cfg(not(windows))]
 use crate::unavailable;
 
 /// ProjFS on this PC.
@@ -44,25 +45,75 @@ pub enum EnableOutcome {
 }
 
 /// Whether ProjFS is on: `ProjectedFSLib.dll` loads from System32 and the `PrjFlt` service
-/// exists and runs (S2). Nothing is changed.
+/// runs (S2). Nothing is changed.
 ///
 /// # Errors
-/// Not built yet.
+/// None today; the `Result` leaves room for a check that can fail.
 pub fn status() -> Result<Status> {
-    if !cfg!(windows) {
-        return Ok(Status {
-            projfs: ProjFs::Unsupported,
-            detail: Some("archives open as folders only on Windows".into()),
-        });
+    Ok(status_now())
+}
+
+pub(crate) fn status_now() -> Status {
+    #[cfg(windows)]
+    {
+        use crate::win::{prj, sys};
+        if sys::windows_build() < 17763 {
+            return Status {
+                projfs: ProjFs::Unsupported,
+                detail: Some("Windows 10 1809 or later has it".into()),
+            };
+        }
+        let dll = prj::load();
+        let service = sys::prjflt_running();
+        match (&dll, service) {
+            (Ok(_), Ok(true)) => Status {
+                projfs: ProjFs::On,
+                detail: None,
+            },
+            // The DLL isn't there: the optional feature is off.
+            (Err(prj::LoadError::Dll(126)), _) => Status {
+                projfs: ProjFs::Off,
+                detail: dll.err().map(|e| e.to_string()),
+            },
+            (Err(e), _) => Status {
+                projfs: ProjFs::Off,
+                detail: Some(e.to_string()),
+            },
+            // Turned on, and its filter not running yet: Windows wants a restart.
+            (Ok(_), Ok(false)) => Status {
+                projfs: ProjFs::RestartNeeded,
+                detail: Some("the PrjFlt service isn't running".into()),
+            },
+            (Ok(_), Err(code)) => Status {
+                projfs: ProjFs::RestartNeeded,
+                detail: Some(format!(
+                    "the PrjFlt service isn't there: {}",
+                    sys::win32_text(code)
+                )),
+            },
+        }
     }
-    Err(unavailable("Checking for ProjFS"))
+    #[cfg(not(windows))]
+    Status {
+        projfs: ProjFs::Unsupported,
+        detail: Some("archives open as folders only on Windows".into()),
+    }
 }
 
 /// Turns ProjFS on: `dism.exe /Online /Enable-Feature /FeatureName:Client-ProjFS /NoRestart
-/// /Quiet`, elevated, so Windows asks for permission once (§3.3). It takes a few seconds.
+/// /Quiet`, elevated, so Windows asks for permission once (§3.3). It takes a few seconds. A
+/// refusal is [`EnableOutcome::Declined`]; `dism`'s 3010 is [`EnableOutcome::RestartNeeded`].
 ///
 /// # Errors
-/// When `dism` fails for another reason than a restart; off Windows. Not built yet.
+/// When `dism` fails for another reason; off Windows.
 pub fn enable() -> Result<EnableOutcome> {
+    #[cfg(windows)]
+    {
+        if status_now().projfs == ProjFs::On {
+            return Ok(EnableOutcome::On);
+        }
+        crate::win::sys::enable()
+    }
+    #[cfg(not(windows))]
     Err(unavailable("Turning ProjFS on"))
 }
