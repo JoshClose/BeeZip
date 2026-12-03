@@ -95,6 +95,25 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   (`[shell] preview`). In the Microsoft Store copy the pane then says previews are turned off.
   `beezip shell status` lists the types it's on and those left to other apps.
 
+### Archives as folders
+
+- **An archive opens as a folder any program can use.** `beezip mount photos.zip` shows it at
+  `%LOCALAPPDATA%\BeeZip\Open\photos`: Explorer browses it, Paint opens a picture from it, and a
+  copy comes out like a copy from any folder. Each file is decoded only when something reads
+  it. Ctrl+C closes it. Windows only.
+- **It uses Windows' Projected File System,** an optional feature that is off by default.
+  `beezip run folder.enable` turns it on; Windows asks for permission once. Without it, the
+  archive can be extracted into the folder instead.
+- **The archive's files can't be changed there:** writing, deleting and renaming them is
+  refused, and nothing can change the archive while its folder is open. Files you add are
+  yours: when the folder closes they're moved to `<name> (added files)` beside it.
+- **Every format BeeZip reads works, encrypted ones too:** the password is asked for once, when
+  the folder opens. A solid archive, such as a `.tar.zst` or a solid 7z, is decoded once however
+  many of its files are read.
+- **A folder left by a crash, a sign-out or a restart is removed** the next time BeeZip starts
+  or you sign in. `beezip mount --list` shows the open folders; `beezip mount --close` closes
+  one.
+
 ### The desktop app
 
 - **BeeZip asks once to open your archives.** The first time an installed BeeZip starts, its
