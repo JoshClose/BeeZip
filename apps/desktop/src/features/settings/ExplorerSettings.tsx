@@ -1,12 +1,12 @@
 // The settings page's Explorer menu section (docs/M4.md §7.4): what `shell.status` reports,
 // Install, Repair and Remove (each asked first, since they change Explorer), and `[shell]`'s
 // settings, which the backend passes on to an installed menu itself. In the Store copy the
-// package provides the menu, so there's nothing to install or remove, and a button opens
-// Windows' Default apps page instead (docs/M12.md §3.2). Another copy's menu is noted (§4).
+// package provides the menu, so there's nothing to install or remove (docs/M12.md §3.2); its
+// Default apps button is in Opening archives now (DefaultAppSettings). Another copy's menu is
+// noted (§4).
 // The preview pane's switch is here too (docs/M16.md §4): the backend adds or takes away its
 // file types; the Store package's preview can't be taken away, so there off shows a line.
 import { ask } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -54,12 +54,6 @@ export function otherLine(o: OtherCopy): string {
   return o.kind === "store"
     ? "BeeZip from the Microsoft Store is also installed, so Explorer shows two BeeZip menus. Uninstall one of them."
     : "BeeZip from the installer or a portable copy also has a menu, so Explorer shows two BeeZip menus. Uninstall one of them, or remove its menu in its Settings.";
-}
-
-/** Windows' Default apps page: BeeZip's own on Windows 11, the whole page on Windows 10. */
-export function defaultAppsUrl(s: ShellStatusOutput): string {
-  const win11 = (s.windows_build ?? 0) >= 22000;
-  return win11 && s.store ? `ms-settings:defaultapps?registeredAUMID=${encodeURIComponent(s.store.aumid)}` : "ms-settings:defaultapps";
 }
 
 /** What the preview pane's switch does: in the Store copy, the package's preview stays. */
@@ -182,30 +176,24 @@ export function ExplorerSettings({
               ))}
             </ul>
           )}
-          <div className="flex gap-2">
-            {store && known ? (
-              <Button
-                size="sm"
-                title="Windows' page where BeeZip becomes the app that opens archives"
-                onClick={() => void openUrl(defaultAppsUrl(known)).catch((e) => setActionError(describeError(e).message))}
-              >
-                Default apps
-              </Button>
-            ) : installed ? (
-              <>
-                <Button size="sm" disabled={busy} onClick={() => void act("repair")}>
-                  Repair
+          {!store && (
+            <div className="flex gap-2">
+              {installed ? (
+                <>
+                  <Button size="sm" disabled={busy} onClick={() => void act("repair")}>
+                    Repair
+                  </Button>
+                  <Button size="sm" variant="danger" disabled={busy} onClick={() => void act("remove")}>
+                    Remove
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="primary" disabled={busy || !known} onClick={() => void act("install")}>
+                  Install
                 </Button>
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => void act("remove")}>
-                  Remove
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="primary" disabled={busy || !known} onClick={() => void act("install")}>
-                Install
-              </Button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
           {actionError && (
             <p role="alert" className="selectable text-[12px] text-danger">
               {actionError}

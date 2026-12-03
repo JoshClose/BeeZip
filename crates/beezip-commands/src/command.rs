@@ -69,6 +69,10 @@ pub const CLI_GROUPS: &[(&str, &str)] = &[
     ),
     ("shell", "BeeZip's Explorer menu: what a click on it does"),
     (
+        "associations",
+        "Which app opens each archive type, and choosing BeeZip",
+    ),
+    (
         "keys",
         "Your keys for opening and signing .bhive archives, and your contacts' public keys",
     ),

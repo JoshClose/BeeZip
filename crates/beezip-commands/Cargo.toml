@@ -45,5 +45,13 @@ windows-future.workspace = true
 windows-registry.workspace = true
 windows-result.workspace = true
 
+# Which app opens each archive type, and making it BeeZip (pre-1.0 item 9): NSWorkspace through
+# the Objective-C runtime, with AppKit loaded at run time (libc's dlopen), so the CLI links none
+# of it.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+libc.workspace = true
+objc2.workspace = true
+
 [lints]
 workspace = true

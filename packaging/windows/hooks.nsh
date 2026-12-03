@@ -1,7 +1,8 @@
 ; Installer hooks for Tauri's NSIS template (docs/M3.md §5.5, M4 §9): put $INSTDIR\bin, which
 ; holds beezip.exe, on the user's PATH and add BeeZip to Explorer's menu and its preview pane
-; (docs/M16.md §4.1), and on uninstall take them away again. `cargo xtask dist` defines
-; BEEZIP_SHELL_DLL and BEEZIP_PREVIEW_DLL, this version's menu and preview DLLs.
+; (docs/M16.md §4.1), register BeeZip for Windows' Default apps, and on uninstall take them away
+; again. `cargo xtask dist` defines BEEZIP_SHELL_DLL and BEEZIP_PREVIEW_DLL, this version's menu
+; and preview DLLs, and BEEZIP_REGISTERED_APP and BEEZIP_CAPABILITIES.
 ;
 ; PowerShell edits PATH rather than NSIS, whose strings hold 1 024 characters in its default
 ; build: a longer PATH would be cut. The script reads the value unexpanded (so %USERPROFILE%
@@ -24,10 +25,27 @@
   ; the preview host still holds them (§5.6).
   nsExec::ExecToLog `"$INSTDIR\bin\beezip.exe" shell install --dll "$INSTDIR\${BEEZIP_SHELL_DLL}" --preview-dll "$INSTDIR\${BEEZIP_PREVIEW_DLL}" --app "$INSTDIR\BeeZip.exe"`
   Pop $0
-  ; Each file type's own icon, which `cargo xtask dist` renders into filetypes\ (BEEZIP_FILE_ICON),
-  ; then Explorer told the associations changed, so it draws them without a restart.
+  ; Each file type's own icon, which `cargo xtask dist` renders into filetypes\ (BEEZIP_FILE_ICON).
   !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_FILE_ICON
+  ; BeeZip's capabilities, for this user (pre-1.0 item 9): with them, Windows 11's Settings has a
+  ; page for BeeZip, ms-settings:defaultapps?registeredAppUser=BeeZip, where each type is chosen,
+  ; and the app's Choose BeeZip button opens it. HKCU whatever SHCTX is, since that page reads the
+  ; current user's. The file types are written anew, so an upgrade's list replaces the last one.
+  ; `cargo xtask dist` defines the name and the key, from beezip_commands::associations.
+  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationName" "BeeZip"
+  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationDescription" "Open, extract and create archives"
+  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationIcon" `"$INSTDIR\BeeZip.exe",0`
+  DeleteRegKey HKCU "${BEEZIP_CAPABILITIES}\FileAssociations"
+  !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_CAPABILITY
+  WriteRegStr HKCU "Software\RegisteredApplications" "${BEEZIP_REGISTERED_APP}" "${BEEZIP_CAPABILITIES}"
+  ; Then Explorer is told the associations changed, so it draws the icons without a restart.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
+; One file type among BeeZip's capabilities: its extension, and the class Tauri's APP_ASSOCIATE
+; made for it.
+!macro BEEZIP_CAPABILITY EXT FILECLASS
+  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}\FileAssociations" ".${EXT}" "${FILECLASS}"
 !macroend
 
 ; Tauri's APP_ASSOCIATE gives every file type BeeZip.exe's own icon; this gives each its icon in
@@ -108,6 +126,11 @@
 
 !macro NSIS_HOOK_POSTUNINSTALL
   !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_CLEAN_UP
+  ; BeeZip's capabilities, and the keys above them when nothing else is left in them.
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${BEEZIP_REGISTERED_APP}"
+  DeleteRegKey /ifempty HKCU "Software\RegisteredApplications"
+  DeleteRegKey HKCU "${BEEZIP_CAPABILITIES}"
+  DeleteRegKey /ifempty HKCU "Software\BeeZip"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 

@@ -97,6 +97,17 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ### The desktop app
 
+- **BeeZip asks once to open your archives.** The first time an installed BeeZip starts, its
+  welcome screen asks "Open archives with BeeZip?". On Windows, **Choose BeeZip…** opens
+  BeeZip's own page in Settings, where you pick BeeZip for each type you use: Windows has no
+  single switch for archives. The installer now registers BeeZip for that page, as the
+  Microsoft Store package already was. On macOS and Linux it makes BeeZip the app for each type
+  it reads; macOS may ask you to confirm. **Not now**, or closing the card, ends it for good. A
+  portable copy or an AppImage never asks.
+- **Settings → Opening archives** shows which app opens each type now, as the system says:
+  BeeZip, Windows asks, or another app by name. Its **Default apps** button opens the same page
+  (in the Microsoft Store copy it was under Explorer menu). `beezip associations status` lists
+  the same, and `beezip associations choose` does what the button does.
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the
   icons of other programs do, so it's no longer smaller than them on the taskbar, in Start and
   on the desktop. At 16 px it's still the bee alone. On macOS it keeps the margin every Mac
