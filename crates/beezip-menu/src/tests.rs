@@ -6,7 +6,7 @@ use proptest::prelude::*;
 
 use crate::{
     Entry, Item, JobRequest, REQUEST_VERSION, Selected, Settings, TITLE_MAX, add_name,
-    archive_stem, file_name, is_archive, menu, title, volume_key,
+    archive_stem, file_name, is_archive, is_open_folder, menu, title, volume_key,
 };
 
 fn items(entries: &[Entry]) -> Vec<&'static str> {
@@ -24,8 +24,9 @@ const ADD: [&str; 5] = [
     "add-tar-zst",
     "compress-to",
 ];
-const ALL: [&str; 10] = [
+const ALL: [&str; 11] = [
     "open",
+    "open-folder",
     "extract-here",
     "extract-folder",
     "extract-to",
@@ -48,6 +49,7 @@ fn one_archive_gets_everything() {
         titles(&m),
         [
             "Open with BeeZip",
+            "Open as folder",
             "Extract here",
             r#"Extract to "photos\""#,
             "Extract to…",
@@ -63,7 +65,7 @@ fn one_archive_gets_everything() {
     assert_eq!(
         separators,
         [
-            false, false, false, false, false, true, false, false, false, false
+            false, false, false, false, false, false, true, false, false, false, false
         ]
     );
 }
@@ -78,6 +80,7 @@ fn several_archives_get_each_and_no_dialog() {
         items(&m),
         [
             "open",
+            "open-folder",
             "extract-here",
             "extract-folder",
             "test",
@@ -88,9 +91,10 @@ fn several_archives_get_each_and_no_dialog() {
             "compress-to"
         ]
     );
-    assert_eq!(m[2].title, "Extract each to its own folder");
-    assert_eq!(m[3].title, "Test archives");
-    assert_eq!(m[4].title, r#"Add to "x.zip""#);
+    assert_eq!(m[1].title, "Open as folders");
+    assert_eq!(m[3].title, "Extract each to its own folder");
+    assert_eq!(m[4].title, "Test archives");
+    assert_eq!(m[5].title, r#"Add to "x.zip""#);
 }
 
 #[test]
@@ -103,8 +107,9 @@ fn a_volume_set_counts_once() {
         let sel: Vec<Selected> = set.iter().map(|p| Selected::file(*p)).collect();
         let m = menu(&sel, &Settings::default());
         assert!(items(&m).contains(&"extract-to"), "{set:?}: {m:?}");
-        assert_eq!(m[2].title, r#"Extract to "a\""#, "{set:?}");
-        assert_eq!(m[4].title, "Test archive", "{set:?}");
+        assert_eq!(m[1].title, "Open as folder", "{set:?}");
+        assert_eq!(m[3].title, r#"Extract to "a\""#, "{set:?}");
+        assert_eq!(m[5].title, "Test archive", "{set:?}");
     }
     // The same name in two folders is two archives (search results span folders).
     let m = menu(
@@ -144,7 +149,8 @@ fn files_and_folders_get_the_add_items() {
 #[test]
 fn hidden_items_go_and_the_separator_follows() {
     let settings = Settings {
-        hidden: vec![Item::Test, Item::AddZip, Item::Open],
+        hidden: vec![Item::Test, Item::AddZip, Item::Open, Item::OpenFolder],
+        ..Settings::default()
     };
     let m = menu(&[Selected::file(r"C:\x\a.zip")], &settings);
     assert_eq!(
@@ -163,6 +169,7 @@ fn hidden_items_go_and_the_separator_follows() {
 
     let only_adds = Settings {
         hidden: Item::ALL.into_iter().filter(|i| i.for_archives()).collect(),
+        ..Settings::default()
     };
     let m = menu(&[Selected::file(r"C:\x\a.zip")], &only_adds);
     assert_eq!(items(&m), ADD);
@@ -170,8 +177,99 @@ fn hidden_items_go_and_the_separator_follows() {
 
     let none = Settings {
         hidden: Item::ALL.to_vec(),
+        ..Settings::default()
     };
     assert!(menu(&[Selected::file(r"C:\x\a.zip")], &none).is_empty());
+}
+
+const OPEN: &str = r"C:\Users\me\AppData\Local\BeeZip\Open";
+
+fn open_roots() -> Settings {
+    Settings {
+        open_roots: vec![
+            OPEN.to_owned(),
+            r"C:\Users\me\AppData\Local\Packages\BeeZip_x\LocalCache\Local\BeeZip\Open\".to_owned(),
+        ],
+        ..Settings::default()
+    }
+}
+
+/// "Close" is on an open folder, right-clicked in the root or on its background, and nowhere
+/// else; the add items stay (docs/M18.md §4).
+#[test]
+fn an_open_folder_gets_close() {
+    let settings = open_roots();
+    let m = menu(
+        &[Selected::folder(format!(r"{OPEN}\photos-2026"))],
+        &settings,
+    );
+    let mut close_then_adds = vec!["close-folder"];
+    close_then_adds.extend(ADD);
+    assert_eq!(items(&m), close_then_adds);
+    assert_eq!(m[0].title, "Close");
+    assert!(!m[0].separator_before && m[1].separator_before);
+
+    // Two open folders, the Store's root too, with the case and separators Explorer may use.
+    let two = menu(
+        &[
+            Selected::folder(format!(r"{}\a (2)\", OPEN.to_uppercase())),
+            Selected::folder(
+                "c:/users/me/appdata/local/packages/beezip_x/localcache/local/beezip/open/b",
+            ),
+        ],
+        &settings,
+    );
+    assert_eq!(items(&two)[0], "close-folder");
+
+    for not_open in [
+        Selected::folder(format!(r"{OPEN}\.state")),
+        Selected::folder(format!(r"{OPEN}\photos (added files)")),
+        Selected::folder(format!(r"{OPEN}\photos\sub")),
+        Selected::folder(OPEN),
+        Selected::file(format!(r"{OPEN}\notes.txt")),
+        Selected::folder(r"C:\x\photos"),
+    ] {
+        let m = menu(std::slice::from_ref(&not_open), &settings);
+        assert!(!items(&m).contains(&"close-folder"), "{not_open:?}");
+    }
+    // Without the roots, or hidden, it never shows.
+    let folder = Selected::folder(format!(r"{OPEN}\photos"));
+    assert_eq!(
+        items(&menu(std::slice::from_ref(&folder), &Settings::default())),
+        ADD
+    );
+    let hidden = Settings {
+        hidden: vec![Item::CloseFolder],
+        ..open_roots()
+    };
+    assert_eq!(items(&menu(&[folder], &hidden)), ADD);
+    // An open folder and something else: no Close.
+    let mixed = menu(
+        &[
+            Selected::folder(format!(r"{OPEN}\photos")),
+            Selected::folder(r"C:\x\y"),
+        ],
+        &settings,
+    );
+    assert_eq!(items(&mixed), ADD);
+    // An archive in an open folder is an archive.
+    let inside = menu(
+        &[Selected::file(format!(r"{OPEN}\photos\more.zip"))],
+        &settings,
+    );
+    assert_eq!(items(&inside), ALL);
+}
+
+#[test]
+fn open_folders_by_name() {
+    let roots = [OPEN.to_owned()];
+    assert!(is_open_folder(&format!(r"{OPEN}\a"), &roots));
+    assert!(is_open_folder(&format!(r"{OPEN}/a/"), &roots));
+    assert!(!is_open_folder(&format!(r"{OPEN}\.STATE"), &roots));
+    assert!(!is_open_folder(&format!(r"{OPEN}\a (Added Files)"), &roots));
+    assert!(!is_open_folder(&format!(r"{OPEN}\"), &roots));
+    assert!(!is_open_folder("a", &roots));
+    assert!(!is_open_folder(&format!(r"{OPEN}\a"), &[String::new()]));
 }
 
 #[test]
@@ -307,10 +405,10 @@ fn long_names_are_cut() {
     for e in &m {
         assert!(e.title.chars().count() <= TITLE_MAX, "{:?}", e.title);
     }
-    assert_eq!(m[2].title, format!(r#"Extract to "{}…\""#, "a".repeat(25)));
-    assert!(m[5].title.ends_with("….zip\""), "{}", m[5].title);
-    assert!(m[6].title.ends_with("….bhive\""), "{}", m[6].title);
-    assert!(m[8].title.ends_with("….tar.zst\""), "{}", m[8].title);
+    assert_eq!(m[3].title, format!(r#"Extract to "{}…\""#, "a".repeat(25)));
+    assert!(m[6].title.ends_with("….zip\""), "{}", m[6].title);
+    assert!(m[7].title.ends_with("….bhive\""), "{}", m[7].title);
+    assert!(m[9].title.ends_with("….tar.zst\""), "{}", m[9].title);
 }
 
 #[test]
@@ -345,6 +443,17 @@ fn requests_round_trip_and_check_their_version() {
     assert!(err.contains("version 2"), "{err}");
     let err = JobRequest::parse(r#"{"item":"test","paths":[]}"#).unwrap_err();
     assert!(err.contains("no version"), "{err}");
+    // The menu's open and close for folders (docs/M18.md §4).
+    for (item, id) in [
+        (Item::OpenFolder, "open-folder"),
+        (Item::CloseFolder, "close-folder"),
+    ] {
+        let json = JobRequest::new(item, vec![PathBuf::from(r"C:\x")])
+            .to_json()
+            .unwrap();
+        assert!(json.contains(&format!(r#""item":"{id}""#)), "{json}");
+        assert_eq!(JobRequest::parse(&json).unwrap().item, item);
+    }
     let err = JobRequest::parse(r#"{"version":1,"item":"explode","paths":[]}"#).unwrap_err();
     assert!(err.contains("isn't a job request"), "{err}");
     let err = JobRequest::parse(r#"{"version":1,"item":"test","paths":[],"x":1}"#).unwrap_err();
@@ -359,6 +468,8 @@ fn a_title_without_a_selection_is_still_a_title() {
         "Extract each to its own folder"
     );
     assert_eq!(title(Item::AddZip, &[]), r#"Add to "archive.zip""#);
+    assert_eq!(title(Item::OpenFolder, &[]), "Open as folder");
+    assert_eq!(title(Item::CloseFolder, &[]), "Close");
 }
 
 fn name() -> impl Strategy<Value = String> {
@@ -378,7 +489,8 @@ proptest! {
     #[test]
     fn menus_never_panic_and_titles_fit(
         names in prop::collection::vec((name(), any::<bool>(), any::<bool>()), 0..6),
-        hidden in prop::collection::vec(0usize..9, 0..4),
+        hidden in prop::collection::vec(0usize..12, 0..4),
+        in_root in any::<bool>(),
     ) {
         let selection: Vec<Selected> = names
             .iter()
@@ -387,7 +499,10 @@ proptest! {
                 folder: *folder,
             })
             .collect();
-        let settings = Settings { hidden: hidden.iter().map(|i| Item::ALL[*i]).collect() };
+        let settings = Settings {
+            hidden: hidden.iter().map(|i| Item::ALL[*i]).collect(),
+            open_roots: if in_root { vec![r"C:\dir".to_owned()] } else { Vec::new() },
+        };
         let entries = menu(&selection, &settings);
         for e in &entries {
             prop_assert!(e.title.chars().count() <= TITLE_MAX, "{:?}", e.title);

@@ -27,10 +27,12 @@ const settings: Config = {
     preview: true,
     items: {
       open: true,
+      "open-folder": true,
       "extract-here": true,
       "extract-folder": true,
       "extract-to": true,
       test: true,
+      "close-folder": true,
       "add-zip": true,
       "add-bhive": true,
       "add-7z": true,

@@ -4,6 +4,27 @@
 export type JobId = number;
 
 /**
+ * What the person added to a folder (§3.6). New files and folders can't be refused, so they
+ * are kept apart from the archive's: the person can change, rename and delete them, and they
+ * never go into the archive in 1.0.
+ */
+export type Added = {
+/**
+ * Files, counting those inside added folders: "This folder has 3 files you added".
+ */
+files: number,
+/**
+ * The added items, relative to the folder, top-most only: an added folder stands for
+ * everything in it.
+ */
+items: Array<string>, };
+
+/**
+ * What to do with the files the person added to a folder (docs/M18.md §3.6).
+ */
+export type AddedChoice = "keep" | "delete" | "move";
+
+/**
  * Show the BeeZip version and build information.
  */
 export type AppVersionInput = Record<symbol, never>;
@@ -1646,6 +1667,11 @@ plan: Array<Change> | null, };
 export type Effect = "ReadOnly" | "Writes" | "Destructive" | "System";
 
 /**
+ * What turning ProjFS on did.
+ */
+export type EnableOutcome = "on" | "restart_needed" | "declined";
+
+/**
  * How a zip with a password is encrypted.
  */
 export type EncryptionName = "aes256" | "zipcrypto";
@@ -1872,6 +1898,135 @@ extension_agrees: boolean,
  * file otherwise. Any part detects as the whole set.
  */
 volumes: Array<string>, };
+
+/**
+ * Close a folder an archive is open as (`folder.open`): its background process stops and the
+ * folder goes. Files the person added to it go as `added` says; without it, a folder with such
+ * files isn't closed: this fails with `Conflict`, and `details.added` lists them, so the person
+ * can be asked.
+ */
+export type FolderCloseInput = {
+/**
+ * The folder: its name (`photos-2026`), its path, or the path of the archive it shows.
+ */
+folder: string,
+/**
+ * What to do with files the person added: `keep` moves them to `<name> (added files)`
+ * beside the folder, `delete` deletes them, `move` moves them into `move_to`.
+ */
+added?: AddedChoice,
+/**
+ * Where `move` puts the added files, keeping where they were in the folder.
+ */
+move_to?: string, };
+
+/**
+ * A folder that has been closed: `folder.close`'s output.
+ */
+export type FolderCloseOutput = { name: string,
+/**
+ * Where it was.
+ */
+path: string, archive: string,
+/**
+ * What the person had added to it.
+ */
+added: Added,
+/**
+ * Where the added files went; `null` when there were none or they were deleted.
+ */
+added_to: string | null, };
+
+/**
+ * Turn on Windows' Projected File System, so archives open as folders without being
+ * extracted: runs `dism` elevated, and Windows asks for permission once. It takes a few
+ * seconds. Where Windows wants a restart first, or permission is refused, folders are
+ * extracted copies until it is on. Windows only.
+ */
+export type FolderEnableInput = Record<symbol, never>;
+
+export type FolderEnableOutput = { outcome: EnableOutcome, };
+
+/**
+ * List the folders archives are open as (`folder.open`), each with its archive, where it is
+ * and how it shows the archive: through ProjFS, or as an extracted copy. With `added`, also
+ * the files the person added to each, which walks the folders.
+ */
+export type FolderListInput = {
+/**
+ * Find the files and folders the person added to each folder.
+ */
+added?: boolean, };
+
+export type FolderListOutput = {
+/**
+ * Where folders open: `%LOCALAPPDATA%\BeeZip\Open`.
+ */
+root: string,
+/**
+ * By name.
+ */
+folders: Array<OpenFolder>, };
+
+/**
+ * How a folder shows its archive.
+ */
+export type FolderMode = "projfs" | "extracted";
+
+/**
+ * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
+ * Windows' Projected File System shows every file, and each is decoded only when something
+ * reads it, by a background process that runs until the folder is closed (`folder.close`). The
+ * archive's files can't be changed, deleted or renamed there; files added to the folder are
+ * kept apart and never go into the archive. An archive that is open already gives its folder
+ * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
+ * `folder.enable`), unless `extract` asks for a copy. Windows only.
+ */
+export type FolderOpenInput = {
+/**
+ * The archive; any part of a volume set.
+ */
+archive: string,
+/**
+ * The password or recovery key, for an encrypted archive none of your keys opens. Without
+ * it the job asks, as opening the archive anywhere does. What opens it goes to the
+ * background process through a pipe, never on its command line, and is kept in memory
+ * only.
+ */
+password?: Secret,
+/**
+ * Extract the archive into the folder instead, a copy, as where ProjFS is off: it takes
+ * the disk space, and the job shows its progress.
+ */
+extract?: boolean,
+/**
+ * Open the folder in Explorer once it is there.
+ */
+open?: boolean, };
+
+export type FolderOpenOutput = { folder: OpenFolder,
+/**
+ * The archive was open as a folder already: this is that folder.
+ */
+already_open: boolean, };
+
+/**
+ * Say whether Windows can show archives as folders here: its Projected File System (ProjFS),
+ * an optional feature, is on, off (`folder.enable` turns it on), waiting for a restart, or
+ * missing. Where it isn't on, `folder.open` extracts a copy into the folder instead. Changes
+ * nothing.
+ */
+export type FolderStatusInput = Record<symbol, never>;
+
+export type FolderStatusOutput = { projfs: ProjFs,
+/**
+ * Why it isn't on, for a log: the DLL didn't load, its service isn't running.
+ */
+detail: string | null,
+/**
+ * Where folders open: `%LOCALAPPDATA%\BeeZip\Open`.
+ */
+root: string, };
 
 export type FormatInfo = { id: string, name: string, extensions: Array<string>, caps: Caps,
 /**
@@ -2116,6 +2271,24 @@ id: string,
 confidence: string, };
 
 /**
+ * What the folder leaves out of the archive (§3.4).
+ */
+export type LeftOut = {
+/**
+ * Names Windows can't hold as they are, once made safe as extraction makes them, that
+ * clash with another's: one differing only in case, or a file where a folder is.
+ */
+names: number,
+/**
+ * Symbolic and hard links: left out in 1.0.
+ */
+links: number,
+/**
+ * Entries extraction refuses: paths climbing out with `..`, absolute paths.
+ */
+unsafe_paths: number, };
+
+/**
  * A compression level: a number, or for a `.bhive` one of its five names.
  */
 export type LevelArg = number | LevelName;
@@ -2195,7 +2368,7 @@ unmendable_parts: number, };
  * An item of BeeZip's Explorer menu. The ids are stable: they are config keys
  * (`[shell.items]`), registry values and TypeScript types.
  */
-export type MenuItem = "open" | "extract-here" | "extract-folder" | "extract-to" | "test" | "add-zip" | "add-bhive" | "add-7z" | "add-tar-zst" | "compress-to";
+export type MenuItem = "open" | "open-folder" | "extract-here" | "extract-folder" | "extract-to" | "test" | "close-folder" | "add-zip" | "add-bhive" | "add-7z" | "add-tar-zst" | "compress-to";
 
 /**
  * A compression method BeeZip writes, with its level range.
@@ -2234,6 +2407,42 @@ export type NamesConfig = {
  * UTF-8 when a name is valid UTF-8, otherwise the system's code page.
  */
 encoding: NameEncoding, };
+
+/**
+ * An open folder, as `folder.open` and `folder.list` give it.
+ */
+export type OpenFolder = {
+/**
+ * Its name in the folder root: the archive's name without its extensions,
+ * `photos-2026`, or `photos-2026 (2)` when that was taken.
+ */
+name: string,
+/**
+ * Where it really is, to open in Explorer. For the Microsoft Store copy that may be in the
+ * package's own folder rather than under the root (§2, S8).
+ */
+path: string,
+/**
+ * The archive it shows, absolute.
+ */
+archive: string, mode: FolderMode,
+/**
+ * The background process serving it; `null` for an extracted copy.
+ */
+pid: number | null,
+/**
+ * When it was opened, RFC 3339 UTC.
+ */
+opened: string,
+/**
+ * What it leaves out of the archive; the app says how many.
+ */
+left_out: LeftOut,
+/**
+ * Files and folders the person added to it; `null` unless asked for (`folder.list`'s
+ * `added`), since finding them walks the folder.
+ */
+added: Added | null, };
 
 /**
  * Another copy of BeeZip whose menu Explorer shows beside this one's (docs/M12.md §4).
@@ -2341,6 +2550,11 @@ export type Progress = { bytes_done: number, bytes_total: number | null, entries
  * The entry being processed.
  */
 current: string | null, };
+
+/**
+ * ProjFS on this PC.
+ */
+export type ProjFs = "on" | "off" | "restart_needed" | "unsupported";
 
 /**
  * A question a job needs answered before it can continue.
@@ -2585,6 +2799,10 @@ export type ShellItems = {
  */
 open: boolean,
 /**
+ * "Open as folder" (docs/M18.md).
+ */
+"open-folder": boolean,
+/**
  * "Extract here".
  */
 "extract-here": boolean,
@@ -2600,6 +2818,10 @@ open: boolean,
  * "Test archive".
  */
 test: boolean,
+/**
+ * "Close", on a folder an archive is open as (docs/M18.md).
+ */
+"close-folder": boolean,
 /**
  * "Add to "a.zip"".
  */
@@ -2792,7 +3014,23 @@ title: string, command: string, args: JsonValue,
  * The archive an add item would write is there already. The window asks whether to add
  * to it (`archive.add`, when `can_add`), replace it (`overwrite`) or keep both.
  */
-existing?: Existing, } | { "kind": "open", paths: Array<string>, } | { "kind": "extract_dialog", archive: string, } | { "kind": "create_dialog", inputs: Array<string>, } | { "kind": "failed", title: string, error: CmdError, };
+existing?: Existing, } | { "kind": "open", paths: Array<string>, } | { "kind": "extract_dialog", archive: string, } | { "kind": "create_dialog", inputs: Array<string>, } | { "kind": "open_folder",
+/**
+ * "Opening photos.zip as a folder".
+ */
+title: string,
+/**
+ * The first part of a volume set.
+ */
+archive: string, } | { "kind": "close_folder",
+/**
+ * "Closing photos".
+ */
+title: string,
+/**
+ * The folder, as Explorer gave it; `folder.close` takes it as is.
+ */
+folder: string, } | { "kind": "failed", title: string, error: CmdError, };
 
 /**
  * The Microsoft Store package this copy runs from.
@@ -3160,6 +3398,43 @@ export type CommandMap = {
    * a self-extracting archive, and what it is when it isn't an archive at all.
    */
   "file.detect": { input: FileDetectInput; output: FileDetectOutput };
+  /**
+   * Close a folder an archive is open as (`folder.open`): its background process stops and the
+   * folder goes. Files the person added to it go as `added` says; without it, a folder with such
+   * files isn't closed: this fails with `Conflict`, and `details.added` lists them, so the person
+   * can be asked.
+   */
+  "folder.close": { input: FolderCloseInput; output: FolderCloseOutput };
+  /**
+   * Turn on Windows' Projected File System, so archives open as folders without being
+   * extracted: runs `dism` elevated, and Windows asks for permission once. It takes a few
+   * seconds. Where Windows wants a restart first, or permission is refused, folders are
+   * extracted copies until it is on. Windows only.
+   */
+  "folder.enable": { input: FolderEnableInput; output: FolderEnableOutput };
+  /**
+   * List the folders archives are open as (`folder.open`), each with its archive, where it is
+   * and how it shows the archive: through ProjFS, or as an extracted copy. With `added`, also
+   * the files the person added to each, which walks the folders.
+   */
+  "folder.list": { input: FolderListInput; output: FolderListOutput };
+  /**
+   * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
+   * Windows' Projected File System shows every file, and each is decoded only when something
+   * reads it, by a background process that runs until the folder is closed (`folder.close`). The
+   * archive's files can't be changed, deleted or renamed there; files added to the folder are
+   * kept apart and never go into the archive. An archive that is open already gives its folder
+   * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
+   * `folder.enable`), unless `extract` asks for a copy. Windows only.
+   */
+  "folder.open": { input: FolderOpenInput; output: FolderOpenOutput };
+  /**
+   * Say whether Windows can show archives as folders here: its Projected File System (ProjFS),
+   * an optional feature, is on, off (`folder.enable` turns it on), waiting for a restart, or
+   * missing. Where it isn't on, `folder.open` extracts a copy into the folder instead. Changes
+   * nothing.
+   */
+  "folder.status": { input: FolderStatusInput; output: FolderStatusOutput };
   /**
    * List the archive formats and codecs BeeZip reads and writes, with their capabilities,
    * methods, levels and threading.

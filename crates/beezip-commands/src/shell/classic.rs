@@ -233,7 +233,7 @@ mod tests {
         sorted.sort();
         assert_eq!(verbs, sorted);
         assert_eq!(verbs[0], "BeeZip.01-open");
-        assert_eq!(verbs[9], "BeeZip.10-compress-to");
+        assert_eq!(verbs[11], "BeeZip.12-compress-to");
         for item in Item::ALL {
             assert_eq!(flat_item(&flat_verb(item)), Some(item));
         }
@@ -281,7 +281,7 @@ mod tests {
         for verb in older {
             assert!(!keys.verbs.iter().any(|v| v.ends_with(verb)), "{verb}");
         }
-        assert!(keys.verbs.contains(&r"*\shell\BeeZip.08-add-7z".to_owned()));
+        assert!(keys.verbs.contains(&r"*\shell\BeeZip.10-add-7z".to_owned()));
 
         assert_eq!(unregister(&hive).unwrap().len(), 2 * Item::ALL.len());
         assert_eq!(read(&hive), None);
@@ -322,13 +322,13 @@ mod tests {
         register(&hive, dll, false, &[Item::Test]).unwrap();
         let keys = read(&hive).unwrap();
         assert!(!keys.cascade);
-        assert_eq!(keys.verbs.len(), 2 * 9);
+        assert_eq!(keys.verbs.len(), 2 * (Item::ALL.len() - 1));
         assert!(!keys.verbs.iter().any(|v| v.ends_with(r"\BeeZip")));
         assert!(!keys.verbs.iter().any(|v| v.ends_with("-test")));
         assert_eq!(keys.dll.as_deref(), Some(dll));
 
         let removed = unregister(&hive).unwrap();
-        assert_eq!(removed.len(), 18);
+        assert_eq!(removed.len(), 2 * (Item::ALL.len() - 1));
         assert_eq!(read(&hive), None);
         // Nothing but the empty CLSID folder is left under Classes.
         assert!(CURRENT_USER.open(hive.key(r"Classes\*")).is_err());

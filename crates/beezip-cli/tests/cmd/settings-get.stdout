@@ -22,11 +22,13 @@ shell.items.add-7z          true
 shell.items.add-bhive       true
 shell.items.add-tar-zst     true
 shell.items.add-zip         true
+shell.items.close-folder    true
 shell.items.compress-to     true
 shell.items.extract-folder  true
 shell.items.extract-here    true
 shell.items.extract-to      true
 shell.items.open            true
+shell.items.open-folder     true
 shell.items.test            true
 shell.preview               true
 stream.codec                zstd

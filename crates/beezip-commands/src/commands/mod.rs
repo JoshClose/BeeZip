@@ -27,6 +27,11 @@ pub(crate) mod edit;
 mod entry_open;
 mod entry_read;
 mod file_detect;
+mod folder_close;
+mod folder_enable;
+mod folder_list;
+mod folder_open;
+mod folder_status;
 mod formats_list;
 mod keys_create;
 mod keys_delete;
@@ -87,6 +92,11 @@ pub use edit::{Change, ChangeAction, EditOutput};
 pub use entry_open::{EntryOpen, EntryOpenInput, EntryOpenOutput, open_root};
 pub use entry_read::{EntryRead, EntryReadInput, EntryReadOutput};
 pub use file_detect::{FileDetect, FileDetectInput, FileDetectOutput, LayerInfo};
+pub use folder_close::{AddedChoice, FolderClose, FolderCloseInput};
+pub use folder_enable::{FolderEnable, FolderEnableInput, FolderEnableOutput};
+pub use folder_list::{FolderList, FolderListInput, FolderListOutput};
+pub use folder_open::{FolderOpen, FolderOpenInput, FolderOpenOutput};
+pub use folder_status::{FolderStatus, FolderStatusInput, FolderStatusOutput};
 pub use formats_list::{
     Caps, CodecInfo, FormatInfo, FormatsList, FormatsListInput, FormatsListOutput, LevelRange,
     MethodInfo, formats_list,
@@ -157,5 +167,11 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ArchiveCompact>()
         .register::<ArchiveRepair>()
         // M17 (docs/M17.md §7).
-        .register::<ArchiveRecoveryData>();
+        .register::<ArchiveRecoveryData>()
+        // M18 (docs/M18.md §4): hidden on every surface until PR 1 builds them.
+        .register::<FolderOpen>()
+        .register::<FolderList>()
+        .register::<FolderClose>()
+        .register::<FolderStatus>()
+        .register::<FolderEnable>();
 }

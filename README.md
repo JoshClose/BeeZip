@@ -232,8 +232,8 @@ check = true               # the desktop app looks for a new release at most onc
 [shell]                    # Explorer's right-click menu and preview pane
 cascade = true             # classic menu: false puts each item at the top level
 preview = true             # archive contents in Explorer's preview pane
-[shell.items]              # every item shows unless set to false: open, extract-here,
-test = false               # extract-folder, extract-to, test, add-zip, add-bhive, add-7z, add-tar-zst, compress-to
+[shell.items]              # every item shows unless set to false: open, open-folder, extract-here,
+test = false               # extract-folder, extract-to, test, close-folder, add-zip, add-bhive, add-7z, add-tar-zst, compress-to
 
 [jobs]
 close_when_done = true     # a job window from Explorer closes after a clean success

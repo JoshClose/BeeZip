@@ -244,6 +244,7 @@ fn the_root_cascades_for_an_archive() {
             shown(&subcommands(&root, &array)),
             [
                 "Open with BeeZip",
+                "Open as folder",
                 "Extract here",
                 "Extract to \"a\\\"",
                 "Extract to…",
@@ -295,6 +296,7 @@ fn selections_get_their_items() {
         let folder = "files";
         let several = [
             "Open with BeeZip".to_owned(),
+            "Open as folders".into(),
             "Extract here".into(),
             "Extract each to its own folder".into(),
             "Test archives".into(),
@@ -351,7 +353,7 @@ fn hidden_items_stay_out() {
             !titles.iter().any(|t| t.ends_with(".tar.zst\"")),
             "{titles:?}"
         );
-        assert_eq!(titles.len(), 9, "{titles:?}");
+        assert_eq!(titles.len(), 10, "{titles:?}");
         // Everything hidden: the root itself goes.
         let ids: Vec<&str> = Item::ALL.iter().map(|i| i.id()).collect();
         settings().set_multi_string("Hidden", &ids).unwrap();

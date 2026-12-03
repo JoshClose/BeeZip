@@ -26,6 +26,9 @@ use std::sync::OnceLock;
 /// Partial files, process-wide: a front end that must exit at once calls
 /// [`partial::abandon_all`] first (docs/M3.md §3.7).
 pub use beezip_core::safefs::partial;
+/// Archives opened as folders (docs/M18.md): the front ends' cleanup when they start, and the
+/// CLI's `beezip mount`.
+pub use beezip_mount as mount;
 pub use command::{CLI_GROUPS, CliSpec, Command, Effect, Surfaces};
 pub use config::{Config, LoadedConfig, McpConfig, Theme};
 pub use engine::{Engine, EngineOptions, JobHandle, JobInfo};

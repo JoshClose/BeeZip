@@ -26,6 +26,9 @@ impl Settings {
     pub fn menu(&self) -> beezip_menu::Settings {
         beezip_menu::Settings {
             hidden: self.hidden.clone(),
+            // Where archives open as folders, for "Close" (docs/M18.md §4): none yet, so
+            // "Close" doesn't show until `m18-shell` gives them.
+            open_roots: Vec::new(),
         }
     }
 }

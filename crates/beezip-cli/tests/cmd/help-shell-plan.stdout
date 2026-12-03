@@ -10,11 +10,15 @@ Arguments:
 
           Possible values:
           - open:           "Open with BeeZip": each archive in a tab of the main window
+          - open-folder:    "Open as folder": each archive as a folder any program can use, through
+            a job window (docs/M18.md)
           - extract-here:   "Extract here": into the archive's folder, or into a folder named after
             it unless everything is under one top-level folder
           - extract-folder: "Extract to "a/"": into a folder named after each archive
           - extract-to:     "Extract to…": the main window's extract dialog
           - test:           "Test archive"
+          - close-folder:   "Close", on a folder an archive is open as, or its background: the
+            folder goes, through a job window (docs/M18.md)
           - add-zip:        "Add to "a.zip"", beside the selection
           - add-bhive:      "Add to "a.bhive"": BeeZip's own format (docs/M13.md)
           - add-7z:         "Add to "a.7z""

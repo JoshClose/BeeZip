@@ -105,7 +105,7 @@ pub fn sweep(dir: &Path, now: SystemTime, max_age: Duration) -> usize {
 /// A request's steps, sorted by the window that takes them.
 #[derive(Debug, Default, PartialEq)]
 pub struct Routed {
-    /// `run` and `failed` steps, in order, for one job window.
+    /// `run`, `open_folder`, `close_folder` and `failed` steps, in order, for one job window.
     pub job: Vec<Step>,
     /// Archives to open in the main window.
     pub open: Vec<PathBuf>,
@@ -117,7 +117,10 @@ pub fn route(steps: Vec<Step>) -> Routed {
     let mut routed = Routed::default();
     for step in steps {
         match step {
-            Step::Run { .. } | Step::Failed { .. } => routed.job.push(step),
+            Step::Run { .. }
+            | Step::Failed { .. }
+            | Step::OpenFolder { .. }
+            | Step::CloseFolder { .. } => routed.job.push(step),
             Step::Open { paths } => routed.open.extend(paths),
             Step::ExtractDialog { archive } => {
                 routed.dialog = Some(OpenDialog::Extract {
@@ -182,7 +185,12 @@ pub fn create_job_window(app: &AppHandle, steps: Vec<Step>) -> tauri::Result<()>
     let n = NEXT_JOB_WINDOW.fetch_add(1, Ordering::Relaxed);
     let label = format!("job-{n}");
     let title = match steps.as_slice() {
-        [Step::Run { title, .. } | Step::Failed { title, .. }] => title.clone(),
+        [
+            Step::Run { title, .. }
+            | Step::Failed { title, .. }
+            | Step::OpenFolder { title, .. }
+            | Step::CloseFolder { title, .. },
+        ] => title.clone(),
         _ => "BeeZip".to_owned(),
     };
     let close_when_done = app

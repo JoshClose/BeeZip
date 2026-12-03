@@ -37,6 +37,25 @@ pub enum Step {
     ExtractDialog { archive: PathBuf },
     /// The main window's create dialog, with these inputs.
     CreateDialog { inputs: Vec<PathBuf> },
+    /// Open an archive as a folder, in a job window (docs/M18.md §4): offer to turn ProjFS on
+    /// when it is off (`folder.status`, `folder.enable`), ask for the way in when the archive is
+    /// encrypted, run `folder.open` (an extraction with its progress when ProjFS stays off),
+    /// and open the folder in Explorer.
+    OpenFolder {
+        /// "Opening photos.zip as a folder".
+        title: String,
+        /// The first part of a volume set.
+        archive: PathBuf,
+    },
+    /// Close an open folder, in a job window (docs/M18.md §4): `folder.close`, asking first
+    /// what to do with files the person added ("Move them to… / Delete them / Cancel") when it
+    /// fails with `Conflict`.
+    CloseFolder {
+        /// "Closing photos".
+        title: String,
+        /// The folder, as Explorer gave it; `folder.close` takes it as is.
+        folder: PathBuf,
+    },
     /// A step that can't run, because its path has gone or its volume set has a gap. The other
     /// steps still run.
     Failed { title: String, error: CmdError },
@@ -213,6 +232,29 @@ fn plan(req: &JobRequest, cx: &JobCtx) -> Result<Vec<Step>, CmdError> {
                     command: command.into(),
                     args,
                     existing: None,
+                });
+            }
+        }
+        Item::OpenFolder => {
+            for archive in archives(&req.paths) {
+                steps.push(match archive {
+                    Ok(a) => Step::OpenFolder {
+                        title: format!("Opening {} as a folder", a.name),
+                        archive: a.first,
+                    },
+                    Err(failed) => failed,
+                });
+            }
+        }
+        Item::CloseFolder => {
+            for folder in &req.paths {
+                steps.push(if exists(folder) {
+                    Step::CloseFolder {
+                        title: format!("Closing {}", name_of(folder)),
+                        folder: folder.clone(),
+                    }
+                } else {
+                    gone(folder)
                 });
             }
         }

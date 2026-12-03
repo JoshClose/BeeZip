@@ -36,10 +36,12 @@ impl Item {
     pub const fn clsid(self) -> u128 {
         match self {
             Self::Open => 0xEA0379CD_D0D3_4A69_A9D2_583104EED7DC,
+            Self::OpenFolder => 0xA90BF78C_6E8E_446A_B9E3_46D0D67DBACD,
             Self::ExtractHere => 0x1F265446_4A9F_4104_8065_D1E18E5A0916,
             Self::ExtractFolder => 0x216EF4F2_4845_43D5_9689_D42749C642AA,
             Self::ExtractTo => 0xDC32BBAF_BE4F_4D27_AE56_9D12A74D127B,
             Self::Test => 0xCB0400CB_D815_4866_8B34_408E8A24E878,
+            Self::CloseFolder => 0x02077C5F_E3A8_4DE6_8FA4_D701E88BE1CB,
             Self::AddZip => 0x58BEA0CF_36C1_4B73_9B1C_2B4D4DC3D889,
             Self::AddBhive => 0x40BADEF3_362E_48B9_8DC5_E2AE24CFC316,
             Self::Add7z => 0xC664F93E_D79E_4D21_8819_7DE8E4E0DBD5,

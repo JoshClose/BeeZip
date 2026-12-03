@@ -1,7 +1,8 @@
 //! `beezip`: the BeeZip command-line tool.
 //!
 //! Most subcommands are generated from the command registry (`generated.rs`). The built-ins are
-//! the generic forms, `run`, `commands` and `schema`, plus `mcp`.
+//! the generic forms, `run`, `commands` and `schema`, plus `mcp` and `mount`, which run until
+//! stopped.
 
 mod generated;
 mod interact;
@@ -23,7 +24,7 @@ use beezip_commands::{
     partial, registry,
 };
 use beezip_mcp::{BeeZipServer, McpOptions};
-use clap::{Arg, ArgAction, ArgMatches, value_parser};
+use clap::{Arg, ArgAction, ArgGroup, ArgMatches, value_parser};
 use serde_json::Value;
 
 use crate::{
@@ -124,8 +125,78 @@ fn cli() -> clap::Command {
                         .conflicts_with_all(["root", "read-only"])
                         .help("Let commands write anywhere"),
                 ),
-        );
+        )
+        .subcommand(mount_command());
     generated::add_subcommands(root, registry())
+}
+
+/// `beezip mount` (docs/M18.md §3.2, §4): an archive as a folder, until Ctrl+C, and the open
+/// folders. Hidden until it is built.
+fn mount_command() -> clap::Command {
+    clap::Command::new("mount")
+        .about("Show an archive as a folder any program can use, until Ctrl+C (Windows)")
+        .long_about(
+            "Show an archive as a folder any program can use, until Ctrl+C (Windows).\n\n\
+             The folder is %LOCALAPPDATA%\\BeeZip\\Open\\<name>, through Windows' Projected \
+             File System: each file is decoded when a program first reads it. The archive's \
+             files can't be changed there; files added to the folder are kept apart and, when \
+             it closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
+        )
+        // M18 (docs/M18.md §7): hidden until PR 1 builds it.
+        .hide(true)
+        .arg(
+            Arg::new("archive")
+                .value_name("ARCHIVE")
+                .value_parser(value_parser!(PathBuf))
+                .help("The archive to show as a folder; the folder's path is printed"),
+        )
+        .arg(
+            Arg::new("open")
+                .long("open")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .help("Open the folder in Explorer too"),
+        )
+        .arg(
+            Arg::new("password")
+                .short('p')
+                .long("password")
+                .value_name("PASSWORD")
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .help("The password or recovery key, for an encrypted archive none of your keys opens"),
+        )
+        .arg(
+            Arg::new("list")
+                .long("list")
+                .action(ArgAction::SetTrue)
+                .help("List the folders archives are open as"),
+        )
+        .arg(
+            Arg::new("close")
+                .long("close")
+                .value_name("NAME|ARCHIVE")
+                .help("Close a folder: its name, its path, or its archive's path. Files added to it are moved to `<name> (added files)`"),
+        )
+        .arg(
+            Arg::new("cleanup")
+                .long("cleanup")
+                .action(ArgAction::SetTrue)
+                .help("Remove the folders a crash, a sign-out or a restart left"),
+        )
+        .arg(
+            Arg::new("background")
+                .long("background")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .conflicts_with("password")
+                .hide(true)
+                .help("Serve the folder for the app or Explorer's menu: the way in comes as one line on stdin, the folder or the error goes as one line to stdout"),
+        )
+        .group(
+            ArgGroup::new("what")
+                .args(["archive", "list", "close", "cleanup"])
+                .required(true),
+        )
 }
 
 fn main() -> ExitCode {
@@ -174,6 +245,7 @@ fn dispatch(matches: &ArgMatches, out: &Output) -> Result<(), CmdError> {
             Ok(())
         }
         Some(("mcp", sub)) => mcp(sub, out),
+        Some(("mount", sub)) => mount(sub),
         Some((subcommand, sub)) => {
             // `beezip settings get`: the group, then the command's own subcommand.
             let (group, name, sub) = match sub.subcommand() {
@@ -255,6 +327,16 @@ fn mcp(sub: &ArgMatches, out: &Output) -> Result<(), CmdError> {
     let server = BeeZipServer::new(engine, &options)?;
     beezip_mcp::serve_stdio_blocking(server)
         .map_err(|e| CmdError::internal(format!("MCP server failed: {e:#}")))
+}
+
+/// `beezip mount`: the provider in this process until Ctrl+C, `--background` for the app, and
+/// `--list`, `--close` and `--cleanup` (docs/M18.md §4). Not built yet.
+fn mount(sub: &ArgMatches) -> Result<(), CmdError> {
+    let _ = sub;
+    Err(CmdError::new(
+        ErrorCode::UnsupportedOperation,
+        "`beezip mount` is not built yet (docs/M18.md)",
+    ))
 }
 
 /// The key files `--identity` gives, wherever on the line it was.
@@ -380,5 +462,28 @@ mod tests {
     #[test]
     fn cli_is_well_formed() {
         super::cli().debug_assert();
+    }
+
+    /// `beezip mount`'s shapes (docs/M18.md §4): one of an archive, `--list`, `--close` or
+    /// `--cleanup`.
+    #[test]
+    fn mount_takes_one_thing_to_do() {
+        let parses = |args: &[&str]| {
+            let mut line = vec!["beezip", "mount"];
+            line.extend(args);
+            super::cli().try_get_matches_from(line).is_ok()
+        };
+        assert!(parses(&["a.zip"]));
+        assert!(parses(&["a.zip", "--open", "-p", "pw"]));
+        assert!(parses(&["--background", "a.zip"]));
+        assert!(parses(&["--list"]));
+        assert!(parses(&["--close", "photos"]));
+        assert!(parses(&["--cleanup"]));
+        assert!(!parses(&[]));
+        assert!(!parses(&["--list", "a.zip"]));
+        assert!(!parses(&["--close", "a", "--cleanup"]));
+        assert!(!parses(&["--open", "--list"]));
+        assert!(!parses(&["--background"]));
+        assert!(!parses(&["--background", "a.zip", "-p", "pw"]));
     }
 }

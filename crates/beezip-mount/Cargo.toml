@@ -1,0 +1,33 @@
+[package]
+name = "beezip-mount"
+description = "BeeZip's open-as-folder: an archive shown as a folder through Windows' Projected File System"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Windows only in 1.0 (docs/M18.md §8.13). Elsewhere it builds, and everything but the paths, the
+# state files and the hand-over format fails with `UnsupportedOperation`.
+[dependencies]
+base64.workspace = true
+beezip-core.workspace = true
+# The folder's name: the archive's, without its archive and codec extensions.
+beezip-menu.workspace = true
+# %LOCALAPPDATA%, for the folder root.
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+# The `wire` feature: what beezip-commands needs to put these types in its outputs.
+schemars = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
+
+[features]
+wire = ["dep:schemars", "dep:ts-rs"]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
