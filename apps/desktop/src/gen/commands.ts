@@ -879,7 +879,8 @@ post_quantum: boolean, };
  * parts of the archive byte for byte (docs/bhive.md §14). It is appended with a copy of the
  * archive's index, so it needs no password, keeps the signatures and adds no version; blocks
  * added before stay until the archive is compacted. To remove it, compact with
- * `recovery_data: off`.
+ * `recovery_data: off`. Test the archive first: recovery data added to a damaged archive can
+ * only bring the damage back, so an archive whose recovery data finds damage is refused.
  */
 export type ArchiveRecoveryDataInput = {
 /**
@@ -979,7 +980,10 @@ dry_run?: boolean, };
  * beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An archive whose
  * last edit in place was cut short (the program was killed, or the machine lost power while it
  * appended) is cut back to its last complete version: what the cut-short edit wrote is lost, and
- * the archive as it was before it is kept. An archive with neither is left as it is.
+ * the archive as it was before it is kept. When both apply, the damage is mended first and the
+ * mended archive is cut back, since damage at the end of an archive looks like an edit cut
+ * short. Damage the recovery data can't mend fails with `Corrupt`, and nothing is cut. An
+ * archive with neither is left as it is.
  */
 export type ArchiveRepairInput = {
 /**
@@ -988,7 +992,7 @@ export type ArchiveRepairInput = {
 archive: string,
 /**
  * The password or recovery key that opens it, if none of your keys does: an encrypted
- * archive's versions are checked before anything is cut.
+ * archive's versions are checked before anything is cut. Mending needs none.
  */
 password?: Secret,
 /**
@@ -1001,15 +1005,26 @@ to?: string,
  */
 in_place?: boolean, };
 
-export type ArchiveRepairOutput = { archive: string, bytes_before: number, bytes_after: number,
+export type ArchiveRepairOutput = { archive: string,
 /**
- * The version the archive ends with now.
+ * The repaired archive's size before and after it was cut back: the mended one's, when the
+ * recovery data mended it.
+ */
+bytes_before: number, bytes_after: number,
+/**
+ * The version the archive ends with now. 0 when it wasn't read: an encrypted archive the
+ * recovery data mended, which had nothing to cut back and isn't opened, since mending
+ * needs no key.
  */
 version: number,
 /**
  * What the recovery data mended, when there was damage it covers.
  */
-mended?: MendOutput, };
+mended?: MendOutput,
+/**
+ * What the archive's recovery data found before anything was mended, when it has some.
+ */
+recovery_data?: RecoveryDataCheck, };
 
 /**
  * Sign a `.bhive`, or remove its signatures (docs/bhive.md §13). A signature says who made the
@@ -1359,6 +1374,18 @@ export type BenchSample = {
 source: string, bytes: number, };
 
 /**
+ * BeeZip's own format, `.bhive` (docs/bhive.md).
+ */
+export type BhiveConfig = {
+/**
+ * Recovery data for new archives, so that `repair` can rebuild damaged parts of them byte
+ * for byte: a percentage of the archive (`3%`, up to 50%), a size (`50MiB`), or `off`.
+ * Create and convert use it unless they're given an amount; compacting and editing keep an
+ * archive's own.
+ */
+recovery_data: string, };
+
+/**
  * A size in bytes: a number, or a string with a unit such as `100m`, `4g` or `700MB`. The
  * units are powers of 1024, as with 7-Zip's `-v`: `k`, `m`, `g` and `t`, with or without `b`
  * or `ib`. A string is kept as written, so it reads back the same.
@@ -1496,7 +1523,9 @@ export type CmdError = { code: ErrorCode, message: string,
 /**
  * Structured extras: the extract report for `Unsafe`, per-entry errors for `Corrupt`
  * from `archive.test`, `{ limit, value }` for `LimitExceeded`, `{ param }` for
- * `PasswordRequired`.
+ * `PasswordRequired`. A `Corrupt` `.bhive` that has recovery data adds what it found
+ * (`recovery_data`, from `archive.test`, `archive.repair` and `archive.recovery_data`), or
+ * only that it has some (`recovery_data_info`, from the other commands).
  */
 details?: JsonValue, };
 
@@ -1532,7 +1561,7 @@ export type CompareName = "time" | "content";
 /**
  * Every setting, as `config.toml` holds it. A missing key has its default.
  */
-export type Config = { extract: ExtractConfig, edit: EditConfig, names: NamesConfig, create: CreateConfig,
+export type Config = { extract: ExtractConfig, edit: EditConfig, names: NamesConfig, create: CreateConfig, bhive: BhiveConfig,
 /**
  * Default levels by codec name (`zstd`, `gzip`…) or zip and 7z method (`deflate`,
  * `lzma2`…). A codec or method missing here uses its own default.
@@ -2153,6 +2182,11 @@ blocks: number,
  */
 bytes: number,
 /**
+ * Blocks of the recovery data itself that were damaged (its blocks, and the copies of its
+ * head and checksums), written again.
+ */
+recovery_blocks: number,
+/**
  * Parts with more damage than their recovery data mends, left as they were.
  */
 unmendable_parts: number, };
@@ -2331,7 +2365,8 @@ damaged: boolean,
  */
 mendable: boolean,
 /**
- * Damaged blocks, of the archive's bytes and of the recovery data's.
+ * Damaged blocks, of the archive's bytes and of the recovery data's (its blocks, and the
+ * copies of its head and checksums).
  */
 blocks: number,
 /**
@@ -3020,7 +3055,8 @@ export type CommandMap = {
    * parts of the archive byte for byte (docs/bhive.md §14). It is appended with a copy of the
    * archive's index, so it needs no password, keeps the signatures and adds no version; blocks
    * added before stay until the archive is compacted. To remove it, compact with
-   * `recovery_data: off`.
+   * `recovery_data: off`. Test the archive first: recovery data added to a damaged archive can
+   * only bring the damage back, so an archive whose recovery data finds damage is refused.
    */
   "archive.recovery_data": { input: ArchiveRecoveryDataInput; output: ArchiveRecoveryDataOutput };
   /**
@@ -3046,7 +3082,10 @@ export type CommandMap = {
    * beside it (`name (repaired).bhive`) unless `in_place` or `to` say otherwise. An archive whose
    * last edit in place was cut short (the program was killed, or the machine lost power while it
    * appended) is cut back to its last complete version: what the cut-short edit wrote is lost, and
-   * the archive as it was before it is kept. An archive with neither is left as it is.
+   * the archive as it was before it is kept. When both apply, the damage is mended first and the
+   * mended archive is cut back, since damage at the end of an archive looks like an edit cut
+   * short. Damage the recovery data can't mend fails with `Corrupt`, and nothing is cut. An
+   * archive with neither is left as it is.
    */
   "archive.repair": { input: ArchiveRepairInput; output: ArchiveRepairOutput };
   /**

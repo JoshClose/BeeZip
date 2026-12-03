@@ -18,6 +18,9 @@
 //! [create]
 //! threads = 0                # 0 = one per core
 //!
+//! [bhive]                    # BeeZip's own format (docs/bhive.md)
+//! recovery_data = "off"      # for new archives: "3%", "50MiB" or "off" (docs/M17.md)
+//!
 //! [levels]                   # per codec and zip method
 //! zstd = 3
 //!
@@ -57,7 +60,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use beezip_core::{Limits, limits::MIB};
+use beezip_core::{Limits, format::bhive::parity::Setting, limits::MIB};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -76,6 +79,7 @@ pub struct Config {
     pub edit: EditConfig,
     pub names: NamesConfig,
     pub create: CreateConfig,
+    pub bhive: BhiveConfig,
     /// Default levels by codec name (`zstd`, `gzip`…) or zip and 7z method (`deflate`,
     /// `lzma2`…). A codec or method missing here uses its own default.
     pub levels: BTreeMap<String, i32>,
@@ -145,6 +149,54 @@ pub struct NamesConfig {
 pub struct CreateConfig {
     /// Threads for compressing. `0` is one per core.
     pub threads: u32,
+}
+
+/// BeeZip's own format, `.bhive` (docs/bhive.md).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, TS)]
+#[serde(default)]
+pub struct BhiveConfig {
+    /// Recovery data for new archives, so that `repair` can rebuild damaged parts of them byte
+    /// for byte: a percentage of the archive (`3%`, up to 50%), a size (`50MiB`), or `off`.
+    /// Create and convert use it unless they're given an amount; compacting and editing keep an
+    /// archive's own.
+    #[schemars(with = "String")]
+    #[ts(type = "string")]
+    pub recovery_data: RecoveryDataSetting,
+}
+
+/// An amount of recovery data as config.toml gives it (`off`, `3%`, `50MiB`), checked as the
+/// file is read, so a value that isn't one fails as a value of the wrong type does. The text is
+/// kept as it was written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct RecoveryDataSetting(String);
+
+impl RecoveryDataSetting {
+    pub fn setting(&self) -> Setting {
+        // Checked when it was read.
+        self.0.parse().unwrap_or(Setting::Off)
+    }
+}
+
+impl Default for RecoveryDataSetting {
+    fn default() -> Self {
+        Self("off".to_owned())
+    }
+}
+
+impl TryFrom<String> for RecoveryDataSetting {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        text.parse::<Setting>().map_err(|e| e.message)?;
+        Ok(Self(text))
+    }
+}
+
+impl From<RecoveryDataSetting> for String {
+    fn from(value: RecoveryDataSetting) -> Self {
+        value.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -506,6 +558,8 @@ pub fn load_from(path: &Path) -> LoadedConfig {
 
 #[cfg(test)]
 mod tests {
+    use beezip_core::format::bhive::parity::Amount;
+
     use super::*;
 
     fn parse(text: &str) -> (Result<Config, CmdError>, Vec<String>) {
@@ -533,6 +587,9 @@ encoding = "cp932"
 
 [create]
 threads = 4
+
+[bhive]
+recovery_data = "3%"
 
 [levels]
 zstd = 19
@@ -582,6 +639,10 @@ check = false
         assert!(c.extract.links);
         assert_eq!(c.extract.mark_of_the_web, MarkOfTheWeb::None);
         assert_eq!(c.create.threads, 4);
+        assert_eq!(
+            c.bhive.recovery_data.setting(),
+            Setting::Amount(Amount::Percent(300))
+        );
         assert_eq!(c.names.encoding, NameEncoding::Cp932);
         assert_eq!(c.level("zstd"), Some(19));
         assert_eq!(c.stream.codec, CodecName::Gzip);
@@ -634,6 +695,7 @@ check = false
             "desktop.theme",
             "names.encoding",
             "updates.check",
+            "bhive.recovery_data",
         ] {
             assert!(keys.iter().any(|x| x == k), "{k} in {keys:?}");
         }
@@ -647,6 +709,7 @@ check = false
         assert_eq!(flat["names.encoding"], "auto");
         assert_eq!(flat["shell.items.test"], true);
         assert_eq!(flat["updates.check"], true);
+        assert_eq!(flat["bhive.recovery_data"], "off");
     }
 
     #[test]
@@ -662,6 +725,28 @@ check = false
         keys.sort();
         ids.sort();
         assert_eq!(keys, ids);
+    }
+
+    /// Recovery data is off unless config.toml asks for it, and a value that isn't an amount
+    /// fails as a wrong type does, with its line.
+    #[test]
+    fn recovery_data_is_an_amount_or_off() {
+        assert_eq!(
+            Config::default().bhive.recovery_data.setting(),
+            Setting::Off
+        );
+        let (c, _) = parse("[bhive]\nrecovery_data = \"50MiB\"\n");
+        assert_eq!(
+            c.unwrap().bhive.recovery_data.setting(),
+            Setting::Amount(Amount::Bytes(50 << 20))
+        );
+        let (c, _) = parse("[bhive]\n\nrecovery_data = \"lots\"\n");
+        let err = c.unwrap_err();
+        assert_eq!(err.code, crate::ErrorCode::InvalidArgs);
+        assert!(err.message.contains("line 3"), "{}", err.message);
+        assert!(err.message.contains("isn't an amount"), "{}", err.message);
+        let (c, _) = parse("[bhive]\nrecovery_data = 3\n");
+        assert!(c.is_err());
     }
 
     #[test]

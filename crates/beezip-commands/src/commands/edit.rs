@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use beezip_core::{
     Action, ArchiveKind, EditOp, EditOptions, EditReport, EncodeOpts, WriteSpec,
     format::{
-        bhive::{BhiveWriteOptions, Level as BhiveLevel, crypt::Protection, sign::Signing},
+        bhive::{
+            BhiveWriteOptions, Level as BhiveLevel, crypt::Protection, parity::Setting,
+            sign::Signing,
+        },
         cab::{CabMethod, CabWriteOptions},
         sevenz::{SevenZMethod, SevenZWriteOptions},
         squashfs::{SquashfsMethod, SquashfsWriteOptions},
@@ -47,8 +50,9 @@ pub struct SpecArgs {
     pub signing: Option<Signing>,
     /// A `.bhive`'s comment (docs/bhive.md §6.2); empty clears an edited archive's.
     pub comment: Option<String>,
-    /// A new `.bhive`'s recovery data (docs/bhive.md §14). An edit in place keeps the archive's.
-    pub recovery_data: Option<beezip_core::format::bhive::parity::Amount>,
+    /// A new `.bhive`'s recovery data (docs/bhive.md §14): `None` takes `[bhive]
+    /// recovery_data`, and `off` overrides it. An edit keeps the archive's own.
+    pub recovery_data: Option<Setting>,
     /// An edit: `password` opens the archive. Core keeps an encrypted `.bhive`'s file key and
     /// slots through it (`Protection::Keep`, PR A); `protection` stays `None`.
     pub edit: bool,
@@ -73,17 +77,19 @@ pub fn spec_for(
         }
         Ok(())
     };
+    // `off` suits any format; an amount only a .bhive.
+    let recovery_data = matches!(args.recovery_data, Some(Setting::Amount(_)));
     if kind != ArchiveKind::Bhive
         && (args.protection.is_some()
             || args.signing.is_some()
             || args.comment.is_some()
-            || args.recovery_data.is_some())
+            || recovery_data)
     {
         let what = if args.signing.is_some() {
             "sign"
         } else if args.comment.is_some() {
             "comment"
-        } else if args.recovery_data.is_some() {
+        } else if recovery_data {
             "recovery_data"
         } else {
             "protection"
@@ -146,7 +152,13 @@ pub fn spec_for(
                 protection: args.protection.clone(),
                 signing: args.signing.clone(),
                 comment: args.comment.clone(),
-                recovery_data: args.recovery_data,
+                // A new archive takes the input's amount, else the config's. An edit keeps the
+                // archive's own: core reads it from the archive (docs/M17.md §4).
+                recovery_data: match args.recovery_data {
+                    Some(setting) => setting.amount(),
+                    None if args.edit => None,
+                    None => config.bhive.recovery_data.setting().amount(),
+                },
             }))
         }
         ArchiveKind::SevenZ => {
@@ -684,5 +696,45 @@ mod tests {
             human(&o),
             "Nothing would change in a.zip (3 files unchanged)"
         );
+    }
+
+    /// A new .bhive's recovery data is the input's, else `[bhive] recovery_data`; `off` wins
+    /// over the config, an edit keeps the archive's own, and an amount is refused for another
+    /// format while `off` isn't.
+    #[test]
+    fn recovery_data_from_the_input_or_the_config() {
+        use beezip_core::format::bhive::parity::Amount;
+        let config: Config = toml::from_str("[bhive]\nrecovery_data = \"3%\"\n").unwrap();
+        let of = |args: &SpecArgs, config: &Config| match spec_for(ArchiveKind::Bhive, args, config)
+        {
+            Ok(WriteSpec::Bhive(o)) => o.recovery_data,
+            other => panic!("{other:?}"),
+        };
+        let given = |s: &str| SpecArgs {
+            recovery_data: Some(s.parse().unwrap()),
+            ..SpecArgs::default()
+        };
+        assert_eq!(of(&SpecArgs::default(), &Config::default()), None);
+        assert_eq!(
+            of(&SpecArgs::default(), &config),
+            Some(Amount::Percent(300))
+        );
+        assert_eq!(of(&given("50MiB"), &config), Some(Amount::Bytes(50 << 20)));
+        assert_eq!(of(&given("off"), &config), None);
+        let edit = SpecArgs {
+            edit: true,
+            ..SpecArgs::default()
+        };
+        assert_eq!(of(&edit, &config), None);
+
+        let err = spec_for(ArchiveKind::Zip, &given("3%"), &config).unwrap_err();
+        assert_eq!(err.code, crate::ErrorCode::InvalidArgs);
+        assert_eq!(
+            err.message,
+            "`recovery_data` is for a .bhive; a zip can't hold it"
+        );
+        assert!(spec_for(ArchiveKind::Zip, &given("off"), &config).is_ok());
+        // The config's default is a .bhive's alone.
+        assert!(spec_for(ArchiveKind::Zip, &SpecArgs::default(), &config).is_ok());
     }
 }

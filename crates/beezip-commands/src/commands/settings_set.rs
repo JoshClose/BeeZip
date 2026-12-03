@@ -754,6 +754,49 @@ theme = \"dark\"
         assert!(uses("store").is_empty() && uses("nope").is_empty());
     }
 
+    /// `bhive.recovery_data` takes an amount or `off`, as text; anything else writes nothing.
+    #[test]
+    fn recovery_data_is_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, COMMENTED).unwrap();
+        let engine = engine(&path);
+        let out = set(&engine, json!({ "set": { "bhive.recovery_data": "3%" } })).unwrap();
+        assert_eq!(out.changed, ["bhive.recovery_data"]);
+        assert_eq!(
+            out.current.settings.bhive.recovery_data.setting(),
+            beezip_core::format::bhive::parity::Setting::Amount(
+                beezip_core::format::bhive::parity::Amount::Percent(300)
+            )
+        );
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            written.ends_with("[bhive]\nrecovery_data = \"3%\"\n"),
+            "{written}"
+        );
+        for bad in [json!("plenty"), json!("60%"), json!(3)] {
+            let err = set(&engine, json!({ "set": { "bhive.recovery_data": bad } })).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidArgs, "{bad}");
+            assert!(
+                err.message.ends_with("Nothing was written."),
+                "{}",
+                err.message
+            );
+        }
+        let err = set(
+            &engine,
+            json!({ "set": { "bhive.recovery_data": "plenty" } }),
+        )
+        .unwrap_err();
+        assert!(
+            err.message
+                .starts_with("`bhive.recovery_data` can't be \"plenty\": `plenty` isn't an amount"),
+            "{}",
+            err.message
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), written);
+    }
+
     #[test]
     fn reset_and_null_remove_keys() {
         let dir = tempfile::tempdir().unwrap();

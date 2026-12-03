@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 
-use beezip_core::{Encryption, EntryKind, preview::shown_line};
+use beezip_core::{Encryption, EntryKind, format::bhive::parity, preview::shown_line};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::{
-    Access, CliSpec, CmdError, Command, Effect, JobCtx,
-    commands::ArchiveProtectionOutput,
+    Access, CliSpec, CmdError, Command, Effect, JobCtx, LogLevel,
+    commands::archive_recovery_data::{info_text, typed},
     commands::util::{absolute, as_given, with_archive},
+    commands::{ArchiveProtectionOutput, RecoveryDataInfo},
     crypt::SignatureReport,
     protect,
     wire::{NameEncoding, Secret, human_size, ratio},
@@ -204,11 +205,25 @@ impl Command for ArchiveInfo {
                         earlier_bytes: h.earlier_bytes,
                         cut_short: h.cut_short,
                     });
+                // Only the blocks' heads are read; `test` reads the rest (docs/M17.md §4).
+                let recovery_data = match history {
+                    Some(_) => match parity::find(&absolute(&given)) {
+                        Ok(found) => found.as_ref().map(RecoveryDataInfo::from),
+                        Err(e) => {
+                            cx.log(
+                                LogLevel::Warn,
+                                format!("its recovery data couldn't be read: {}", e.message),
+                            );
+                            None
+                        }
+                    },
+                    None => None,
+                };
                 let out = ArchiveInfoOutput {
                     protection,
                     signatures,
                     history,
-                    recovery_data: None,
+                    recovery_data,
                     format: info.format.name().into(),
                     chain: opened.detection.chain(),
                     codecs: info.codecs.iter().map(|c| c.name().to_owned()).collect(),
@@ -340,6 +355,19 @@ impl Command for ArchiveInfo {
                  archive (`repair` cuts them off)",
                 human_size(cut)
             ));
+        }
+        // A .bhive's recovery data (docs/M17.md §5).
+        if let Some(r) = &out.recovery_data {
+            s.push_str(&format!("\n  recovery data: {}", info_text(r)));
+            if r.uncovered > 0 {
+                s.push_str(&format!(
+                    "\n  {} aren't covered by it: an edit by a BeeZip without recovery data \
+                     wrote them (`beezip recovery-data {} {}` covers them)",
+                    human_size(r.uncovered),
+                    typed(&out.archive),
+                    r.amount.as_deref().unwrap_or("3%")
+                ));
+            }
         }
         if out.levels.len() > 1 {
             s.push_str(&format!("\n  levels: {}", out.levels.join(" > ")));

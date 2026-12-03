@@ -1,5 +1,6 @@
 config.toml
 
+bhive.recovery_data         off
 create.threads              0
 desktop.theme               system
 edit.overwrite              ask

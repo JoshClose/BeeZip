@@ -28,7 +28,7 @@
 <p>Measured while the format was designed, on a 193 MiB folder of JavaScript packages: a zip came to 29 % of the original and a <code>.tar.zst</code> to 21 %; a <code>.bhive</code> came to 20 % at Fast, 18 % at Balanced, 14 % at High and 13 % at Max. Your files will differ, and files that are already compressed gain little at any level.</p>
 <ul>
   <li><strong>It stores</strong> files, folders, symbolic links, modification and creation times, Unix modes and DOS attributes. It doesn't store extended attributes, alternate data streams or ACLs.</li>
-  <li><strong>It can be <a href="#bhive-encryption">encrypted</a> and <a href="#bhive-signatures">signed</a>,</strong> as below.</li>
+  <li><strong>It can be <a href="#bhive-encryption">encrypted</a> and <a href="#bhive-signatures">signed</a>, and carry <a href="#bhive-recovery">recovery data</a>,</strong> as below.</li>
   <li><strong>Only BeeZip reads one today,</strong> which is why zip stays the default. The format is open all the same: its <a href="https://github.com/JoshClose/BeeZip/blob/master/docs/bhive.md">specification</a> is complete, every compressed part is a standard zstd or LZMA2 stream, and a <a href="https://github.com/JoshClose/BeeZip/blob/master/docs/bhive_reader.py">second reader</a>, a short Python script using only Python's standard library, is checked against BeeZip's archives on every change. It opens encrypted ones with a password, a recovery key or a key file, and checks signatures.</li>
   <li><strong>Version 1 is frozen,</strong> encryption and signatures included: every later BeeZip reads the archives this one writes.</li>
 </ul>
@@ -67,6 +67,17 @@
   <li><strong>A signature that fails warns, it doesn't block:</strong> the archive opens marked "Changed after it was signed", the app asks before extracting, and the command line warns. <code>beezip verify</code> and <code>--require-signer</code> refuse it, for scripts.</li>
   <li><strong>The signing time</strong> is what the signer claims; it isn't proved.</li>
   <li><strong>In an encrypted archive</strong> the signatures are sealed with the rest, so only someone who can open it sees who signed it. BeeZip 0.8 reads a signed .bhive that isn't encrypted, and ignores the signature.</li>
+</ul>
+
+<h3 id="bhive-recovery">Recovery data</h3>
+<p>A .bhive can carry recovery data: Reed–Solomon blocks, as WinRAR's recovery record and PAR2 files are, from which BeeZip rebuilds damaged parts of the archive byte for byte. A disk that loses a sector, a copy with a bad spot or a download with a damaged piece then costs nothing. It's off unless you ask for it, in New archive and Convert, with <code>--recovery-data</code> on the <a href="cli.html#recovery-data">command line</a>, or for every new archive with <code>bhive.recovery_data</code> in <a href="settings.html#create">Settings</a>.</p>
+<ul>
+  <li><strong>How much:</strong> a share of the archive, 1 to 50 % (3 % is a good start), or a size. At least 64 KiB, or the whole archive when it's smaller. With 3 % it mends up to 128 separate damaged places, or a run of 3 % of the archive in a row: one bad stretch of 30 MiB in a 1 GiB archive, say.</li>
+  <li><strong>What it costs:</strong> its size, and a little time to make, which grows with how many places it can mend rather than with its size: on a 16-core PC, a few percent more than making the archive at Balanced.</li>
+  <li><strong>Test finds the damage</strong> and says whether the recovery data can mend it, and an extraction that hits damage says the archive has some. <strong>Repair mends it,</strong> into a new file beside the archive (<code>photos (repaired).bhive</code>), or over it if you ask, and the result is the archive as it was written.</li>
+  <li><strong>It covers everything:</strong> the files, the list of them, its own blocks, signatures and the way in to an encrypted archive. Adding it to an archive made without it needs no password and keeps the signatures, and every edit in place covers what it adds at the archive's amount. Compacting writes it again, or takes it out.</li>
+  <li><strong>Older BeeZip reads the archive</strong> as if the recovery data weren't there: 0.8 and 0.9 open, test and extract it, and so does the second reader, which can also mend it.</li>
+  <li><strong>Not mended:</strong> more damage than it mends, and damage done before it was added. Extracting doesn't mend as it goes: repair first, then extract.</li>
 </ul>
 
 <h2 id="recognising">How BeeZip recognises a file</h2>

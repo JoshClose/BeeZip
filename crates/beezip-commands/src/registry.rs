@@ -184,10 +184,18 @@ impl Registry {
 }
 
 fn run_erased<C: Command>(args: Value, cx: &mut JobCtx) -> Result<Value, CmdError> {
+    // Every command that reads an archive names it `archive`: a damaged `.bhive` with recovery
+    // data says `repair` may mend it, whichever command found the damage (docs/M17.md §5).
+    let archive = args
+        .get("archive")
+        .map(|a| serde_json::json!({ "archive": a }));
     let input: C::Input = serde_json::from_value(args)
         .map_err(|e| CmdError::invalid_args(format!("invalid arguments for `{}`: {e}", C::NAME)))?;
     cx.policy().check(C::NAME, C::EFFECT, &C::access(&input))?;
-    let output = C::run(input, cx)?;
+    let output = C::run(input, cx).map_err(|e| match &archive {
+        Some(args) => crate::commands::recovery_hint(C::NAME, args, e),
+        None => e,
+    })?;
     serde_json::to_value(output).map_err(|e| {
         CmdError::internal(format!(
             "could not serialise the output of `{}`: {e}",
