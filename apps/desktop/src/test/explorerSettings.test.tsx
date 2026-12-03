@@ -1,5 +1,4 @@
 import { ask } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -272,23 +271,15 @@ describe("the settings page's Explorer menu section", () => {
     expect(shellCalls().at(-1)).toBe("shell.status");
   });
 
-  it("in the Store copy, leaves the menu to the package and opens Windows 11's Default apps for BeeZip", async () => {
+  // Its Default apps button is in Opening archives (defaultApp.test.tsx).
+  it("in the Store copy, leaves the menu to the package", async () => {
     fake.handlers.set("shell.status", () => fromStore());
     const section = await explorer();
     expect(await section.findByText("Provided by the Microsoft Store package")).toBeInTheDocument();
-    for (const name of ["Install", "Repair", "Remove"]) expect(section.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Install", "Repair", "Remove", "Default apps"]) expect(section.queryByRole("button", { name })).toBeNull();
     expect(section.queryByRole("checkbox", { name: /submenu/ })).toBeNull();
     expect(section.getByRole("checkbox", { name: "Test archive" })).toBeEnabled();
-    await userEvent.click(section.getByRole("button", { name: "Default apps" }));
-    expect(openUrl).toHaveBeenCalledWith("ms-settings:defaultapps?registeredAUMID=CloseConsultingInc.BeeZip_x5m1y1n6e4ce4!BeeZip");
     expect(shellCalls()).toEqual(["shell.status"]);
-  });
-
-  it("opens Windows 10's Default apps page as it is", async () => {
-    fake.handlers.set("shell.status", () => fromStore({ windows_build: 19045 }));
-    const section = await explorer();
-    await userEvent.click(await section.findByRole("button", { name: "Default apps" }));
-    expect(openUrl).toHaveBeenLastCalledWith("ms-settings:defaultapps");
   });
 
   it("says when another copy's menu is there too (docs/M12.md §4)", async () => {

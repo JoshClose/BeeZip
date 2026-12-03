@@ -134,6 +134,7 @@ Commands:
   decompress     Decompress a compressed file, one codec layer per call: `a.tar.zst` → `a.tar`,
                  `a.tgz` → `a.tar`, `notes.txt.gz` → `notes.txt`. The output keeps the input's
                  modification time; the input is left in place.
+  associations   Which app opens each archive type, and choosing BeeZip
   certificates   The certificates archives can be encrypted to and signed with
   keys           Your keys for opening and signing .bhive archives, and your contacts' public keys
   settings       Show and change BeeZip's settings (config.toml)

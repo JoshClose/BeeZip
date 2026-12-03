@@ -64,6 +64,9 @@ pub struct Startup {
     /// Running from the Microsoft Store package (docs/M12.md §3): the Store updates BeeZip and
     /// provides its menu, so the page leaves those settings out.
     pub store: bool,
+    /// This copy asks once, on the welcome screen, to be the app for archives (pre-1.0 item 9):
+    /// an installed copy, not a portable one or a development build. A job window never asks.
+    pub default_app: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialog: Option<OpenDialog>,
     /// A job window's steps.
@@ -280,6 +283,7 @@ pub fn startup_script(
         theme,
         platform: std::env::consts::OS,
         store,
+        default_app: job.is_none() && beezip_commands::associations::offer(),
         dialog,
         job,
     };
