@@ -1,4 +1,4 @@
-<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit and convert archives in BeeZip's desktop app, with its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
+<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit and convert archives in BeeZip's desktop app, with recovery data and Repair, its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
 <h1>The desktop app</h1>
 <p class="lede">BeeZip's window opens archives in tabs, where you browse, preview, extract and edit them, and it packs files into new archives. This page goes through the window from top to bottom: opening and browsing, every dialog and its fields, the jobs panel, the command palette, settings and updates, and the keys that do each thing.</p>
 
@@ -96,6 +96,7 @@
     <tr><td><strong>Save as</strong></td><td>The new archive's path. It starts beside the first item, named after it (one item) or after the folder they're in (several). <strong>Browse…</strong> picks another.</td></tr>
     <tr><td><strong>Method</strong></td><td>For formats with more than one, such as zip and 7z. The first choice, marked <strong>(default)</strong>, is <code>deflate</code> for zip, <code>lzma2</code> for 7z, <code>mszip</code> for cab and <code>gzip</code> for squashfs.</td></tr>
     <tr><td><strong>Level</strong></td><td>A slider over the method's or codec's levels, the lowest fastest and the highest smallest. Leave it alone and the job uses your default level for that codec or method, which Settings → Compression levels sets; the slider starts there, and says so. A .bhive's five levels have names, None, Fast, Balanced, High and Max, and the slider says what each does.</td></tr>
+    <tr><td><strong>Recovery data</strong></td><td>.bhive only: <strong>Off</strong>, <strong>1%</strong>, <strong>3%</strong> (suggested), <strong>5%</strong> or <strong>10%</strong> of the archive, so that damage to it can be mended later. It starts at the amount you chose last, or at the default Settings sets, which is Off. See <a href="#recovery-data">Recovery data</a>.</td></tr>
     <tr><td><strong>Solid</strong></td><td>7z only, on by default: compresses files together, which is smaller but slower when you read one file.</td></tr>
     <tr><td><strong>Threads</strong></td><td>For formats and codecs that compress on several threads. Empty uses the setting in Settings; 0 is one per core.</td></tr>
     <tr><td><strong>Password</strong></td><td>zip, 7z and .bhive. Leave it empty for no password. For zip, choose <strong>AES-256</strong> or <strong>ZipCrypto (weak, for old tools)</strong>. For 7z, <strong>Encrypt file names too</strong> is on, so nobody can list the archive without the password. With a password on a zip or 7z, a line says what a .bhive's encryption does better, with <strong>Use .bhive</strong> to switch. For a .bhive, see <a href="#protection">Protection</a>.</td></tr>
@@ -147,6 +148,16 @@
   <li><strong>An archive that changed after it was signed</strong> still opens, but extracting it asks first, from the Extract dialog, a drag out or Explorer's job windows.</li>
   <li><strong>Sign…</strong>, on the toolbar of a .bhive or in the command palette, adds signatures or removes some or all of them. <strong>Sign with</strong> in New archive, Convert and Add signs as the archive is written.</li>
   <li><strong>Changing who can open it keeps its signatures.</strong> Adding, deleting or renaming files drops them: BeeZip says so first, and offers to sign again with your own keys that signed it.</li>
+</ul>
+
+<h2 id="recovery-data">Recovery data</h2>
+<p>A .bhive with <a href="formats.html#bhive-recovery">recovery data</a> can have damaged parts rebuilt, byte for byte. Choose how much in <a href="#new-archive-dialog">New archive</a> or <a href="#convert">Convert</a>, or add it to an archive later.</p>
+<ul>
+  <li><strong>Info</strong> shows how much there is and what it mends: “3% · mends up to 128 damaged places, or 31 MiB in a row”. When an edit by an older BeeZip added bytes it doesn't cover, Info says the last edit isn't covered.</li>
+  <li><strong>Add recovery data…</strong>, in Info when the archive has none or misses the last edit, and in the command palette, adds 1, 3, 5 or 10 % of it. It needs no password, keeps the signatures and adds no version.</li>
+  <li><strong>Taking it out:</strong> <strong>Remove…</strong> in Info writes the archive again without it. An archive with earlier versions has <strong>Compact…</strong> there instead, whose <strong>Recovery data</strong> keeps the archive's own unless you choose Off or another amount.</li>
+  <li><strong>Damage:</strong> when <a href="#test">Test</a> finds damage, or extracting or opening a .bhive with recovery data runs into it, a red line at the top of the tab says what the recovery data can do: mend it, with <strong>Repair…</strong>, or not, and what is lost.</li>
+  <li><strong>Repair…</strong> writes the mended archive beside the damaged one, as <code>photos (repaired).bhive</code>, and leaves the damaged one alone. <strong>To another file</strong> writes it where you choose, which is safer when the disk is failing; <strong>Over photos.bhive, in place</strong> mends it where it is. Afterwards it says what it rebuilt and where, with <strong>Open it</strong> and <strong>Show in folder</strong>. When an edit had been cut short, the mended archive is cut back to its last complete version too. Damage past what the recovery data mends fails, and nothing is written.</li>
 </ul>
 
 <h2 id="editing">Editing an archive</h2>
@@ -212,7 +223,7 @@
 <h2 id="more-tools">Test, Info, Convert and more</h2>
 
 <h3 id="test">Test</h3>
-<p><strong>Test</strong> in the toolbar reads every entry back and checks it against its CRC, without writing anything. When it passes, BeeZip says “a.zip is OK”, with how many entries and bytes it checked. A format that stores no checksums of its files, such as a CHM help file, says what was checked instead.</p>
+<p><strong>Test</strong> in the toolbar reads every entry back and checks it against its CRC, without writing anything. When it passes, BeeZip says “a.zip is OK”, with how many entries and bytes it checked. A format that stores no checksums of its files, such as a CHM help file, says what was checked instead. A .bhive with recovery data is read against it as well, which finds damage in bytes no file uses too: see <a href="#recovery-data">Recovery data</a>.</p>
 
 <h3 id="info">Info</h3>
 <p><strong>Archive info</strong> (the <strong>i</strong> in the toolbar) shows the archive's format; the levels of a disk, such as <code>gpt › ntfs</code>, and a volume's label; how many entries, files, folders and links it holds; its size, packed size and ratio; the methods; whether it's encrypted (none, some entries or every entry, and whether the names are too); whether it's solid, and in how many blocks; and its volumes, comment and notes where it has them. The dialog also has the tab's <a href="#name-encoding">name encoding</a>.</p>

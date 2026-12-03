@@ -1,7 +1,8 @@
 // The create dialog (docs/M3.md §5.3). Fields that don't apply to the chosen format are hidden.
 // In its convert mode (docs/M5.md §8.5) the source is an open archive rather than files. A
-// .bhive gets a Protection section and "Sign with" (docs/M14.md §8, §11); zip and 7z, with a
-// password, a line pointing to .bhive (decision 1).
+// .bhive gets a Protection section and "Sign with" (docs/M14.md §8, §11), and recovery data
+// beside its level (docs/M17.md §5); zip and 7z, with a password, a line pointing to .bhive
+// (decision 1).
 import { open as pickFiles, save as pickOutput } from "@tauri-apps/plugin-dialog";
 import { FilePlus2, FolderPlus, PackagePlus, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +25,7 @@ import { baseName, joinPath, parentDir, samePath } from "../../lib/format";
 import { codecOfTar, methodsOf, useFormats } from "../../lib/formats";
 import { useJobs } from "../../lib/jobs";
 import { checkProtection, encryptedBhive, NO_PROTECTION, protectionArgs, type ProtectionForm } from "../../lib/protection";
+import { amountOptions, lastRecoveryData, rememberRecoveryData, useConfiguredRecoveryData } from "../../lib/recovery";
 import { loadSettings } from "../../lib/settings";
 import { startup } from "../../lib/startup";
 import { toastError } from "../../lib/toasts";
@@ -51,6 +53,9 @@ export type CreateForm = {
   /** Converting an encrypted .bhive into a .bhive: give it new ways in instead of keeping its
    * own (docs/M14.md §3). */
   newWays?: boolean;
+  /** A .bhive's recovery data: `off`, `3%`… Unset, `[bhive] recovery_data` from the settings,
+   * else none (docs/M17.md §5). */
+  recoveryData?: string;
 };
 
 /** What the chosen format and method take. */
@@ -76,6 +81,8 @@ export function applies(f: Pick<CreateForm, "format" | "method">, formats?: Form
     password: archive,
     /** A .bhive's own encryption: a password and every other way in (docs/M14.md §4). */
     protection: f.format === "bhive",
+    /** A .bhive's recovery data (docs/M17.md §5). */
+    recoveryData: f.format === "bhive",
     encryption: f.format === "zip",
     solid: f.format === "7z",
     encryptHeaders: f.format === "7z",
@@ -145,6 +152,15 @@ export function defaultLevel(
 /** "Default 6.", "Default 19, from the settings." or, for a named level, "Default Balanced." */
 export function levelHint(d: { value: number; configured: boolean }, label: string = String(d.value)): string {
   return d.configured ? `Default ${label}, from the settings.` : `Default ${label}.`;
+}
+
+/** What stands under the recovery data: what it's for, and the default while none is chosen:
+ * "Default off." or "Default 3%, from the settings." */
+export function recoveryHint(chosen: string | undefined, configured: string | undefined): string {
+  const what = "Lets Repair rebuild damaged parts of the archive byte for byte.";
+  if (chosen !== undefined) return what;
+  const d = configured ?? "off";
+  return `${what} ${d === "off" ? "Default off." : `Default ${d}, from the settings.`}`;
 }
 
 /** Archive extensions a name may already end with, longest first. */
@@ -279,6 +295,7 @@ export function createArgs(f: CreateForm, formats?: FormatsListOutput): ArchiveC
     ...((a.password || a.protection) && f.password ? { password: f.password } : {}),
     ...(a.protection ? protectionArgs(f.protection ?? NO_PROTECTION, f.password, startup().platform === "windows") : {}),
     ...(a.protection && f.sign && f.sign.length > 0 ? { sign: f.sign } : {}),
+    ...(a.recoveryData && f.recoveryData ? { recovery_data: f.recoveryData } : {}),
     ...(a.encryption && f.password && f.encryption !== "aes256" ? { encryption: f.encryption } : {}),
     ...(a.encryptHeaders && f.password && !f.encryptHeaders ? { encrypt_headers: false } : {}),
     ...(a.solid && !f.solid ? { solid: false } : {}),
@@ -378,6 +395,8 @@ export function CreateDialog({
     exclude: "",
     // An encrypted source stays encrypted, with its own password if it's known.
     ...(encryptedSource && source.password ? { password: source.password } : {}),
+    // The recovery data chosen last, for a .bhive (docs/M17.md decision 2).
+    recoveryData: lastRecoveryData(),
   }));
   const [decrypt, setDecrypt] = useState(false);
   const set = (patch: Partial<CreateForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -393,6 +412,7 @@ export function CreateDialog({
   const a = applies(form, formats);
   const levels = useConfiguredLevels();
   const shownLevel = defaultLevel(a, levels);
+  const configuredRecovery = useConfiguredRecoveryData();
   const args = useMemo(
     () => (source ? convertArgs(source, form, decrypt, formats) : createArgs(form, formats)),
     [source, form, decrypt, formats],
@@ -436,6 +456,7 @@ export function CreateDialog({
     }));
 
   const create = () => {
+    if (a.recoveryData && form.recoveryData) rememberRecoveryData(form.recoveryData);
     if (source) {
       const title = `Converting ${source.name} to ${baseName(form.output)}`;
       track("archive.convert", args as ArchiveConvertInput, { title, tab: source.id }).then(
@@ -544,6 +565,22 @@ export function CreateDialog({
               <span className={a.levelNames.length > 0 ? "w-16 shrink-0" : "tabular w-6 shrink-0"}>{levelLabel(a, form.level ?? shownLevel.value)}</span>
               <span className="text-[12px] text-muted">{levelNote(a, form.level ?? shownLevel.value)}</span>
             </div>
+          </Field>
+        )}
+        {a.recoveryData && (
+          <Field label="Recovery data" htmlFor="recovery-data" hint={recoveryHint(form.recoveryData, configuredRecovery)}>
+            <Select
+              id="recovery-data"
+              className="w-40"
+              value={form.recoveryData ?? configuredRecovery ?? "off"}
+              onChange={(e) => set({ recoveryData: e.target.value })}
+            >
+              {amountOptions(configuredRecovery).map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
           </Field>
         )}
         {a.solid && (

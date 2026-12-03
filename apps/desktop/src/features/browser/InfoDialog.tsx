@@ -1,6 +1,6 @@
 // `archive.info` for a tab's archive, and the encoding its names are read in. A .bhive edited in
 // place shows its versions too, with Compact, and Repair after an edit cut short (docs/M15.md
-// §3, §5).
+// §3, §5); a .bhive, its recovery data, with Add recovery data… (docs/M17.md §5).
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
@@ -9,6 +9,7 @@ import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archi
 import { describeError, formatSize } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
 import { ENCODING_HINT, EncodingSelect } from "./EncodingSelect";
+import { RecoveryDataValue } from "../recovery/RecoveryData";
 import { CutShort, hasHistory, versionOf, Versions } from "./Versions";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -97,6 +98,11 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
           )}
           {info.locked && <Row label="Locked">Yes, against changes</Row>}
           {info.recovery_record && <Row label="Recovery record">Yes</Row>}
+          {info.format === "bhive" && (
+            <Row label="Recovery data">
+              <RecoveryDataValue tab={tab} info={info.recovery_data ?? undefined} onLeave={onClose} />
+            </Row>
+          )}
           {info.comment && (
             <Row label="Comment">
               <pre className="font-sans whitespace-pre-wrap">{info.comment}</pre>

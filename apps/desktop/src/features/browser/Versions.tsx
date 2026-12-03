@@ -1,19 +1,21 @@
 // A .bhive's versions in its info (docs/M15.md §3, §5): an edit appends to the file and keeps
 // the version before it readable. The list comes from `archive.versions`; Open shows a version
 // read-only in a tab of its own. Compact writes the file again without what only earlier versions
-// use, keeping the latest few if asked; Repair cuts off what an edit that was cut short left.
+// use, keeping the latest few if asked, with the archive's recovery data or another amount
+// (docs/M17.md §4); Repair cuts off what an edit that was cut short left.
 // Both ask first, and the archive's tabs list again afterwards.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Shrink, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
-import { Field, Input } from "../../components/ui/input";
-import type { ArchiveCompactInput, ArchiveRepairInput, ArchiveVersionsOutput, CmdError, HistoryInfo, VersionInfo } from "../../gen/commands";
+import { Field, Input, Select } from "../../components/ui/input";
+import type { ArchiveCompactInput, ArchiveRepairInput, ArchiveVersionsOutput, CmdError, HistoryInfo, RecoveryDataInfo, VersionInfo } from "../../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
 import { editBlocked, relistFile } from "../../lib/edit";
 import { describeError, formatSize, formatTime } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
+import { AMOUNTS, amountLabel } from "../../lib/recovery";
 import { toastError } from "../../lib/toasts";
 
 /** "3 of 5": the version a tab shows, among the archive's. */
@@ -26,9 +28,11 @@ export function hasHistory(h: HistoryInfo | undefined): h is HistoryInfo {
   return h !== undefined && (h.versions > 1 || h.earlier_bytes > 0);
 }
 
-/** `archive.compact`'s arguments: keep the latest `keep` earlier versions, with the tab's way in. */
-export function compactArgs(tab: Tab, keep: number): ArchiveCompactInput {
-  return { archive: tab.path, ...(keep > 0 ? { keep_versions: keep } : {}), ...keptWayIn(tab) };
+/** `archive.compact`'s arguments: keep the latest `keep` earlier versions, with the tab's way in.
+ * `recovery` is the recovery data the compacted archive gets (`off`, `3%`); unset, its own
+ * (docs/M17.md §4). */
+export function compactArgs(tab: Tab, keep: number, recovery?: string): ArchiveCompactInput {
+  return { archive: tab.path, ...(keep > 0 ? { keep_versions: keep } : {}), ...keptWayIn(tab), ...(recovery ? { recovery_data: recovery } : {}) };
 }
 
 /** `archive.repair`'s arguments: the archive, with the tab's way in, which an encrypted one
@@ -45,10 +49,10 @@ export function openVersion(tab: Tab, v: Pick<VersionInfo, "number" | "current">
 }
 
 /** Compacts the tab's archive as a job; every tab on it lists again once it's done. */
-export async function compact(tab: Tab, keep: number): Promise<void> {
+export async function compact(tab: Tab, keep: number, recovery?: string): Promise<void> {
   const title = `Compacting ${tab.name}`;
   try {
-    await useJobs.getState().track("archive.compact", compactArgs(tab, keep), { title, tab: tab.id });
+    await useJobs.getState().track("archive.compact", compactArgs(tab, keep, recovery), { title, tab: tab.id });
     relistFile(tab.path);
   } catch (e) {
     toastError(e, title);
@@ -103,10 +107,32 @@ export function CutShort({ tab, history, onRepair }: { tab: Tab; history: Histor
   );
 }
 
-/** Compact's question, with how many earlier versions to keep. */
-function CompactDialog({ tab, history, onCancel, onConfirm }: { tab: Tab; history: HistoryInfo; onCancel: () => void; onConfirm: (keep: number) => void }) {
+/** The recovery data Compact offers: the archive's own (`""`), none, or another amount. */
+export function compactRecoveryOptions(own: RecoveryDataInfo | undefined): { id: string; label: string }[] {
+  return [
+    { id: "", label: own ? `Keep its own: ${own.amount ?? formatSize(own.bytes)}` : "None, as now" },
+    ...(own ? [{ id: "off", label: "Off: leave it out" }] : []),
+    ...AMOUNTS.map((a) => ({ id: a, label: amountLabel(a) })),
+  ];
+}
+
+/** Compact's question, with how many earlier versions to keep and the recovery data the
+ * compacted archive gets: its own by default (docs/M17.md §4). */
+function CompactDialog({
+  tab,
+  history,
+  onCancel,
+  onConfirm,
+}: {
+  tab: Tab;
+  history: HistoryInfo;
+  onCancel: () => void;
+  onConfirm: (keep: number, recovery?: string) => void;
+}) {
   const most = Math.max(0, history.versions - 1);
   const [keep, setKeep] = useState(0);
+  const [recovery, setRecovery] = useState("");
+  const own = tab.info?.recovery_data ?? undefined;
   const freed = history.earlier_bytes > 0 ? ` (${formatSize(history.earlier_bytes)} if it keeps none)` : "";
   return (
     <Dialog
@@ -117,13 +143,13 @@ function CompactDialog({ tab, history, onCancel, onConfirm }: { tab: Tab; histor
       footer={
         <>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="danger" onClick={() => onConfirm(keep)}>
+          <Button variant="danger" onClick={() => onConfirm(keep, recovery || undefined)}>
             <Shrink /> Compact
           </Button>
         </>
       }
     >
-      <div className="pb-2">
+      <div className="flex flex-col gap-3 pb-2">
         <Field
           label="Earlier versions to keep"
           htmlFor="compact-keep"
@@ -138,6 +164,19 @@ function CompactDialog({ tab, history, onCancel, onConfirm }: { tab: Tab; histor
             value={keep}
             onChange={(e) => setKeep(Math.min(most, Math.max(0, Number.parseInt(e.target.value, 10) || 0)))}
           />
+        </Field>
+        <Field
+          label="Recovery data"
+          htmlFor="compact-recovery"
+          hint={recovery === "off" ? "The compacted archive has none." : recovery === "" && own ? "One block for the whole compacted archive, at its amount." : undefined}
+        >
+          <Select id="compact-recovery" className="w-56" value={recovery} onChange={(e) => setRecovery(e.target.value)}>
+            {compactRecoveryOptions(own).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
         </Field>
       </div>
     </Dialog>
@@ -260,10 +299,10 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
           tab={tab}
           history={history}
           onCancel={() => setCompacting(false)}
-          onConfirm={(keep) => {
+          onConfirm={(keep, recovery) => {
             setCompacting(false);
             onLeave();
-            void compact(tab, keep);
+            void compact(tab, keep, recovery);
           }}
         />
       )}
