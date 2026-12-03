@@ -1,5 +1,6 @@
 // `formats.list`, fetched once: the Open dialog's filter, the create dialog's choices and the
 // About page all read it.
+import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import type { FormatsListOutput, LevelRange } from "../gen/commands";
 import { run } from "./engine";
@@ -35,6 +36,26 @@ export function readableExtensions(f: FormatsListOutput): string[] {
   for (const format of f.formats) if (format.caps.list) for (const e of format.extensions) all.add(e.replace(/^\./, ""));
   for (const codec of f.codecs) for (const e of codec.extensions) all.add(e.replace(/^\./, ""));
   return [...all].sort();
+}
+
+/** Asks for archives with the Open dialog, filtered to what BeeZip reads; none when it's
+ * cancelled. */
+export async function pickArchives(title: string): Promise<string[]> {
+  let extensions = ["zip", "bhive", "7z", "rar", "tar", "gz", "tgz", "zst", "xz", "bz2", "001"];
+  try {
+    extensions = readableExtensions(await loadFormats());
+  } catch {
+    // The short list above will do.
+  }
+  const picked = await pickFiles({
+    multiple: true,
+    title,
+    filters: [
+      { name: "Archives", extensions },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  return picked === null ? [] : Array.isArray(picked) ? picked : [picked];
 }
 
 /** The codec a `tar.*` or `cpio.*` format compresses with: `tar.zst` → zstd's entry, `tar.Z` →

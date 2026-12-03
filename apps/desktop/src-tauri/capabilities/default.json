@@ -25,6 +25,7 @@
     "allow-cmd-list",
     "allow-cmd-launched",
     "allow-cmd-lock",
+    "allow-cmd-show-folder",
     "allow-cmd-ready",
     "allow-cmd-save-text",
     "allow-cmd-drag-out",

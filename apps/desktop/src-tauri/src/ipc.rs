@@ -190,17 +190,30 @@ mod tests {
         assert!(json["name"].is_string() && json["input_schema"].is_object());
         let shell = list.iter().any(|c| c.info.name.starts_with("shell."));
         assert_eq!(shell, cfg!(windows), "shell.* only on Windows");
+        // Off the GUI until docs/M18.md's provider is built, then on Windows only.
+        assert!(
+            cfg!(windows) || !list.iter().any(|c| c.info.name.starts_with("folder.")),
+            "folder.* only on Windows"
+        );
     }
 
     #[test]
-    fn explorers_commands_are_offered_on_windows_only() {
+    fn explorer_and_folder_commands_are_offered_on_windows_only() {
         assert!(offered_here("shell.status", true));
         assert!(!offered_here("shell.status", false));
         assert!(!offered_here("shell.install", false));
+        for folder in [
+            "folder.open",
+            "folder.list",
+            "folder.close",
+            "folder.status",
+            "folder.enable",
+        ] {
+            assert!(offered_here(folder, true), "{folder}");
+            assert!(!offered_here(folder, false), "{folder}");
+        }
         assert!(offered_here("archive.list", false));
         assert!(offered_here("settings.get", false));
-        assert!(offered_here("folder.open", true));
-        assert!(!offered_here("folder.open", false));
     }
 
     /// A job the page starts runs under the engine's policy, with its window's handle for

@@ -93,14 +93,15 @@ pub fn cleanup_at_sign_in() {
 
 /// The cleanup a front end runs when it starts (§3.2): folders a crash, a sign-out or a
 /// restart left are removed. A debug build cleans only a `BEEZIP_OPEN_ROOT`, so tests never
-/// touch the person's own folders.
-pub fn cleanup_at_start() {
+/// touch the person's own folders. Gives what it did, for the app to say; `None` when there was
+/// nothing to clean or it couldn't.
+pub fn cleanup_at_start() -> Option<Cleaned> {
     if cfg!(debug_assertions) && std::env::var_os(ROOT_ENV).is_none_or(|r| r.is_empty()) {
-        return;
+        return None;
     }
-    if let Ok(folders) = Folders::user()
-        && folders.state_dir().exists()
-    {
-        let _ = folders.cleanup();
+    let folders = Folders::user().ok()?;
+    if !folders.state_dir().exists() {
+        return None;
     }
+    folders.cleanup().ok()
 }
