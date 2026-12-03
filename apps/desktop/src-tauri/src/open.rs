@@ -220,7 +220,7 @@ pub fn cli_program(exe: &Path, path_var: Option<&std::ffi::OsStr>) -> String {
 
 /// The Store copy's `beezip`: the package's alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`,
 /// which is on PATH by default, so plain `beezip`; otherwise the alias's full path. Never
-/// `bineezip.exe` in the package's install folder, which other programs aren't meant to start
+/// `bin\beezip.exe` in the package's install folder, which other programs aren't meant to start
 /// (docs/M12.md §3.4).
 pub fn store_cli_program(local: Option<&Path>, path_var: Option<&std::ffi::OsStr>) -> String {
     let Some(local) = local else {

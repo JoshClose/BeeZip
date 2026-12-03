@@ -402,16 +402,44 @@ fn a_killed_background_process_is_cleaned_up() {
         .output()
         .unwrap();
     assert!(killed.status.success(), "{killed:?}");
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    wait_until_gone(pid);
     // BeeZip starting cleans it up, keeping the added file.
     let list = place.ok("folder.list", json!({}));
     assert_eq!(list["folders"], json!([]));
+    // Files still held for a moment (antivirus reading what was read) fail a cleanup that
+    // gives up: then the state stays, and the next one finishes it. A folder on disk always
+    // keeps its state.
+    let state = place.root().join(".state").join("k.json");
+    for _ in 0..20 {
+        if !path.exists() {
+            break;
+        }
+        assert!(state.exists(), "{} lost its state", path.display());
+        let (code, cleaned) = place.run(&["--output", "json", "mount", "--cleanup"], None);
+        assert_eq!(code, 0, "{cleaned}");
+    }
     assert!(!path.exists(), "{}", path.display());
+    assert!(!state.exists());
     let kept = place.root().join("k (added files)").join("added.txt");
     assert_eq!(std::fs::read(&kept).unwrap(), b"keep me");
     let (code, cleaned) = place.run(&["--output", "json", "mount", "--cleanup"], None);
     assert_eq!(code, 0);
     assert_eq!(cleaned["removed"], json!([]));
+}
+
+/// Waits until the process `pid` has ended, at most ten seconds: killing it only asks.
+fn wait_until_gone(pid: u64) {
+    for _ in 0..100 {
+        let out = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .unwrap();
+        if !String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("process {pid} is still running");
 }
 
 #[test]

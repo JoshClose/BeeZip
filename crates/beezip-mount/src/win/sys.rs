@@ -207,13 +207,22 @@ pub(crate) fn is_antimalware(pid: u32) -> bool {
     ok != 0 && info.ProtectionLevel == PROTECTION_LEVEL_ANTIMALWARE_LIGHT
 }
 
-/// A named mutex held while one process cleans up, so two never remove the same folder.
+/// A named mutex held while one process cleans up a folder root, so two never remove the same
+/// folder. One per root: `Local\BeeZip-open-cleanup-<hash of the root's path>`.
 pub(crate) struct CleanupLock(Handle);
 
 impl CleanupLock {
-    /// The lock, or `None` when another process holds it.
-    pub(crate) fn try_take() -> Option<Self> {
-        let name = wide(r"Local\BeeZip-open-cleanup");
+    /// The lock for `root`, or `None` when another process or thread holds it.
+    pub(crate) fn try_take(root: &Path) -> Option<Self> {
+        // FNV-1a over the folded path: a name for the root, not a secret.
+        let hash = root
+            .to_string_lossy()
+            .to_lowercase()
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            });
+        let name = wide(format!(r"Local\BeeZip-open-cleanup-{hash:016x}"));
         // SAFETY: a NUL-terminated name.
         let h = Handle::new(unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) })?;
         // SAFETY: a live mutex handle; abandoned counts as taken.
@@ -751,9 +760,19 @@ mod tests {
 
     #[test]
     fn the_cleanup_lock_is_one_holders() {
-        let a = CleanupLock::try_take();
+        let root = Path::new(r"C:\nowhere\Open");
+        let a = CleanupLock::try_take(root);
         assert!(a.is_some());
+        // Another thread doesn't get it while it is held; another root's is free.
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                assert!(CleanupLock::try_take(root).is_none());
+                assert!(CleanupLock::try_take(Path::new(r"C:\elsewhere")).is_some());
+            });
+        });
         drop(a);
-        assert!(CleanupLock::try_take().is_some());
+        std::thread::scope(|s| {
+            s.spawn(|| assert!(CleanupLock::try_take(root).is_some()));
+        });
     }
 }

@@ -21,6 +21,7 @@ pub mod budget;
 mod folders;
 mod handover;
 mod projfs;
+mod remove;
 pub mod rules;
 mod serve;
 pub mod spool;
