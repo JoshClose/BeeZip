@@ -488,6 +488,56 @@ fn files_read_past_the_budget_go_back_and_read_again() {
     place.ok("folder.close", json!({ "folder": name }));
 }
 
+/// A debug build stands in for ProjFS's state and for turning it on (`BEEZIP_PROJFS`,
+/// `BEEZIP_PROJFS_ENABLE`), so the paths for a PC without it can be tried on one that has it.
+#[test]
+fn a_debug_build_stands_in_for_projfs_being_off() {
+    let place = Place::new();
+    source(place.path());
+    let archive = create(&place, "s.zip", None);
+    let run = |env: &[(&str, &str)], name: &str, input: Value| {
+        let mut c = place.beezip();
+        c.envs(env.iter().copied())
+            .args(["--output", "json", "run", name, "--json"])
+            .arg(input.to_string());
+        let out = c.output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+        )
+    };
+    for state in ["off", "restart_needed", "unsupported"] {
+        let env = [("BEEZIP_PROJFS", state)];
+        let (code, status) = run(&env, "folder.status", json!({}));
+        assert_eq!(code, 0);
+        assert_eq!(status["projfs"], state);
+        let (code, out) = run(&env, "folder.open", json!({ "archive": archive }));
+        assert_eq!(code, 12, "{out}");
+        assert_eq!(out["error"]["code"], "BackendUnavailable");
+        assert_eq!(out["error"]["details"]["projfs"], state);
+    }
+    // Turning it on gives what it is told, with no dism and no permission prompt.
+    for outcome in ["on", "restart_needed", "declined"] {
+        let env = [("BEEZIP_PROJFS", "off"), ("BEEZIP_PROJFS_ENABLE", outcome)];
+        let (code, out) = run(&env, "folder.enable", json!({}));
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(out["outcome"], outcome);
+    }
+    // A state stood in for, and no outcome: never the real dism.
+    let (code, out) = run(&[("BEEZIP_PROJFS", "off")], "folder.enable", json!({}));
+    assert_eq!(code, 2, "{out}");
+    // The copy still works.
+    let env = [("BEEZIP_PROJFS", "off")];
+    let (code, out) = run(
+        &env,
+        "folder.open",
+        json!({ "archive": archive, "extract": true }),
+    );
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out["folder"]["mode"], "extracted");
+    place.ok("folder.close", json!({ "folder": "s" }));
+}
+
 #[test]
 fn without_projfs_a_copy_is_extracted_into_the_folder() {
     let place = Place::new();
