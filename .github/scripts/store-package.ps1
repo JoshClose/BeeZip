@@ -5,13 +5,17 @@
 # - its programs and documents are the portable zip's, byte for byte, so a signed build's
 #   programs are signed in it too;
 # - every file type association names the Store preview as its preview handler, and that class
-#   runs the preview DLL in Windows' preview host (docs/M16.md §4.2).
+#   runs the preview DLL in Windows' preview host (docs/M16.md §4.2);
+# - a folder's background has "Close" alone, the Store close's class in the menu's surrogate
+#   (docs/M18.md §4).
 # With -Register (CI), its layout is also registered under Developer Mode, which the step turns
 # on:
 # - the `beezip` alias runs bin\beezip.exe, with the package's identity;
 # - the shell's own menu for a fixture zip lists "BeeZip >", served from the package;
 # - a click starts the BeeZip.exe beside the package's DLL, with the package's identity. A copy
-#   of the layout is registered, with the stub as its BeeZip.exe.
+#   of the layout is registered, with the stub as its BeeZip.exe;
+# - "Close" on the background of a folder in the package's own folder root (its LocalCache's
+#   BeeZip\Open, docs/M18.md S8), when the shell's builder lists packaged background verbs.
 # Then the package is removed, and its alias with it.
 #
 # Usage: store-package.ps1 <BeeZip_V_x64.msix> <BeeZip_V_x64-portable.zip> [-Register]
@@ -31,6 +35,9 @@ $publisher = 'CN=B81ECA8F-95E1-4C2B-B747-FE4DA97C8BFC'
 $family = 'CloseConsultingInc.BeeZip_x5m1y1n6e4ce4'
 # beezip_menu::clsid::STORE_PREVIEW, as a manifest writes it
 $storePreview = 'DED06BAC-2919-4546-AE1B-722A500EEE44'
+# beezip_menu::clsid::STORE_CLOSE, and Item::CloseFolder.clsid(), which the sparse package declares
+$storeClose = 'C26CBB3F-C744-4B2A-A246-EDAF7C71D0AB'
+$sparseClose = '02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB'
 
 $msixFile = Get-Item -LiteralPath $Msix
 if ($msixFile.Name -notmatch '^BeeZip_(\d+\.\d+\.\d+)_x64\.msix$') { Fail "$($msixFile.Name) isn't named BeeZip_<version>_x64.msix" }
@@ -106,6 +113,15 @@ if ($previewServer[0].NamespaceURI -ne 'http://schemas.microsoft.com/appx/manife
 if ($previewServer[0].Class.Path -ne "beezip_preview_$version.dll") { Fail "the Store preview's class runs '$($previewServer[0].Class.Path)', not beezip_preview_$version.dll" }
 if ($manifest.OuterXml -match 'E8CB361A-58FE-4DD5-9D4F-524E333B737F') { Fail "the package names the installer's preview class" }
 Write-Host "each of its $($types.Count) file types names the Store preview, which runs beezip_preview_$version.dll in the preview host"
+# "Close" on an open folder's background: the Store close, in the menu's own surrogate, on the
+# background's one verb; never the class the sparse package declares for it.
+$menuServer = @($servers | Where-Object { @($_.Class.Id) -contains $storeClose })
+if ($menuServer.Count -ne 1 -or @($menuServer[0].Class | Where-Object { $_.Path -eq "beezip_shell_$version.dll" }).Count -ne 2) { Fail "the Store close $storeClose isn't served beside the Store root by beezip_shell_$version.dll" }
+$itemTypes = @(@($apps[0].Extensions.Extension | Where-Object { $_.Category -eq 'windows.fileExplorerContextMenus' }).FileExplorerContextMenus.ItemType)
+$background = @($itemTypes | Where-Object { $_.Type -eq 'Directory\Background' })
+if ($background.Count -ne 1 -or @($background[0].Verb).Count -ne 1 -or $background[0].Verb.Clsid -ne $storeClose) { Fail "the package's folder background has $($background.Verb.Clsid -join ', '), not the Store close alone" }
+if ($manifest.OuterXml -match $sparseClose) { Fail "the package names the sparse package's Close class" }
+Write-Host "a folder's background has Close, the Store close $storeClose, from beezip_shell_$version.dll"
 
 $programs = 'BeeZip.exe', 'bin/beezip.exe', "beezip_shell_$version.dll", "beezip_preview_$version.dll", 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD_PARTY_NOTICES.md'
 foreach ($f in $programs) {
@@ -187,7 +203,33 @@ try {
     }
     if ($seen.package -ne $full) { Fail "the app ran as '$($seen.package)', not as the package" }
     Write-Host "the click started the package's own BeeZip.exe as $($seen.package)"
+    Remove-Item $record.FullName
   }
+
+  # "Close" on the background of a folder where the package's writes land when
+  # %LOCALAPPDATA%\BeeZip didn't exist before (docs/M18.md S8), which only the Store's menu knows.
+  $openFolder = Join-Path $env:LOCALAPPDATA "Packages\$family\LocalCache\Local\BeeZip\Open\photos"
+  New-Item -ItemType Directory -Force $openFolder | Out-Null
+  $back = @(& $dump --background $openFolder)
+  if ($LASTEXITCODE) { Fail "menu_dump --background failed: exit $LASTEXITCODE" }
+  if ($back -notcontains 'Close') {
+    $back | Write-Host
+    Write-Host "::warning::menu_dump doesn't list the package's verbs on a folder's background, so Close there is checked by hand"
+  } else {
+    & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+    if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
+    $record = $null
+    foreach ($i in 1..20) {
+      $record = Get-ChildItem $copy -Filter 'stub_app-*.json' | Select-Object -First 1
+      if ($record) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    if (-not $record) { Fail 'Close on the background didn''t start the BeeZip.exe beside the DLL' }
+    $request = (Get-Content $record.FullName -Raw | ConvertFrom-Json).request | ConvertFrom-Json
+    if ($request.item -ne 'close-folder' -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($request | ConvertTo-Json -Compress)" }
+    Write-Host "Close on the background of a folder in the package's LocalCache sent $($request | ConvertTo-Json -Compress)"
+  }
+  Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "Packages\$family\LocalCache\Local\BeeZip")
 } finally {
   Appx "Get-AppxPackage -Name $name | Remove-AppxPackage"
   Remove-Item -LiteralPath $copy -Recurse -Force -ErrorAction SilentlyContinue

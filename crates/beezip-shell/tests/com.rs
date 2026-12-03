@@ -1,7 +1,8 @@
 //! The DLL through COM's own entry points, with nothing registered (docs/M4.md §10): it is
 //! loaded with `LoadLibraryW`, its class factories come from `DllGetClassObject`, and the
 //! selections are real shell items. Settings come from a test key (`BEEZIP_SHELL_KEY`, which
-//! debug builds read), and a click starts `examples/stub_app`.
+//! debug builds read), the folder root for "Close" from `BEEZIP_OPEN_ROOT` (likewise), and a click
+//! starts `examples/stub_app`.
 //!
 //! The tests share one DLL and one settings key, so they take turns.
 #![cfg(windows)]
@@ -18,6 +19,7 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, IClassFactory,
 };
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::System::Ole::IObjectWithSite;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     ECF_HASSUBCOMMANDS, ECF_SEPARATORBEFORE, ECS_ENABLED, ECS_HIDDEN, IExplorerCommand, ILFree,
@@ -39,6 +41,9 @@ struct Dll {
     stub_out: PathBuf,
     /// The selections' files: `target/<profile>/com-test`, made afresh for each run.
     files: PathBuf,
+    /// The folder root, `com-test/open`, as `%LOCALAPPDATA%\BeeZip\Open` is: `photos-2026` in it is
+    /// an open folder, beside `.state` and `x (added files)`.
+    open: PathBuf,
 }
 
 /// `target/<profile>`, where cargo put the DLL and the examples.
@@ -55,13 +60,18 @@ fn dll() -> &'static Dll {
         let _ = std::fs::remove_dir_all(&base);
         let files = base.join("files");
         let stub_out = base.join("stub");
+        let open = base.join("open");
         std::fs::create_dir_all(&files).unwrap();
         std::fs::create_dir_all(&stub_out).unwrap();
-        // SAFETY: set once, before the DLL or the stub reads either; the other tests are
-        // waiting on this OnceLock and read no environment.
+        for name in ["photos-2026", ".state", "x (added files)"] {
+            std::fs::create_dir_all(open.join(name)).unwrap();
+        }
+        // SAFETY: set once, before the DLL or the stub reads any; the other tests are waiting
+        // on this OnceLock and read no environment.
         unsafe {
             std::env::set_var("BEEZIP_SHELL_KEY", &key);
             std::env::set_var("BEEZIP_STUB_OUT", &stub_out);
+            std::env::set_var("BEEZIP_OPEN_ROOT", &open);
         }
         // `cargo test` leaves the DLL in deps/, beside this test; `cargo build` copies it up.
         let deps = std::env::current_exe()
@@ -95,6 +105,7 @@ fn dll() -> &'static Dll {
             key,
             stub_out,
             files,
+            open,
         }
     })
 }
@@ -144,22 +155,25 @@ fn path(name: &str) -> PathBuf {
     dll().files.join(name)
 }
 
+/// A folder in the folder root.
+fn open_path(name: &str) -> PathBuf {
+    dll().open.join(name)
+}
+
 /// The selection Explorer would pass for these files.
 fn items(names: &[&str]) -> IShellItemArray {
+    let paths: Vec<PathBuf> = names.iter().map(|n| path(n)).collect();
+    items_at(&paths)
+}
+
+/// The selection Explorer would pass for these paths.
+fn items_at(paths: &[PathBuf]) -> IShellItemArray {
     let mut pidls: Vec<*mut ITEMIDLIST> = Vec::new();
-    for name in names {
+    for path in paths {
         let mut pidl = std::ptr::null_mut();
         // SAFETY: `pidl` receives an ID list freed below.
-        unsafe {
-            SHParseDisplayName(
-                &HSTRING::from(path(name).as_os_str()),
-                None,
-                &mut pidl,
-                0,
-                None,
-            )
-        }
-        .unwrap();
+        unsafe { SHParseDisplayName(&HSTRING::from(path.as_os_str()), None, &mut pidl, 0, None) }
+            .unwrap();
         pidls.push(pidl);
     }
     let borrowed: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| p.cast_const()).collect();
@@ -448,6 +462,115 @@ fn the_store_root_never_starts_an_installed_copy() {
         let icon = text(unsafe { modern.GetIcon(&array) }.unwrap());
         assert!(icon.contains("stub_app"), "{icon}");
     }
+    assert!(can_unload());
+}
+
+/// "Close" (docs/M18.md §4): on a folder in the folder root, in the cascade with the add items,
+/// and nowhere else.
+#[test]
+fn an_open_folder_gets_close() {
+    let _turn = turn();
+    {
+        let root = command(clsid::CLASSIC_ROOT);
+        let check = |paths: &[PathBuf], expected: &[&str]| {
+            let array = items_at(paths);
+            text(unsafe { root.GetTitle(&array) }.unwrap());
+            assert_eq!(shown(&subcommands(&root, &array)), expected, "{paths:?}");
+        };
+        let adds = |name: &str| {
+            [".zip", ".bhive", ".7z", ".tar.zst"]
+                .iter()
+                .map(|ext| format!("Add to \"{name}{ext}\""))
+                .chain(["Compress to…".to_owned()])
+                .collect::<Vec<_>>()
+        };
+        let mut close: Vec<String> = vec!["Close".into(), "-----".into()];
+        close.extend(adds("photos-2026"));
+        let close: Vec<&str> = close.iter().map(String::as_str).collect();
+        check(&[open_path("photos-2026")], &close);
+        for not_open in [".state", "x (added files)"] {
+            let only_adds = adds(not_open);
+            let only_adds: Vec<&str> = only_adds.iter().map(String::as_str).collect();
+            check(&[open_path(not_open)], &only_adds);
+        }
+        let photos = adds("photos");
+        let photos: Vec<&str> = photos.iter().map(String::as_str).collect();
+        check(&[path("photos")], &photos);
+        // The Store's root has the same folder root here (BEEZIP_OPEN_ROOT).
+        let store = command(clsid::STORE_ROOT);
+        let array = items_at(&[open_path("photos-2026")]);
+        unsafe { store.GetState(&array, true) }.unwrap();
+        assert_eq!(shown(&subcommands(&store, &array)), close);
+    }
+    assert!(can_unload());
+}
+
+/// "Close" on a folder's background is the item at the top level, in all three menus: the item's
+/// own class for the classic menu and the sparse package, the Store close for the Store's. It
+/// shows only for an open folder, and never without a selection or a site to say which folder.
+#[test]
+fn close_on_a_background_is_a_top_level_verb() {
+    let _turn = turn();
+    {
+        let open = items_at(&[open_path("photos-2026")]);
+        let plain = items(&["photos"]);
+        let state = items_at(&[open_path(".state")]);
+        for class in [Item::CloseFolder.clsid(), clsid::STORE_CLOSE] {
+            let close = command(class);
+            // SAFETY: plain COM calls.
+            unsafe {
+                assert_eq!(text(close.GetTitle(&open).unwrap()), "Close");
+                assert_eq!(close.GetState(&open, true).unwrap(), ECS_ENABLED.0 as u32);
+                assert_eq!(close.GetState(&plain, true).unwrap(), ECS_HIDDEN.0 as u32);
+                assert_eq!(close.GetState(&state, true).unwrap(), ECS_HIDDEN.0 as u32);
+                assert_eq!(
+                    close.GetState(None, true).unwrap(),
+                    ECS_HIDDEN.0 as u32,
+                    "no selection and no site"
+                );
+                assert!(close.EnumSubCommands().is_err());
+                assert_eq!(
+                    close.GetCanonicalName().unwrap(),
+                    GUID::from_u128(Item::CloseFolder.clsid())
+                );
+                // A site with no view to ask leaves it hidden.
+                let site = close.cast::<IObjectWithSite>().unwrap();
+                site.SetSite(&command(clsid::CLASSIC_ROOT)).unwrap();
+                assert_eq!(close.GetState(None, true).unwrap(), ECS_HIDDEN.0 as u32);
+                site.SetSite(None).unwrap();
+            }
+        }
+        // Off in the settings, it's off on the background too.
+        settings()
+            .set_multi_string("Hidden", &["close-folder"])
+            .unwrap();
+        let close = command(Item::CloseFolder.clsid());
+        assert_eq!(
+            unsafe { close.GetState(&open, true) }.unwrap(),
+            ECS_HIDDEN.0 as u32
+        );
+    }
+    assert!(can_unload());
+}
+
+/// A click on "Close" asks the app to close the folder: `{item: "close-folder", paths: [folder]}`.
+#[test]
+fn a_click_on_close_sends_the_folder() {
+    let _turn = turn();
+    let stub = target_dir().join("examples").join("stub_app.exe");
+    assert!(stub.is_file(), "{} isn't built", stub.display());
+    settings()
+        .set_string("App", stub.to_string_lossy())
+        .unwrap();
+    {
+        let close = command(Item::CloseFolder.clsid());
+        let array = items_at(&[open_path("photos-2026")]);
+        unsafe { close.Invoke(&array, None) }.unwrap();
+    }
+    let record = stub_record(&dll().stub_out);
+    let request = beezip_menu::JobRequest::parse(record["request"].as_str().unwrap()).unwrap();
+    assert_eq!(request.item, Item::CloseFolder);
+    assert_eq!(request.paths, [open_path("photos-2026")]);
     assert!(can_unload());
 }
 
