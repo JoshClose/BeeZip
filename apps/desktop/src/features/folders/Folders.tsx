@@ -11,6 +11,7 @@ import { Dialog } from "../../components/ui/dialog";
 import {
   ADDED_SHOWN,
   addedFolderName,
+  addedItems,
   addedQuestion,
   closeListed,
   type FolderQuestion,
@@ -156,12 +157,16 @@ function CopyPrompt({ q }: { q: Q<"copy"> }) {
   );
 }
 
-/** The folder has files the person added: move them, delete them or keep them beside it (§3.6). */
+/** The folder has files the person added or changed: move them, delete them or keep them
+ * beside it (§3.6). Short labels, so the buttons fit one row in a job window too; the text says
+ * where Keep puts them. */
 function AddedPrompt({ q }: { q: Q<"added"> }) {
-  const shown = q.added.items.slice(0, ADDED_SHOWN);
-  const more = q.added.items.length - shown.length;
+  const items = addedItems(q.added);
+  const shown = items.slice(0, ADDED_SHOWN);
+  const more = items.length - shown.length;
+  const them = q.added.files === 1 ? "it" : "them";
   const moveTo = async () => {
-    const to = await pickFolder({ directory: true, title: `Move the files you added to ${q.name} to` }).catch(() => null);
+    const to = await pickFolder({ directory: true, title: `Move the files from ${q.name} to` }).catch(() => null);
     if (typeof to === "string") q.answer({ added: "move", move_to: to });
   };
   return (
@@ -176,16 +181,16 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
           <Button onClick={() => q.answer("cancel")}>Cancel</Button>
           <span className="flex-1" />
           <Button variant="danger" onClick={() => q.answer({ added: "delete" })}>
-            Delete them
+            Delete
           </Button>
-          <Button onClick={() => q.answer({ added: "keep" })}>Keep them in "{addedFolderName(q.name)}"</Button>
+          <Button onClick={() => q.answer({ added: "keep" })}>Keep</Button>
           <Button variant="primary" autoFocus onClick={() => void moveTo()}>
-            Move them to…
+            Move…
           </Button>
         </>
       }
     >
-      <ul className="selectable pb-1 pl-3 font-mono text-[12px]" aria-label="Files you added">
+      <ul className="selectable pb-1 pl-3 font-mono text-[12px]" aria-label="Your files">
         {shown.map((item) => (
           <li key={item} className="truncate" title={item}>
             {item}
@@ -193,6 +198,9 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
         ))}
       </ul>
       {more > 0 && <p className="pb-1 text-[12px] text-muted">and {more.toLocaleString()} more</p>}
+      <p className="pt-1 pb-1 text-[12px] text-muted">
+        Keep puts {them} in “{addedFolderName(q.name)}”, beside the folder. Move… puts {them} in a folder you choose.
+      </p>
     </Dialog>
   );
 }

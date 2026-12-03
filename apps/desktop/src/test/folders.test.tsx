@@ -14,6 +14,9 @@ import type { Added, CmdError, FolderCloseOutput, FolderOpenOutput, OpenFolder, 
 import { useArchives } from "../lib/archives";
 import type { GuiCommand } from "../lib/engine";
 import {
+  addedFilesLine,
+  addedItems,
+  addedQuestion,
   cleanedLine,
   closeAndSay,
   closeFolder,
@@ -66,7 +69,7 @@ const closed = (patch: Partial<FolderCloseOutput> = {}): FolderCloseOutput => ({
   name: "photos",
   path: `${ROOT}\\photos`,
   archive: ZIP,
-  added: { files: 0, items: [] },
+  added: { files: 0, items: [], changed: [] },
   added_to: null,
   ...patch,
 });
@@ -106,10 +109,18 @@ describe("what a folder says", () => {
     expect(openedLine(opened({ mode: "extracted", pid: null }))).toBe(`A copy, extracted into ${ROOT}\\photos; Close removes it`);
     expect(openedLine(opened({}, true))).toBe(`It was open already, in ${ROOT}\\photos`);
     expect(closedLine(closed())).toBe("Closed photos");
-    expect(closedLine(closed({ added: { files: 3, items: ["a"] }, added_to: `${ROOT}\\photos (added files)` }))).toBe(
-      `Closed photos; the 3 files you added are in ${ROOT}\\photos (added files)`,
+    expect(closedLine(closed({ added: { files: 3, items: ["a"], changed: [] }, added_to: `${ROOT}\\photos (added files)` }))).toBe(
+      `Closed photos. 3 files you added were moved to ${ROOT}\\photos (added files)`,
     );
-    expect(closedLine(closed({ added: { files: 1, items: ["a"] } }))).toBe("Closed photos; the 1 file you added was deleted");
+    expect(closedLine(closed({ added: { files: 1, items: ["a"], changed: [] } }))).toBe("Closed photos. The file you added was deleted");
+    // The archive's own files the person wrote over are theirs too (§3.6).
+    expect(closedLine(closed({ added: { files: 1, items: [], changed: ["src/a.txt"] } }))).toBe("Closed photos. The file you changed was deleted");
+    expect(addedFilesLine(closed({ added: { files: 3, items: ["a"], changed: ["b"] }, added_to: String.raw`D:\kept` }))).toBe(
+      String.raw`3 files you added or changed were moved to D:\kept`,
+    );
+    expect(addedFilesLine(closed())).toBeUndefined();
+    expect(addedQuestion({ files: 2, items: [], changed: ["a", "b"] })).toBe("This folder has 2 files you changed. Closing removes the folder.");
+    expect(addedItems({ files: 3, items: ["new.txt"], changed: ["src/a.txt", "b.txt"] })).toEqual(["new.txt", "src/a.txt (changed)", "b.txt (changed)"]);
   });
 });
 
@@ -338,7 +349,7 @@ describe("the open folders in the start view", () => {
 
 describe("closing a folder with files the person added", () => {
   const items = ["notes.txt", "drafts", "~$report.docx", "a.txt", "b.txt", "c.txt", "d.txt"];
-  const added: Added = { files: 12, items };
+  const added: Added = { files: 12, items, changed: [] };
 
   function answering() {
     fake.handlers.set("folder.close", (args) => {
@@ -354,10 +365,11 @@ describe("closing a folder with files the person added", () => {
     const done = closeFolder("photos", "Closing photos");
     const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
     expect(dialog).toHaveTextContent("This folder has 12 files you added. Closing removes the folder.");
-    const list = within(dialog).getByRole("list", { name: "Files you added" });
+    const list = within(dialog).getByRole("list", { name: "Your files" });
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(items.slice(0, 5));
     expect(dialog).toHaveTextContent("and 2 more");
-    await userEvent.setup().click(within(dialog).getByRole("button", { name: 'Keep them in "photos (added files)"' }));
+    expect(dialog).toHaveTextContent('Keep puts them in “photos (added files)”, beside the folder.');
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep" }));
     expect((await done)?.added_to).toBe(`${ROOT}\\photos (added files)`);
     expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "photos" }, { folder: "photos", added: "keep" }]);
   });
@@ -366,7 +378,7 @@ describe("closing a folder with files the person added", () => {
     answering();
     render(<FolderPrompts />);
     const done = closeFolder(`${ROOT}\\photos`, "Closing photos");
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Delete them" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Delete" }));
     await done;
     expect(callsTo("folder.close")[1].args).toEqual({ folder: `${ROOT}\\photos`, added: "delete" });
   });
@@ -376,13 +388,13 @@ describe("closing a folder with files the person added", () => {
     render(<FolderPrompts />);
     const user = userEvent.setup();
     const done = closeFolder("photos", "Closing photos");
-    await user.click(await screen.findByRole("button", { name: "Move them to…" }));
+    await user.click(await screen.findByRole("button", { name: "Move…" }));
     expect(pickFolder).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
     expect(screen.getByRole("dialog", { name: "Close photos?" })).toBeInTheDocument();
     expect(callsTo("folder.close")).toHaveLength(1);
 
     vi.mocked(pickFolder).mockResolvedValue(String.raw`D:\kept`);
-    await user.click(screen.getByRole("button", { name: "Move them to…" }));
+    await user.click(screen.getByRole("button", { name: "Move…" }));
     expect((await done)?.added_to).toBe(String.raw`D:\kept`);
     expect(callsTo("folder.close")[1].args).toEqual({ folder: "photos", added: "move", move_to: String.raw`D:\kept` });
   });
@@ -407,7 +419,7 @@ describe("closing a folder with files the person added", () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Close photos" }));
-    const keep = await screen.findByRole("button", { name: /Keep them in/ });
+    const keep = await screen.findByRole("button", { name: "Keep" });
     // The row says it's closing while the question waits (the dialog hides the rest).
     const row = screen.getByRole("button", { name: "Close photos", hidden: true });
     expect(row).toBeDisabled();
@@ -416,7 +428,7 @@ describe("closing a folder with files the person added", () => {
     await user.click(keep);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Open folders" })).toBeNull());
     expect(useToasts.getState().toasts).toEqual([
-      expect.objectContaining({ title: "Closed photos", body: `Closed photos; the 12 files you added are in ${ROOT}\\photos (added files).` }),
+      expect.objectContaining({ title: "Closed photos", body: `12 files you added were moved to ${ROOT}\\photos (added files).` }),
     ]);
   });
 });
@@ -426,10 +438,10 @@ describe("the cleanup when BeeZip starts (docs/M18.md §3.2)", () => {
 
   it("says where the files the person had added went, once", () => {
     expect(cleanedLine({ removed: ["photos"], added_to: [kept], failed: [] })).toBe(
-      `photos was left open when BeeZip or Windows last stopped, and is closed now. The files you added are in ${kept}.`,
+      `photos was left open when BeeZip or Windows last stopped, and is closed now. The files you added or changed are in ${kept}.`,
     );
     expect(cleanedLine({ removed: ["photos", "music"], added_to: [kept, String.raw`C:\Open\music (added files)`], failed: [] })).toBe(
-      String.raw`2 folders were left open when BeeZip or Windows last stopped, and are closed now. The files you added are in ${kept} and C:\Open\music (added files).`,
+      String.raw`2 folders were left open when BeeZip or Windows last stopped, and are closed now. The files you added or changed are in ${kept} and C:\Open\music (added files).`,
     );
   });
 
@@ -441,7 +453,7 @@ describe("the cleanup when BeeZip starts (docs/M18.md §3.2)", () => {
 
     foldersCleaned({ removed: ["photos"], added_to: [kept], failed: [] });
     await waitFor(() => expect(callsTo("folder.list")).toHaveLength(2));
-    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tone: "info", title: "Kept the files you added" })]);
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tone: "info", title: "Kept the files you added or changed" })]);
   });
 });
 
@@ -451,15 +463,15 @@ describe("the palette's folder.close", () => {
   it("closes the tab's folder, asking about added files", async () => {
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));
     fake.handlers.set("folder.close", (args) => {
-      if (!(args as { added?: string }).added) throw conflict({ files: 1, items: ["notes.txt"] });
-      return closed({ name: "music", added: { files: 1, items: ["notes.txt"] }, added_to: null });
+      if (!(args as { added?: string }).added) throw conflict({ files: 1, items: ["notes.txt"], changed: [] });
+      return closed({ name: "music", added: { files: 1, items: ["notes.txt"], changed: [] }, added_to: null });
     });
     render(<FolderPrompts />);
     const done = closeFromPalette({ path: String.raw`C:\DL\Music.tar.xz` });
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Delete them" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Delete" }));
     expect(await done).toBe("done");
     expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "music" }, { folder: "music", added: "delete" }]);
-    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ title: "Closed music", body: "Closed music; the 1 file you added was deleted." })]);
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ title: "Closed music", body: "The file you added was deleted." })]);
   });
 
   it("closes the only folder, says when none is open, and asks which of several", async () => {
@@ -467,7 +479,7 @@ describe("the palette's folder.close", () => {
     fake.handlers.set("folder.close", () => closed());
     expect(await closeFromPalette()).toBe("done");
     expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "photos" }]);
-    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Closed photos", body: "Closed photos." });
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({ title: "Closed photos", body: undefined });
 
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
     expect(await closeFromPalette()).toBe("done");
@@ -481,8 +493,8 @@ describe("the palette's folder.close", () => {
   it("whose form asks about added files rather than failing, unless the form chose", async () => {
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
     fake.handlers.set("folder.close", (args) => {
-      if (!(args as { added?: string }).added) throw conflict({ files: 2, items: ["a.txt", "b.txt"] });
-      return closed({ added: { files: 2, items: ["a.txt", "b.txt"] }, added_to: `${ROOT}\\photos (added files)` });
+      if (!(args as { added?: string }).added) throw conflict({ files: 2, items: ["a.txt", "b.txt"], changed: [] });
+      return closed({ added: { files: 2, items: ["a.txt", "b.txt"], changed: [] }, added_to: `${ROOT}\\photos (added files)` });
     });
     const command = {
       name: "folder.close",
@@ -499,7 +511,7 @@ describe("the palette's folder.close", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Run/ }));
-    await user.click(await screen.findByRole("button", { name: 'Keep them in "photos (added files)"' }));
+    await user.click(await screen.findByRole("button", { name: "Keep" }));
     await waitFor(() => expect(callsTo("folder.close")).toHaveLength(2));
     expect(callsTo("folder.close")[1].args).toEqual({ folder: "photos", added: "keep" });
     expect(onClose).toHaveBeenCalled();

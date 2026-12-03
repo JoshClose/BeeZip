@@ -579,7 +579,7 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
   });
 
   it("closes a folder, asking about the files the person added", async () => {
-    const added = { files: 2, items: ["notes.txt", "~$report.docx"] };
+    const added = { files: 2, items: ["notes.txt"], changed: ["src/a.txt"] };
     fake.handlers.set("folder.close", (args): FolderCloseOutput => {
       const a = args as { folder: string; added?: string };
       if (!a.added) throw { code: "Conflict", message: "photos has files you added", details: { added } };
@@ -587,12 +587,12 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     });
     show([closeFolder("photos")], false);
     const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
-    expect(dialog).toHaveTextContent("This folder has 2 files you added. Closing removes the folder.");
-    expect(dialog).toHaveTextContent("~$report.docx");
-    await userEvent.setup().click(within(dialog).getByRole("button", { name: 'Keep them in "photos (added files)"' }));
+    expect(dialog).toHaveTextContent("This folder has 2 files you added or changed. Closing removes the folder.");
+    expect(dialog).toHaveTextContent("src/a.txt (changed)");
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep" }));
     expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
     expect(fake.calls.map((c) => c.args)).toEqual([{ folder: `${ROOT}\\photos` }, { folder: `${ROOT}\\photos`, added: "keep" }]);
-    expect(screen.getByText(`Closed photos; the 2 files you added are in ${ROOT}\\photos (added files)`)).toBeInTheDocument();
+    expect(screen.getByText(`Closed photos. 2 files you added or changed were moved to ${ROOT}\\photos (added files)`)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: /Open folder/ }));
     expect(revealItemInDir).toHaveBeenCalledWith(`${ROOT}\\photos (added files)`);
   });
@@ -601,7 +601,7 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     fake.handlers.set("folder.close", (args) => {
       const folder = (args as { folder: string }).folder;
       if (folder.endsWith("gone")) throw { code: "NotFound", message: "no folder is open by that name" };
-      return { name: "photos", path: folder, archive: String.raw`C:\dl\photos.zip`, added: { files: 0, items: [] }, added_to: null };
+      return { name: "photos", path: folder, archive: String.raw`C:\dl\photos.zip`, added: { files: 0, items: [], changed: [] }, added_to: null };
     });
     show([closeFolder("photos"), closeFolder("gone")]);
     expect(await screen.findByRole("heading", { name: "Done, with 1 of 2 failed" })).toBeInTheDocument();

@@ -256,7 +256,7 @@
 <p>On Windows, <strong>Open as folder</strong> shows an archive as an ordinary folder that any program can use: Explorer browses it, Paint opens a picture from it, and a copy comes out as from any folder. Nothing is extracted first: each file is read from the archive when a program first opens it. It's in an archive's toolbar (the folder with an arrow, after <strong>Test</strong>), as <strong>Open as folder…</strong> on the welcome screen, in the <a href="#command-palette">command palette</a>, and in <a href="explorer.html">Explorer's menu</a>.</p>
 <ul>
   <li><strong>Where it is:</strong> <code>%LOCALAPPDATA%\BeeZip\Open\<em>name</em></code>, named for the archive (<code>photos-2026.zip</code> opens as <code>photos-2026</code>), and it opens in Explorer. Opening an archive that's already open opens its folder again.</li>
-  <li><strong>The archive's files can't be changed</strong> there: changing, deleting or renaming them is refused. Files and folders you add are your own, to change as you like; they never go into the archive.</li>
+  <li><strong>The archive itself never changes:</strong> deleting and renaming its files there is refused. Files and folders you add, and the archive's files you replace or write over, are your own, to change as you like; they never go into the archive.</li>
   <li><strong>Encrypted archives</strong> open with the password or key their tab already has, or ask for it once, as opening the archive does. BeeZip hands it to the folder's background process, which keeps it in memory only.</li>
   <li><strong>What's left out:</strong> links inside the archive, names Windows can't hold and paths extraction refuses aren't shown. BeeZip says how many, for example "3 links and 2 names Windows can't hold aren't shown".</li>
 </ul>
@@ -266,7 +266,7 @@
 
 <h3 id="open-folders">Open folders, and Close</h3>
 <p>While any archive is open as a folder, the welcome screen lists them, each with <strong>Open</strong> (Explorer at the folder) and <strong>Close</strong>. The list is read again whenever BeeZip's window comes to the front, so it shows folders opened from Explorer too. <strong>Close</strong> is also on the folder's right-click menu in Explorer.</p>
-<p>Closing a folder removes it, a copy too. If you added files to it, BeeZip asks first, naming a few of them: <strong>Move them to…</strong> a folder you pick, <strong>Delete them</strong>, or <strong>Keep them in "<em>name</em> (added files)"</strong>, beside the folder. <strong>Cancel</strong> leaves the folder open. A folder left behind by a crash or a restart is removed the next time BeeZip starts or you sign in; files you had added to it are kept in "<em>name</em> (added files)", and BeeZip says so.</p>
+<p>Closing a folder removes it, a copy too. If you added files to it, or changed the archive's files there, BeeZip asks first, naming a few of them (a changed one says so): <strong>Move…</strong> puts them in a folder you pick, <strong>Delete</strong> deletes them, and <strong>Keep</strong> puts them in "<em>name</em> (added files)", beside the folder, each where it was in the folder. <strong>Cancel</strong> leaves the folder open. A folder left behind by a crash or a restart is removed the next time BeeZip starts or you sign in; files you had added or changed are kept in "<em>name</em> (added files)", and BeeZip says so.</p>
 
 <h2 id="more-tools">Test, Info, Convert and more</h2>
 

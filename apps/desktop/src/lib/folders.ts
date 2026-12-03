@@ -150,8 +150,9 @@ export async function openAsFolder(archive: string, way: WayIn = {}): Promise<Fo
 export function addedOf(e: unknown): Added | undefined {
   const err = e as Partial<CmdError> | undefined;
   if (err?.code !== "Conflict") return undefined;
-  const added = (err.details as { added?: Added } | null | undefined)?.added;
-  return added && typeof added.files === "number" && Array.isArray(added.items) ? added : undefined;
+  const added = (err.details as { added?: Partial<Added> } | null | undefined)?.added;
+  if (!added || typeof added.files !== "number" || !Array.isArray(added.items)) return undefined;
+  return { files: added.files, items: added.items, changed: Array.isArray(added.changed) ? added.changed : [] };
 }
 
 /**
@@ -200,20 +201,42 @@ export function openedLine(out: FolderOpenOutput): string {
   return `In ${f.path}`;
 }
 
-/** What closing said: that the folder is gone, and where the files the person added went. */
-export function closedLine(out: FolderCloseOutput): string {
+/** Whose the files are, as the person made them: "you added", "you changed", or both. The
+ * archive's own files they replaced or wrote over count as theirs (§3.6). */
+function yours(a: Added): string {
+  const added = a.items.length > 0;
+  const changed = a.changed.length > 0;
+  return added && changed ? "you added or changed" : changed ? "you changed" : "you added";
+}
+
+/** What closing did with the files the person added or changed: "The file you added was
+ * deleted", "3 files you added or changed were moved to …". None when there were none. */
+export function addedFilesLine(out: FolderCloseOutput): string | undefined {
   const n = out.added.files;
-  if (n === 0) return `Closed ${out.name}`;
-  if (out.added_to) return `Closed ${out.name}; the ${files(n)} you added ${n === 1 ? "is" : "are"} in ${out.added_to}`;
-  return `Closed ${out.name}; the ${files(n)} you added ${n === 1 ? "was" : "were"} deleted`;
+  if (n === 0) return undefined;
+  const what = n === 1 ? `The file ${yours(out.added)} was` : `${files(n)} ${yours(out.added)} were`;
+  return out.added_to ? `${what} moved to ${out.added_to}` : `${what} deleted`;
 }
 
-/** The question's words about the files the person added: "This folder has 3 files you added." */
+/** What closing said, for a job's result: that the folder closed, and what became of the files
+ * the person added or changed. */
+export function closedLine(out: FolderCloseOutput): string {
+  const line = addedFilesLine(out);
+  return line ? `Closed ${out.name}. ${line}` : `Closed ${out.name}`;
+}
+
+/** The question's words about the files the person added or changed: "This folder has 3
+ * files you added or changed." */
 export function addedQuestion(added: Added): string {
-  return `This folder has ${files(added.files)} you added. Closing removes the folder.`;
+  return `This folder has ${files(added.files)} ${yours(added)}. Closing removes the folder.`;
 }
 
-/** How many of the added items the question names. */
+/** The items the question names: those added, then the archive's files changed, marked so. */
+export function addedItems(added: Added): string[] {
+  return [...added.items, ...added.changed.map((c) => `${c} (changed)`)];
+}
+
+/** How many of the items the question names. */
 export const ADDED_SHOWN = 5;
 
 /** Where Keep puts the files the person added: `<name> (added files)`, beside the folder. */
@@ -265,7 +288,7 @@ export async function closeListed(f: OpenFolder, say = false): Promise<void> {
   useFolders.setState((s) => ({ closing: { ...s.closing, [f.name]: true } }));
   try {
     const out = await closeFolder(f.name, `Closing ${f.name}`);
-    if (out && (say || out.added.files > 0)) toastInfo(`Closed ${f.name}`, `${closedLine(out)}.`);
+    if (out && (say || out.added.files > 0)) toastClosed(out);
   } catch (e) {
     toastError(e, `Closing ${f.name}`);
   } finally {
@@ -277,6 +300,12 @@ export async function closeListed(f: OpenFolder, say = false): Promise<void> {
   }
 }
 
+/** "Closed photos", and what became of the files the person added or changed, if any. */
+function toastClosed(out: FolderCloseOutput) {
+  const line = addedFilesLine(out);
+  toastInfo(`Closed ${out.name}`, line ? `${line}.` : undefined);
+}
+
 /** `folder.close` as the palette's form gives it: with `added` chosen there it runs as is;
  * without, files the person added are asked about, as Close in the start view asks. */
 export async function closeAndSay(input: FolderCloseInput): Promise<void> {
@@ -284,7 +313,7 @@ export async function closeAndSay(input: FolderCloseInput): Promise<void> {
   const title = `Closing ${name}`;
   try {
     const out = input.added ? await useJobs.getState().track("folder.close", input, { title }) : await closeFolder(input.folder, title);
-    if (out) toastInfo(`Closed ${out.name}`, `${closedLine(out)}.`);
+    if (out) toastClosed(out);
   } catch (e) {
     toastError(e, `Closing ${name}`);
   } finally {
@@ -316,12 +345,12 @@ export function cleanedLine(c: FoldersCleaned): string {
   const where = c.added_to.length === 1 ? c.added_to[0] : `${c.added_to.slice(0, -1).join(", ")} and ${c.added_to[c.added_to.length - 1]}`;
   const which = c.removed.length === 1 ? c.removed[0] : c.removed.length > 1 ? `${c.removed.length} folders` : "A folder";
   const one = c.removed.length <= 1;
-  return `${which} ${one ? "was" : "were"} left open when BeeZip or Windows last stopped, and ${one ? "is" : "are"} closed now. The files you added are in ${where}.`;
+  return `${which} ${one ? "was" : "were"} left open when BeeZip or Windows last stopped, and ${one ? "is" : "are"} closed now. The files you added or changed are in ${where}.`;
 }
 
 /** The cleanup when BeeZip started (src-tauri/src/folders.rs) removed folders or kept files:
  * the list is read again, and kept files get one quiet toast saying where they are. */
 export function foldersCleaned(c: FoldersCleaned): void {
   void refreshFolders();
-  if (c.added_to.length > 0) toastInfo("Kept the files you added", cleanedLine(c));
+  if (c.added_to.length > 0) toastInfo("Kept the files you added or changed", cleanedLine(c));
 }
