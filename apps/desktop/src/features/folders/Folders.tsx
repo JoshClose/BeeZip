@@ -185,7 +185,7 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
         </>
       }
     >
-      <ul className="selectable list-disc pb-1 pl-5 font-mono text-[12px]" aria-label="Files you added">
+      <ul className="selectable pb-1 pl-3 font-mono text-[12px]" aria-label="Files you added">
         {shown.map((item) => (
           <li key={item} className="truncate" title={item}>
             {item}
