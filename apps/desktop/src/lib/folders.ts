@@ -1,0 +1,275 @@
+// Archives open as folders (docs/M18.md §4): "Open as folder" from a tab, the start view and a
+// job window, and the start view's list of open folders, each with Open and Close. Windows only.
+// Windows' Projected File System (ProjFS) shows the archive as a folder; where it's off, BeeZip
+// offers to turn it on (one UAC prompt), or extracts a copy into the folder instead (§3.3).
+// Closing a folder the person added files to asks what to do with them (§3.6).
+import { openPath } from "@tauri-apps/plugin-opener";
+import { create } from "zustand";
+import type { Added, CmdError, FolderCloseInput, FolderCloseOutput, FolderOpenOutput, LeftOut, OpenFolder } from "../gen/commands";
+import { keptWayIn, type Tab } from "./archives";
+import { run } from "./engine";
+import { baseName, describeError, isCancelled } from "./format";
+import { pickArchives } from "./formats";
+import { useJobs } from "./jobs";
+import { startup } from "./startup";
+import { toastError, toastInfo } from "./toasts";
+
+/** Whether this window offers archives as folders: on Windows only (docs/M18.md decision 13). */
+export function foldersHere(): boolean {
+  return startup().platform === "windows";
+}
+
+/** Why ProjFS can't show an archive now, so BeeZip offers a copy instead. */
+export type NoProjFs = "restart" | "declined" | "unsupported" | "failed";
+
+/** What to do with the files the person added, as `folder.close` takes it. */
+export type AddedAnswer = Pick<FolderCloseInput, "added" | "move_to">;
+
+/** A question about a folder, waiting for its answer. One at a time; a new one cancels the last. */
+export type FolderQuestion =
+  /** ProjFS is off: turn it on, extract a copy instead, or neither. */
+  | { kind: "offer"; archive: string; answer: (a: "turn-on" | "extract" | "cancel") => void }
+  /** ProjFS can't show it (`why`; `error` when turning it on or opening failed): extract a copy
+   * instead, or not. */
+  | { kind: "copy"; archive: string; why: NoProjFs; error?: CmdError; answer: (a: "extract" | "cancel") => void }
+  /** The folder has files the person added: closing removes the folder, so where do they go. */
+  | { kind: "added"; name: string; added: Added; answer: (a: AddedAnswer | "cancel") => void };
+
+type FoldersState = {
+  /** The open folders, by name, as `folder.list` last said. */
+  folders: OpenFolder[];
+  /** Folders being closed, by name. */
+  closing: Record<string, true>;
+  /** The person chose a copy instead of ProjFS in this window: later folders are copies too,
+   * without asking again, until ProjFS is on. */
+  copies: boolean;
+  asking?: FolderQuestion;
+};
+
+export const useFolders = create<FoldersState>(() => ({ folders: [], closing: {}, copies: false }));
+
+type Answer<K extends FolderQuestion["kind"]> = Parameters<Extract<FolderQuestion, { kind: K }>["answer"]>[0];
+
+/** Asks a question and waits for its answer. */
+function ask<K extends FolderQuestion["kind"]>(question: Omit<Extract<FolderQuestion, { kind: K }>, "answer">): Promise<Answer<K>> {
+  cancelQuestion();
+  return new Promise((resolve) => {
+    const answer = (a: Answer<K>) => {
+      if (useFolders.getState().asking?.answer === answer) useFolders.setState({ asking: undefined });
+      resolve(a);
+    };
+    useFolders.setState({ asking: { ...question, answer } as unknown as FolderQuestion });
+  });
+}
+
+/** Answers the question showing, if any, with Cancel: the job window's Cancel. */
+export function cancelQuestion() {
+  useFolders.getState().asking?.answer("cancel" as never);
+}
+
+let listed = 0;
+
+/** Lists the open folders again. A failure leaves the list as it was. */
+export async function refreshFolders(): Promise<void> {
+  if (!foldersHere()) return;
+  const n = ++listed;
+  try {
+    const out = await run("folder.list", {});
+    if (n === listed) useFolders.setState({ folders: out.folders });
+  } catch {
+    // Nothing to show: the list stays as it was until the next try.
+  }
+}
+
+/** How the folder shows the archive, once ProjFS's state and the person's answers are in;
+ * `undefined` when the person cancelled. */
+async function chooseWay(archive: string): Promise<"projfs" | "extract" | undefined> {
+  const status = await useJobs.getState().track("folder.status", {}, { title: "Checking Windows' Projected File System", quiet: true });
+  if (status.projfs === "on") return "projfs";
+  if (useFolders.getState().copies) return "extract";
+  switch (status.projfs) {
+    case "restart_needed":
+      return copyInstead(archive, "restart");
+    case "unsupported":
+      return copyInstead(archive, "unsupported");
+    case "off":
+      break;
+  }
+  const offer = await ask<"offer">({ kind: "offer", archive });
+  if (offer === "cancel") return undefined;
+  if (offer === "extract") {
+    useFolders.setState({ copies: true });
+    return "extract";
+  }
+  try {
+    const { outcome } = await useJobs.getState().track("folder.enable", {}, { title: "Turning on Windows' Projected File System" });
+    if (outcome === "on") return "projfs";
+    return copyInstead(archive, outcome === "restart_needed" ? "restart" : "declined");
+  } catch (e) {
+    if (isCancelled(e)) return undefined;
+    return copyInstead(archive, "failed", e as CmdError);
+  }
+}
+
+/** Says why ProjFS can't show the archive and offers a copy instead. */
+async function copyInstead(archive: string, why: NoProjFs, error?: CmdError): Promise<"extract" | undefined> {
+  const a = await ask<"copy">({ kind: "copy", archive, why, ...(error ? { error } : {}) });
+  if (a === "cancel") return undefined;
+  useFolders.setState({ copies: true });
+  return "extract";
+}
+
+/** What opening an archive as a folder takes besides it: the tab whose archive it is (its jobs
+ * keep what unlocks it, docs/M14.md §8) and the password the tab keeps (§3.7). */
+export type WayIn = { tab?: string; password?: string };
+
+/**
+ * Opens `archive` as a folder, and Explorer on it: through ProjFS, or as a copy where ProjFS is
+ * off and the person agrees. An encrypted archive opens with the way in given, what the main
+ * window kept unlocked, or the job's own Unlock prompt; it goes nowhere but the command's input.
+ * Resolves with `folder.open`'s output, or `undefined` when the person cancelled a question.
+ */
+export async function openAsFolder(archive: string, way: WayIn = {}): Promise<FolderOpenOutput | undefined> {
+  const how = await chooseWay(archive);
+  if (!how) return undefined;
+  const name = baseName(archive);
+  const meta = (copy: boolean) => ({ title: copy ? `Extracting ${name} into a folder` : `Opening ${name} as a folder`, tab: way.tab });
+  const password = way.password ? { password: way.password } : {};
+  if (how === "extract") return useJobs.getState().track("folder.open", { archive, ...password, extract: true, open: true }, meta(true));
+  try {
+    return await useJobs.getState().track("folder.open", { archive, ...password, open: true }, meta(false));
+  } catch (e) {
+    // ProjFS went away since it was checked: a copy is still possible.
+    if (describeError(e).code !== "BackendUnavailable") throw e;
+    if (!(await copyInstead(archive, "failed", e as CmdError))) return undefined;
+    return useJobs.getState().track("folder.open", { archive, ...password, extract: true, open: true }, meta(true));
+  }
+}
+
+/** The files the person added, when `folder.close` refused for them. */
+export function addedOf(e: unknown): Added | undefined {
+  const err = e as Partial<CmdError> | undefined;
+  if (err?.code !== "Conflict") return undefined;
+  const added = (err.details as { added?: Added } | null | undefined)?.added;
+  return added && typeof added.files === "number" && Array.isArray(added.items) ? added : undefined;
+}
+
+/**
+ * Closes a folder (`folder`: its name or path, as `folder.close` takes it). Files the person
+ * added are asked about first. Resolves with `folder.close`'s output, or `undefined` when the
+ * person cancelled.
+ */
+export async function closeFolder(folder: string, title: string, quiet = false): Promise<FolderCloseOutput | undefined> {
+  const track = useJobs.getState().track;
+  try {
+    return await track("folder.close", { folder }, { title, quiet: true });
+  } catch (e) {
+    const added = addedOf(e);
+    if (!added) throw e;
+    const answer = await ask<"added">({ kind: "added", name: baseName(folder), added });
+    if (answer === "cancel") return undefined;
+    return track("folder.close", { folder, ...answer }, { title, quiet });
+  }
+}
+
+/** "3 files", "1 file". */
+function files(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
+}
+
+/** What a folder leaves out of its archive, as one quiet line: "3 links and 2 names Windows
+ * can't hold aren't shown" (§3.4). */
+export function leftOutLine(l: LeftOut): string | undefined {
+  const counts: [number, string, string][] = [
+    [l.links, "link", "links"],
+    [l.names, "name Windows can't hold", "names Windows can't hold"],
+    [l.unsafe_paths, "unsafe path", "unsafe paths"],
+  ];
+  const parts = counts.filter(([n]) => n > 0).map(([n, one, many]) => `${n.toLocaleString()} ${n === 1 ? one : many}`);
+  if (parts.length === 0) return undefined;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  const one = parts.length === 1 && l.links + l.names + l.unsafe_paths === 1;
+  return `${list} ${one ? "isn't" : "aren't"} shown`;
+}
+
+/** What opening said: where the folder is, and that a copy is a copy. */
+export function openedLine(out: FolderOpenOutput): string {
+  const f = out.folder;
+  if (out.already_open) return `It was open already, in ${f.path}`;
+  if (f.mode === "extracted") return `A copy, extracted into ${f.path}; Close removes it`;
+  return `In ${f.path}`;
+}
+
+/** What closing said: that the folder is gone, and where the files the person added went. */
+export function closedLine(out: FolderCloseOutput): string {
+  const n = out.added.files;
+  if (n === 0) return `Closed ${out.name}`;
+  if (out.added_to) return `Closed ${out.name}; the ${files(n)} you added ${n === 1 ? "is" : "are"} in ${out.added_to}`;
+  return `Closed ${out.name}; the ${files(n)} you added ${n === 1 ? "was" : "were"} deleted`;
+}
+
+/** The question's words about the files the person added: "This folder has 3 files you added." */
+export function addedQuestion(added: Added): string {
+  return `This folder has ${files(added.files)} you added. Closing removes the folder.`;
+}
+
+/** How many of the added items the question names. */
+export const ADDED_SHOWN = 5;
+
+/** Where Keep puts the files the person added: `<name> (added files)`, beside the folder. */
+export function addedFolderName(name: string): string {
+  return `${name} (added files)`;
+}
+
+/** Opens a tab's archive as a folder, with the way in the tab keeps, and says how it went. */
+export async function openTabAsFolder(tab: Tab): Promise<void> {
+  await openAndSay(tab.path, { tab: tab.id, ...keptWayIn(tab) });
+}
+
+/** Asks for archives, then opens each as a folder: the start view's "Open as folder…". */
+export async function pickAndOpenAsFolders(): Promise<void> {
+  for (const archive of await pickArchives("Open as folder")) {
+    if (!(await openAndSay(archive))) return;
+  }
+}
+
+/** Opens an archive as a folder from the main window: a toast says where, that a copy is a
+ * copy, and what was left out. False when the person cancelled. */
+async function openAndSay(archive: string, way: WayIn = {}): Promise<boolean> {
+  const name = baseName(archive);
+  try {
+    const out = await openAsFolder(archive, way);
+    if (!out) return false;
+    const left = leftOutLine(out.folder.left_out);
+    const title = out.folder.mode === "extracted" && !out.already_open ? `${name} is open as a copy` : `${name} is open as a folder`;
+    toastInfo(title, `${[openedLine(out), left].filter(Boolean).join(". ")}.`);
+    return true;
+  } catch (e) {
+    toastError(e, `Opening ${name} as a folder`);
+    return !isCancelled(e);
+  } finally {
+    void refreshFolders();
+  }
+}
+
+/** The start view's Open: Explorer at the folder's real path (§3.1). */
+export function showFolder(f: Pick<OpenFolder, "name" | "path">): void {
+  openPath(f.path).catch((e) => toastError(e, `Opening ${f.name}`));
+}
+
+/** The start view's Close, asking about added files; the list is read again after. */
+export async function closeListed(f: OpenFolder): Promise<void> {
+  useFolders.setState((s) => ({ closing: { ...s.closing, [f.name]: true } }));
+  try {
+    const out = await closeFolder(f.name, `Closing ${f.name}`);
+    if (out && out.added.files > 0) toastInfo(`Closed ${f.name}`, `${closedLine(out)}.`);
+  } catch (e) {
+    toastError(e, `Closing ${f.name}`);
+  } finally {
+    useFolders.setState((s) => {
+      const { [f.name]: _, ...closing } = s.closing;
+      return { closing };
+    });
+    await refreshFolders();
+  }
+}

@@ -1,5 +1,5 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,8 +15,9 @@ import {
   stepDamage,
   withKept,
 } from "../features/job/JobWindow";
-import type { ArchiveExtractOutput, ArchiveRepairOutput, ArchiveTestOutput, CmdError, JobEvent, RecoveryDataCheck, RecoveryDataInfo, Step } from "../gen/commands";
+import type { ArchiveExtractOutput, ArchiveRepairOutput, ArchiveTestOutput, CmdError, FolderCloseOutput, FolderOpenOutput, JobEvent, OpenFolder, RecoveryDataCheck, RecoveryDataInfo, Step } from "../gen/commands";
 import { cancel } from "../lib/engine";
+import { useFolders } from "../lib/folders";
 import { useJobs } from "../lib/jobs";
 import { fake } from "./fakeEngine";
 
@@ -30,8 +31,8 @@ const win = {
   setSize: vi.fn(async (_size: { width: number; height: number }) => {}),
 };
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(async () => {}) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true) }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openPath: vi.fn(async () => {}), revealItemInDir: vi.fn(async () => {}) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(async () => true), open: vi.fn(async () => null) }));
 
 const extracted = (patch: Partial<ArchiveExtractOutput> = {}): ArchiveExtractOutput => ({
   dest: String.raw`C:\dl`,
@@ -489,6 +490,124 @@ describe("the job window", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Show report" }));
     expect(await screen.findByText("../x")).toBeInTheDocument();
     await waitFor(() => expect(win.setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 760, height: 480 })));
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe("the job window's folder steps (docs/M18.md §4)", () => {
+  const ROOT = String.raw`C:\Users\me\AppData\Local\BeeZip\Open`;
+  const openFolder = (name: string): Step => ({ kind: "open_folder", title: `Opening ${name} as a folder`, archive: `C:\\dl\\${name}` });
+  const closeFolder = (name: string): Step => ({ kind: "close_folder", title: `Closing ${name}`, folder: `${ROOT}\\${name}` });
+  const folder = (name: string, patch: Partial<OpenFolder> = {}): OpenFolder => ({
+    name,
+    path: `${ROOT}\\${name}`,
+    archive: `C:\\dl\\${name}.zip`,
+    mode: "projfs",
+    pid: 7,
+    opened: "2026-12-03T10:00:00Z",
+    left_out: { names: 0, links: 0, unsafe_paths: 0 },
+    added: null,
+    ...patch,
+  });
+  const opened = (name: string, patch: Partial<OpenFolder> = {}): FolderOpenOutput => ({ folder: folder(name, patch), already_open: false });
+  const status = (projfs: string) => () => ({ projfs, detail: null, root: ROOT });
+
+  beforeEach(() => {
+    fake.reset();
+    useJobs.setState({ jobs: {}, order: [] });
+    useFolders.setState({ folders: [], closing: {}, copies: false, asking: undefined });
+    win.destroy.mockClear();
+    win.setTitle.mockClear();
+    win.setSize.mockClear();
+    vi.mocked(openPath).mockClear();
+    vi.mocked(revealItemInDir).mockClear();
+  });
+
+  it("opens an archive as a folder, then closes itself: Explorer shows it by now", async () => {
+    fake.handlers.set("folder.status", status("on"));
+    fake.handlers.set("folder.open", (args) => opened((args as { archive: string }).archive.endsWith("a.zip") ? "a" : "b", { left_out: { names: 0, links: 978, unsafe_paths: 0 } }));
+    show([openFolder("a.zip"), openFolder("b.zip")]);
+    expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
+    // One step each, in order, opening Explorer.
+    expect(fake.calls.filter((c) => c.name === "folder.open").map((c) => c.args)).toEqual([
+      { archive: String.raw`C:\dl\a.zip`, open: true },
+      { archive: String.raw`C:\dl\b.zip`, open: true },
+    ]);
+    expect(screen.getByText(`In ${ROOT}\\a`)).toBeInTheDocument();
+    expect(screen.getAllByText("978 links aren't shown")).toHaveLength(2);
+    expect(document.querySelector(".comb-mark")).toHaveAttribute("data-kind", "extract");
+    await userEvent.setup().click(screen.getAllByRole("button", { name: /Open folder/ })[1]);
+    expect(openPath).toHaveBeenCalledWith(`${ROOT}\\b`);
+    expect(screen.getByText("Closing…")).toBeInTheDocument();
+    await waitFor(() => expect(win.destroy).toHaveBeenCalled(), { timeout: 3000 });
+  });
+
+  it("offers ProjFS in the window, and a copy instead, for every step after", async () => {
+    fake.handlers.set("folder.status", status("off"));
+    fake.handlers.set("folder.open", (args) => opened((args as { archive: string }).archive.endsWith("a.zip") ? "a" : "b", { mode: "extracted", pid: null }));
+    show([openFolder("a.zip"), openFolder("b.zip")], false);
+    const dialog = await screen.findByRole("dialog", { name: "Open a.zip as a folder" });
+    // The window grows to fit the question.
+    await waitFor(() => expect(win.setSize).toHaveBeenCalledWith(expect.objectContaining({ width: 640, height: 360 })));
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Extract instead" }));
+    expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
+    expect(fake.calls.map((c) => c.name)).toEqual(["folder.status", "folder.open", "folder.status", "folder.open"]);
+    expect(fake.calls.filter((c) => c.name === "folder.open").every((c) => (c.args as { extract?: boolean }).extract)).toBe(true);
+    expect(screen.getByText(`A copy, extracted into ${ROOT}\\a; Close removes it`)).toBeInTheDocument();
+  });
+
+  it("stops at the offer's Cancel, the steps left with it", async () => {
+    fake.handlers.set("folder.status", status("off"));
+    show([openFolder("a.zip"), openFolder("b.zip")]);
+    const dialog = await screen.findByRole("dialog", { name: "Open a.zip as a folder" });
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("heading", { name: "Cancelled" })).toBeInTheDocument();
+    expect(fake.calls.map((c) => c.name)).toEqual(["folder.status"]);
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  it("the window's Cancel answers a question that's waiting", async () => {
+    fake.handlers.set("folder.status", status("off"));
+    show([openFolder("a.zip")]);
+    await screen.findByRole("dialog", { name: "Open a.zip as a folder" });
+    // The footer's Cancel, behind the question: as closing the window asks it.
+    await act(async () => {
+      screen.getAllByRole("button", { name: "Cancel", hidden: true }).at(-1)!.click();
+    });
+    expect(await screen.findByRole("heading", { name: "Cancelled" })).toBeInTheDocument();
+    expect(useFolders.getState().asking).toBeUndefined();
+  });
+
+  it("closes a folder, asking about the files the person added", async () => {
+    const added = { files: 2, items: ["notes.txt", "~$report.docx"] };
+    fake.handlers.set("folder.close", (args): FolderCloseOutput => {
+      const a = args as { folder: string; added?: string };
+      if (!a.added) throw { code: "Conflict", message: "photos has files you added", details: { added } };
+      return { name: "photos", path: a.folder, archive: String.raw`C:\dl\photos.zip`, added, added_to: `${ROOT}\\photos (added files)` };
+    });
+    show([closeFolder("photos")], false);
+    const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
+    expect(dialog).toHaveTextContent("This folder has 2 files you added. Closing removes the folder.");
+    expect(dialog).toHaveTextContent("~$report.docx");
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: 'Keep them in "photos (added files)"' }));
+    expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
+    expect(fake.calls.map((c) => c.args)).toEqual([{ folder: `${ROOT}\\photos` }, { folder: `${ROOT}\\photos`, added: "keep" }]);
+    expect(screen.getByText(`Closed photos; the 2 files you added are in ${ROOT}\\photos (added files)`)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Open folder/ }));
+    expect(revealItemInDir).toHaveBeenCalledWith(`${ROOT}\\photos (added files)`);
+  });
+
+  it("closes folders one step each, and says what failed", async () => {
+    fake.handlers.set("folder.close", (args) => {
+      const folder = (args as { folder: string }).folder;
+      if (folder.endsWith("gone")) throw { code: "NotFound", message: "no folder is open by that name" };
+      return { name: "photos", path: folder, archive: String.raw`C:\dl\photos.zip`, added: { files: 0, items: [] }, added_to: null };
+    });
+    show([closeFolder("photos"), closeFolder("gone")]);
+    expect(await screen.findByRole("heading", { name: "Done, with 1 of 2 failed" })).toBeInTheDocument();
+    expect(screen.getByText("Closed photos")).toBeInTheDocument();
+    expect(screen.getByText("NotFound: no folder is open by that name")).toBeInTheDocument();
+    expect(document.querySelector(".comb-mark")).toHaveAttribute("data-kind", "test");
     expect(win.destroy).not.toHaveBeenCalled();
   });
 });

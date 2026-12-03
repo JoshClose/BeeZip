@@ -16,7 +16,9 @@
       "identifier": "opener:allow-open-path",
       "allow": [
         { "path": "$CONFIG/BeeZip/config.toml" },
-        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Roaming/BeeZip/config.toml" }
+        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Roaming/BeeZip/config.toml" },
+        { "path": "$LOCALDATA/BeeZip/Open/*" },
+        { "path": "$LOCALDATA/Packages/CloseConsultingInc.BeeZip_x5m1y1n6e4ce4/LocalCache/Local/BeeZip/Open/*" }
       ]
     },
     {

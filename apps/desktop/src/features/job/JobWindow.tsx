@@ -1,10 +1,12 @@
 // The job window (docs/M4.md §6.3): one click on Explorer's menu. Its steps run one after
 // another, with progress, Cancel and M3's prompts; then the result, "Open folder", and, after a
 // clean success, it closes itself. A .bhive whose recovery data can mend the damage a step found
-// gets Repair, which mends it beside the archive in the window (docs/M17.md §5).
+// gets Repair, which mends it beside the archive in the window (docs/M17.md §5). "Open as folder"
+// and "Close" on a folder ask what the main window asks (docs/M18.md §4): turning ProjFS on or a
+// copy instead, the way in, and what to do with files the person added.
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { CircleAlert, CircleCheck, CircleSlash, FolderOpen, TriangleAlert, Wrench } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CombMark, type MarkState, markKind } from "../../components/CombMark";
@@ -20,21 +22,50 @@ import type {
   CommandName,
   EditOutput,
   Existing,
+  FolderCloseOutput,
+  FolderOpenOutput,
   MendOutput,
   Step,
 } from "../../gen/commands";
 import { useCloseGuard } from "../../lib/closeGuard";
+import { cancelQuestion, closedLine, closeFolder, leftOutLine, openAsFolder, openedLine, useFolders } from "../../lib/folders";
 import { baseName, formatDuration, formatRate, formatSize, isCancelled, parentDir, samePath } from "../../lib/format";
 import { type JobRecord, orderedJobs, stepTab, useJobs } from "../../lib/jobs";
 import { damageLine, isDamage, recoveryCheckOf, recoveryInfoOf, withoutRepairHint } from "../../lib/recovery";
 import { changedSinceSigned } from "../../lib/signatures";
 import type { JobStartup } from "../../lib/startup";
+import { FolderPrompts } from "../folders/Folders";
 import { Bar, CANCELLED_TEXT, outputSummary } from "../jobs/JobsPanel";
 import { ReportDialog } from "../jobs/ReportDialog";
 import { Prompts } from "../prompts/Prompts";
 import { repairReport, writtenElsewhere } from "../recovery/RepairDialog";
 
 export type RunStep = Extract<Step, { kind: "run" }>;
+
+/** "Open as folder" on an archive, or "Close" on an open folder (docs/M18.md §4). */
+export type FolderStep = Extract<Step, { kind: "open_folder" | "close_folder" }>;
+
+/** A step the window runs: a command, or opening or closing a folder. */
+export type WorkStep = RunStep | FolderStep;
+
+export function isWork(step: Step | undefined): step is WorkStep {
+  return step?.kind === "run" || step?.kind === "open_folder" || step?.kind === "close_folder";
+}
+
+/** The command a step runs, for its comb mark and its result. */
+export function workCommand(step: WorkStep): string {
+  if (step.kind === "open_folder") return "folder.open";
+  if (step.kind === "close_folder") return "folder.close";
+  return step.command;
+}
+
+/** What a folder step's row says once it's done: where the folder is or that it's gone, and
+ * what the folder leaves out of its archive. */
+export function folderLines(step: FolderStep, output: unknown): { detail: string; note?: string } {
+  if (step.kind === "close_folder") return { detail: closedLine(output as FolderCloseOutput) };
+  const out = output as FolderOpenOutput;
+  return { detail: openedLine(out), note: leftOutLine(out.folder.left_out) };
+}
 
 /** How long a clean success stays on screen before the window closes. */
 export const CLOSE_AFTER_MS = 2000;
@@ -181,7 +212,7 @@ function useSteps(steps: Step[]) {
   const track = useJobs((s) => s.track);
   const [outcomes, setOutcomes] = useState<Outcome[]>(() => initial(steps));
   // Each step's title, as an answer may change it: "Adding to a.zip".
-  const [titles, setTitles] = useState<string[]>(() => steps.map((s) => (s.kind === "run" || s.kind === "failed" ? s.title : "")));
+  const [titles, setTitles] = useState<string[]>(() => steps.map((s) => ("title" in s ? s.title : "")));
   const [current, setCurrent] = useState<number>();
   const [finished, setFinished] = useState(false);
   const answer = useRef<(c: ExistingChoice) => void>(undefined);
@@ -219,6 +250,31 @@ function useSteps(steps: Step[]) {
     [set, track],
   );
 
+  /** Opens or closes a folder for step `i`. A question the person cancels stops the steps left,
+   * as Cancel does. */
+  const runFolderStep = useCallback(
+    async (i: number, step: FolderStep) => {
+      set(i, { status: "running" });
+      try {
+        const output = step.kind === "open_folder" ? await openAsFolder(step.archive) : await closeFolder(step.folder, step.title);
+        if (output === undefined) {
+          stopped.current = true;
+          set(i, { status: "cancelled" });
+          return;
+        }
+        set(i, { status: "done", output, command: workCommand(step) });
+      } catch (e) {
+        if (isCancelled(e)) {
+          stopped.current = true;
+          set(i, { status: "cancelled" });
+        } else {
+          set(i, { status: "failed", error: e as CmdError });
+        }
+      }
+    },
+    [set],
+  );
+
   /** Reads a .bhive's signatures before step `i` extracts it, and asks when it changed after it
    * was signed. A read that fails for another reason leaves it to the extraction to say. */
   const signedOk = useCallback(
@@ -247,12 +303,16 @@ function useSteps(steps: Step[]) {
     void (async () => {
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
-        if (step.kind !== "run") continue;
+        if (!isWork(step)) continue;
         if (stopped.current) {
           set(i, { status: "cancelled" });
           continue;
         }
         setCurrent(i);
+        if (step.kind !== "run") {
+          await runFolderStep(i, step);
+          continue;
+        }
         let choice: ExistingChoice | undefined;
         if (step.existing) {
           set(i, { status: "asking" });
@@ -287,12 +347,13 @@ function useSteps(steps: Step[]) {
       setCurrent(undefined);
       setFinished(true);
     })();
-  }, [steps, set, runStep, signedOk]);
+  }, [steps, set, runStep, runFolderStep, signedOk]);
 
   const cancelAll = useCallback(() => {
     stopped.current = true;
     if (answer.current) answer.current("cancel");
     if (extractAnyway.current) extractAnyway.current(false);
+    cancelQuestion();
     for (const job of Object.values(useJobs.getState().jobs)) {
       if (job.status === "running") void useJobs.getState().cancel(job.id);
     }
@@ -395,9 +456,11 @@ const ICONS = {
   skipped: <CircleSlash className="size-4 shrink-0 text-muted" />,
 };
 
-function OpenFolder({ path }: { path: string }) {
+/** "Open folder": Explorer showing `path` in its folder, or, with `inside`, showing what's in
+ * `path` (a folder an archive is open as). */
+function OpenFolder({ path, inside = false }: { path: string; inside?: boolean }) {
   return (
-    <Button size="sm" onClick={() => void revealItemInDir(path).catch(() => {})}>
+    <Button size="sm" onClick={() => void (inside ? openPath(path) : revealItemInDir(path)).catch(() => {})}>
       <FolderOpen /> Open folder
     </Button>
   );
@@ -419,12 +482,23 @@ function Row({
   onRepair?: () => void;
 }) {
   let detail = "";
+  let note: string | undefined;
   let reveal: string | undefined;
+  let inside = false;
   const damage = stepDamage(step, outcome);
   if (outcome.status === "done" && step.kind === "run") {
     const command = outcome.command ?? step.command;
     detail = outputSummary(command, outcome.output);
     reveal = revealTarget(step, outcome.output, command);
+  } else if (outcome.status === "done" && (step.kind === "open_folder" || step.kind === "close_folder")) {
+    const lines = folderLines(step, outcome.output);
+    detail = lines.detail;
+    note = lines.note;
+    // The folder itself, or where the files the person added went.
+    if (step.kind === "open_folder") {
+      reveal = (outcome.output as FolderOpenOutput).folder.path;
+      inside = true;
+    } else reveal = (outcome.output as FolderCloseOutput).added_to ?? undefined;
   } else if (outcome.status === "failed") {
     // The row says what the recovery data can do, so the error needn't point to `beezip repair`.
     const message = damage?.line ? withoutRepairHint(outcome.error.message) : outcome.error.message;
@@ -438,9 +512,10 @@ function Row({
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{title}</p>
         <p className={`selectable break-words ${outcome.status === "failed" ? "text-danger" : "text-muted"}`}>{detail}</p>
+        {note && <p className="selectable break-words text-muted">{note}</p>}
         {damage?.line && <p className="selectable break-words text-danger">{damage.line}</p>}
       </div>
-      {reveal && <OpenFolder path={reveal} />}
+      {reveal && <OpenFolder path={reveal} inside={inside} />}
       {outcome.status === "failed" && outcome.error.code === "Unsafe" && (
         <Button size="sm" onClick={() => onReport(title, outcome.error)}>
           Show report
@@ -496,8 +571,8 @@ function RepairRow({ archive, outcome }: { archive: string; outcome: Outcome }) 
 function heading(steps: Step[], titles: string[], outcomes: Outcome[], current: number | undefined, finished: boolean): string {
   if (!finished) {
     // Before the first step starts, its title: the one Rust gave the window.
-    const i = current ?? steps.findIndex((s) => s.kind === "run");
-    return steps[i]?.kind === "run" ? titles[i] : "BeeZip";
+    const i = current ?? steps.findIndex(isWork);
+    return isWork(steps[i]) ? titles[i] : "BeeZip";
   }
   const all = outcomes.length;
   const count = (s: Outcome["status"]) => outcomes.filter((o) => o.status === s).length;
@@ -534,8 +609,8 @@ export function JobWindow({ job }: { job: JobStartup }) {
   const repairing = Object.values(repairs).find((r) => r.outcome.status === "running");
   const repaired = Object.values(repairs).some((r) => r.outcome.status !== "running");
 
-  const runSteps = steps.filter((s) => s.kind === "run").length;
-  const position = current === undefined ? undefined : steps.slice(0, current + 1).filter((s) => s.kind === "run").length;
+  const runSteps = steps.filter(isWork).length;
+  const position = current === undefined ? undefined : steps.slice(0, current + 1).filter(isWork).length;
   const title = repairing ? repairTitle(repairing.archive) : heading(steps, titles, outcomes, current, finished);
   const step = current === undefined ? undefined : steps[current];
   const asking = step?.kind === "run" && outcomes[current ?? -1]?.status === "asking" ? step.existing : undefined;
@@ -544,24 +619,27 @@ export function JobWindow({ job }: { job: JobStartup }) {
   // in either order.
   const titled = useRef(Promise.resolve());
   useEffect(() => {
-    const text = title === "Done" && steps.length === 1 && steps[0].kind === "run" ? titles[0] : title;
+    const text = title === "Done" && steps.length === 1 && isWork(steps[0]) ? titles[0] : title;
     titled.current = titled.current.then(() => getCurrentWindow().setTitle(text)).catch(() => {});
   }, [title, titles, steps]);
 
   // A prompt or the report gets the room it needs; the window starts small.
   const prompting = useJobs((s) => Object.values(s.jobs).some((j) => j.prompts.length > 0));
-  const [needW, needH] = report ? REPORT_SIZE : prompting || asking || changed || repaired ? PROMPT_SIZE : [0, 0];
+  const folderAsking = useFolders((s) => s.asking !== undefined);
+  const [needW, needH] = report ? REPORT_SIZE : prompting || asking || changed || repaired || folderAsking ? PROMPT_SIZE : [0, 0];
   useEffect(() => {
     if (needW > 0) void growTo(needW, needH).catch(() => {});
   }, [needW, needH]);
 
-  // A clean success closes the window, unless the person asked to keep it.
+  // A clean success closes the window, unless the person asked to keep it. A folder opened is
+  // one: Explorer shows it by now.
   const clean =
     finished &&
     job.close_when_done &&
     steps.every((s, i) => {
       const o = outcomes[i];
-      return s.kind === "run" && o.status === "done" && isClean(s, o.output, o.command);
+      if (o.status !== "done" || !isWork(s)) return false;
+      return s.kind !== "run" || isClean(s, o.output, o.command);
     });
   useEffect(() => {
     if (!clean) return;
@@ -572,8 +650,8 @@ export function JobWindow({ job }: { job: JobStartup }) {
   // The comb shows what the job does (the step running, or the first), and a badge how it ended.
   const all = [...outcomes, ...Object.values(repairs).map((r) => r.outcome)];
   const ended: Exclude<MarkState, "running"> = all.every((o) => o.status === "done") ? "done" : all.some((o) => o.status === "failed") ? "failed" : "cancelled";
-  const shown = (step?.kind === "run" ? step : undefined) ?? steps.find((s): s is RunStep => s.kind === "run");
-  const kind = markKind(repairing ? "archive.repair" : (shown?.command ?? ""));
+  const shown = (isWork(step) ? step : undefined) ?? steps.find(isWork);
+  const kind = markKind(repairing ? "archive.repair" : shown ? workCommand(shown) : "");
   const done = finished && !repairing;
   // Repair is offered once nothing runs: one job at a time, as the steps are.
   const canRepair = finished && !running && !repairing;
@@ -627,6 +705,7 @@ export function JobWindow({ job }: { job: JobStartup }) {
       {changed && <ChangedSincePrompt archive={changed} onChoose={decide} />}
       {report && <ReportDialog title={report.title} error={report.error} onClose={() => setReport(undefined)} />}
       <Prompts />
+      <FolderPrompts />
     </div>
   );
 }

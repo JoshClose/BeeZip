@@ -1,7 +1,6 @@
 // The window: tabs, the active archive (or Welcome), the jobs panel, and the dialogs.
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toasts } from "./components/ui/toasts";
 import { About } from "./features/about/About";
@@ -16,6 +15,7 @@ import { RunPrompt } from "./features/edit/RunPrompt";
 import { pickAndUpdate, UpdateDialog } from "./features/edit/UpdateDialog";
 
 import { ExtractDialog } from "./features/extract/ExtractDialog";
+import { FolderPrompts } from "./features/folders/Folders";
 import { JobsPanel } from "./features/jobs/JobsPanel";
 import { ReportDialog } from "./features/jobs/ReportDialog";
 import { loadCommands, Palette, type PaletteAction, takesOnlyArchive } from "./features/palette/Palette";
@@ -30,8 +30,9 @@ import { activeTab, archiveArgs, useArchives } from "./lib/archives";
 import { useCloseGuard } from "./lib/closeGuard";
 import { browserOf, editBlocked } from "./lib/edit";
 import type { GuiCommand } from "./lib/engine";
+import { foldersHere, openTabAsFolder, pickAndOpenAsFolders } from "./lib/folders";
 import { baseName } from "./lib/format";
-import { loadFormats, readableExtensions } from "./lib/formats";
+import { pickArchives } from "./lib/formats";
 import { useJobs } from "./lib/jobs";
 import { encryptedBhive } from "./lib/protection";
 import { openRepair } from "./lib/recovery";
@@ -78,22 +79,7 @@ export async function openDialog(d: OpenDialog) {
 }
 
 async function chooseArchives() {
-  let extensions = ["zip", "bhive", "7z", "rar", "tar", "gz", "tgz", "zst", "xz", "bz2", "001"];
-  try {
-    extensions = readableExtensions(await loadFormats());
-  } catch {
-    // The short list above will do.
-  }
-  const picked = await pickFiles({
-    multiple: true,
-    title: "Open archive",
-    filters: [
-      { name: "Archives", extensions },
-      { name: "All files", extensions: ["*"] },
-    ],
-  });
-  const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
-  await openPaths(list);
+  await openPaths(await pickArchives("Open archive"));
 }
 
 // Loaded when first opened: the chart and its dialog stay out of the start-up bundle.
@@ -210,13 +196,17 @@ export default function App() {
   const blocked = tab ? editBlocked(tab) : undefined;
   // A tab on an earlier version of a .bhive: read-only (docs/M15.md §5).
   const earlier = tab?.atVersion !== undefined;
+  // Archives open as folders on Windows only (docs/M18.md §4).
+  const folders = foldersHere();
   const actions: PaletteAction[] = [
     { id: "open", label: "Open archive…", hint: "Ctrl+O", run: () => void chooseArchives() },
+    ...(folders ? [{ id: "open-as-folder", label: "Open an archive as a folder…", run: () => void pickAndOpenAsFolders() }] : []),
     { id: "new", label: "New archive…", hint: "Ctrl+N", run: newArchive },
     ...(tab
       ? [
           { id: "extract", label: `Extract ${tab.name}…`, hint: "Ctrl+E", run: extract },
           { id: "test", label: `Test ${tab.name}`, run: () => testArchive(tab) },
+          ...(folders && !earlier ? [{ id: "open-folder", label: `Open ${tab.name} as a folder`, run: () => void openTabAsFolder(tab) }] : []),
           { id: "add-files", label: `Add files to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, false) },
           { id: "add-folder", label: `Add a folder to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, true) },
           { id: "update", label: `Update ${tab.name} from a folder…`, disabled: blocked, run: () => void pickAndUpdate(tab) },
@@ -260,6 +250,8 @@ export default function App() {
     if (c.name === "archive.test" && tab) return testArchive(tab);
     if (c.name === "archive.info" && tab) return show({ kind: "info", tab: tab.id });
     if (c.name === "bench.run") return show({ kind: "bench", file: tab?.path });
+    // As the toolbar and the start view offer it: ProjFS offered first, the tab's way in kept.
+    if (c.name === "folder.open") return void (tab && !earlier ? openTabAsFolder(tab) : pickAndOpenAsFolders());
     // As the toolbar offers them: Who can open this for an encrypted .bhive, Sign for any .bhive.
     if ((c.name === "archive.protection" || c.name === "archive.protect") && tab) {
       if (earlier) return toastInfo("Who can open this", `${tab.name} is an earlier version: change who can open the archive from its own tab.`);
@@ -291,7 +283,13 @@ export default function App() {
       {tab ? (
         <Browser key={tab.id} tab={tab} />
       ) : (
-        <Welcome dragging={dragging !== false} onOpen={() => void chooseArchives()} onNew={newArchive} onSettings={openSettings} />
+        <Welcome
+          dragging={dragging !== false}
+          onOpen={() => void chooseArchives()}
+          onNew={newArchive}
+          onSettings={openSettings}
+          onOpenAsFolder={folders ? () => void pickAndOpenAsFolders() : undefined}
+        />
       )}
       <JobsPanel />
 
@@ -348,6 +346,7 @@ export default function App() {
 
       <Palette open={palette} onOpenChange={setPalette} actions={actions} onCommand={onCommand} />
       <Prompts />
+      <FolderPrompts />
       <RecoveryKeyDialog />
       <ChangedPrompt />
       <RunPrompt />

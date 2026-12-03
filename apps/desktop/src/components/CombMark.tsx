@@ -13,6 +13,8 @@ export function markKind(command: string): MarkKind {
   switch (command) {
     case "archive.extract":
     case "stream.decompress":
+    // An archive opened as a folder: its files come out as they're read (docs/M18.md).
+    case "folder.open":
       return "extract";
     case "archive.create":
     case "archive.add":

@@ -166,10 +166,11 @@ pub fn gui_commands(engine: &Engine) -> Vec<GuiCommand> {
         .collect()
 }
 
-/// Explorer's menu is only on Windows, so elsewhere the palette leaves out `shell.*`, which
-/// would only fail there (docs/M6.md §8.3).
+/// Explorer's menu, and archives open as folders, are only on Windows, so elsewhere the palette
+/// leaves out `shell.*` and `folder.*`, which would only fail there (docs/M6.md §8.3,
+/// docs/M18.md decision 13).
 fn offered_here(name: &str, windows: bool) -> bool {
-    windows || !name.starts_with("shell.")
+    windows || !(name.starts_with("shell.") || name.starts_with("folder."))
 }
 
 #[cfg(test)]
@@ -189,13 +190,28 @@ mod tests {
         assert!(json["name"].is_string() && json["input_schema"].is_object());
         let shell = list.iter().any(|c| c.info.name.starts_with("shell."));
         assert_eq!(shell, cfg!(windows), "shell.* only on Windows");
+        // Off the GUI until docs/M18.md's provider is built, then on Windows only.
+        assert!(
+            cfg!(windows) || !list.iter().any(|c| c.info.name.starts_with("folder.")),
+            "folder.* only on Windows"
+        );
     }
 
     #[test]
-    fn explorers_commands_are_offered_on_windows_only() {
+    fn explorer_and_folder_commands_are_offered_on_windows_only() {
         assert!(offered_here("shell.status", true));
         assert!(!offered_here("shell.status", false));
         assert!(!offered_here("shell.install", false));
+        for folder in [
+            "folder.open",
+            "folder.list",
+            "folder.close",
+            "folder.status",
+            "folder.enable",
+        ] {
+            assert!(offered_here(folder, true), "{folder}");
+            assert!(!offered_here(folder, false), "{folder}");
+        }
         assert!(offered_here("archive.list", false));
         assert!(offered_here("settings.get", false));
     }

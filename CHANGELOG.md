@@ -95,6 +95,18 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   (`[shell] preview`). In the Microsoft Store copy the pane then says previews are turned off.
   `beezip shell status` lists the types it's on and those left to other apps.
 
+### Archives as folders
+
+- **Open an archive as a folder, on Windows, and any program can use it:** Explorer browses it,
+  Paint opens a picture from it, and a copy comes out as from any folder, while each file is
+  read from the archive only when something opens it. It's **Open as folder** in an archive's
+  toolbar, on the welcome screen and in Explorer's menu, and `beezip mount` on the command line.
+  The archive's files can't be changed there; files you add are your own, and closing the
+  folder asks whether to move, delete or keep them. An encrypted archive asks for its way in
+  once. It works through Windows' Projected File System, which BeeZip offers to turn on (Windows
+  asks for permission once); without it, BeeZip extracts a copy into the folder instead. The
+  welcome screen lists the open folders, with **Open** and **Close**.
+
 ### The desktop app
 
 - **A bigger icon.** BeeZip's comb cell now reaches the top and bottom of its square, as the

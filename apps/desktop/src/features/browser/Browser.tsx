@@ -1,6 +1,6 @@
 // One archive's view: breadcrumb and actions, folder tree, entry table, preview.
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, FolderSync, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, FolderSymlink, FolderSync, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
@@ -8,6 +8,7 @@ import type { EntryInfo } from "../../gen/commands";
 import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { startDrag } from "../../lib/drag";
 import { editBlocked, registerBrowser, type SelectionByPath } from "../../lib/edit";
+import { foldersHere, openTabAsFolder } from "../../lib/folders";
 import { archiveParent, describeError, formatSize, normalize } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
 import { openEntry } from "../../lib/opened";
@@ -331,6 +332,12 @@ export function Browser({ tab }: { tab: Tab }) {
           <Button onClick={() => testArchive(tab)} disabled={!ready} title="Test the archive's integrity">
             <ShieldCheck /> Test
           </Button>
+          {/* Windows only, and the archive as it is now, not an earlier version (docs/M18.md §4). */}
+          {foldersHere() && !earlier && (
+            <Button size="icon" onClick={() => void openTabAsFolder(tab)} disabled={!ready} aria-label="Open as folder" title="Open as folder: Explorer shows the archive's files, and any program can open them">
+              <FolderSymlink />
+            </Button>
+          )}
           <Button size="icon" onClick={() => show({ kind: "info", tab: tab.id })} disabled={!ready} aria-label="Archive info" title="Archive info">
             <Info />
           </Button>

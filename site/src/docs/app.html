@@ -1,11 +1,11 @@
-<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit, update and convert archives in BeeZip's desktop app, with a .bhive's versions, recovery data and Repair, its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
+<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit, update and convert archives in BeeZip's desktop app, open them as folders, with a .bhive's versions, recovery data and Repair, its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
 <h1>The desktop app</h1>
 <p class="lede">BeeZip's window opens archives in tabs, where you browse, preview, extract and edit them, and it packs files into new archives. This page goes through the window from top to bottom: opening and browsing, every dialog and its fields, the jobs panel, the command palette, settings and updates, and the keys that do each thing.</p>
 
 <h2 id="getting-around">Getting around</h2>
 
 <h3 id="welcome-screen">The welcome screen</h3>
-<p>With no archive open, BeeZip shows its welcome screen: <strong>Open archive…</strong>, <strong>New archive…</strong> and <strong>Settings</strong>, and a drop target. Drop an archive on it to browse it, or files and folders to pack them into a new archive.</p>
+<p>With no archive open, BeeZip shows its welcome screen: <strong>Open archive…</strong>, <strong>New archive…</strong> and <strong>Settings</strong>, and a drop target. Drop an archive on it to browse it, or files and folders to pack them into a new archive. On Windows it also has <strong>Open as folder…</strong>, and lists the archives open as folders (see <a href="#open-as-folder">Open as folder</a>).</p>
 
 <h3 id="tabs">Tabs</h3>
 <p>Each open archive has a tab along the top of the window. Hover a tab to see the archive's full path. Close a tab with its <strong>×</strong>, a middle-click, or <kbd>Ctrl</kbd>+<kbd>W</kbd>.</p>
@@ -252,6 +252,22 @@
 </ul>
 <p>BeeZip never drops entries on its own window.</p>
 
+<h2 id="open-as-folder">Open as folder</h2>
+<p>On Windows, <strong>Open as folder</strong> shows an archive as an ordinary folder that any program can use: Explorer browses it, Paint opens a picture from it, and a copy comes out as from any folder. Nothing is extracted first: each file is read from the archive when a program first opens it. It's in an archive's toolbar (the folder with an arrow, after <strong>Test</strong>), as <strong>Open as folder…</strong> on the welcome screen, in the <a href="#command-palette">command palette</a>, and in <a href="explorer.html">Explorer's menu</a>.</p>
+<ul>
+  <li><strong>Where it is:</strong> <code>%LOCALAPPDATA%\BeeZip\Open\<em>name</em></code>, named for the archive (<code>photos-2026.zip</code> opens as <code>photos-2026</code>), and it opens in Explorer. Opening an archive that's already open opens its folder again.</li>
+  <li><strong>The archive's files can't be changed</strong> there: changing, deleting or renaming them is refused. Files and folders you add are your own, to change as you like; they never go into the archive.</li>
+  <li><strong>Encrypted archives</strong> open with the password or key their tab already has, or ask for it once, as opening the archive does. BeeZip hands it to the folder's background process, which keeps it in memory only.</li>
+  <li><strong>What's left out:</strong> links inside the archive, names Windows can't hold and paths extraction refuses aren't shown. BeeZip says how many, for example "3 links and 2 names Windows can't hold aren't shown".</li>
+</ul>
+
+<h3 id="projfs">Windows' Projected File System</h3>
+<p>Folders work through Windows' Projected File System (ProjFS), an optional feature that's off until something turns it on. The first time, BeeZip asks: <strong>Turn on</strong> turns it on, and Windows asks for permission once. <strong>Extract instead</strong> extracts the archive into the folder: a copy, which takes the disk space, with its progress in the jobs panel. If Windows wants a restart before ProjFS works, or permission is refused, BeeZip offers the copy instead; where Windows has no ProjFS, folders are always copies. Once you choose a copy, BeeZip doesn't ask again until it next starts, and makes copies until ProjFS is on.</p>
+
+<h3 id="open-folders">Open folders, and Close</h3>
+<p>While any archive is open as a folder, the welcome screen lists them, each with <strong>Open</strong> (Explorer at the folder) and <strong>Close</strong>. The list is read again whenever BeeZip's window comes to the front, so it shows folders opened from Explorer too. <strong>Close</strong> is also on the folder's right-click menu in Explorer.</p>
+<p>Closing a folder removes it, a copy too. If you added files to it, BeeZip asks first, naming a few of them: <strong>Move them to…</strong> a folder you pick, <strong>Delete them</strong>, or <strong>Keep them in "<em>name</em> (added files)"</strong>, beside the folder. <strong>Cancel</strong> leaves the folder open. A folder left behind by a crash or a restart is removed the next time BeeZip starts or you sign in.</p>
+
 <h2 id="more-tools">Test, Info, Convert and more</h2>
 
 <h3 id="test">Test</h3>
@@ -329,7 +345,7 @@
 <h2 id="command-palette">The command palette</h2>
 <p><kbd>Ctrl</kbd>+<kbd>K</kbd>, or <strong>Commands</strong> in the tab strip, opens the command palette. Type to filter: every word you type must appear in an item. It lists two groups:</p>
 <ul>
-  <li><strong>BeeZip:</strong> the app's actions, named after the tab you're on: <strong>Open archive…</strong>, <strong>New archive…</strong>, <strong>Extract a.zip…</strong>, <strong>Test a.zip</strong>, <strong>Add files to a.zip…</strong>, <strong>Add a folder to a.zip…</strong>, <strong>Update a.zip from a folder…</strong>, <strong>Rename in a.zip</strong>, <strong>Delete selected from a.zip</strong>, <strong>Convert a.zip…</strong>, <strong>Info on a.zip</strong>, <strong>Name encoding for a.zip…</strong>; for a .bhive, <strong>Who can open a.bhive…</strong> (when it's encrypted), <strong>Sign a.bhive…</strong>, <strong>Add recovery data to a.bhive…</strong> and <strong>Repair a.bhive…</strong>; <strong>Close a.zip</strong>, <strong>Benchmark the codecs…</strong>, <strong>Settings…</strong>, <strong>Theme: System</strong>, <strong>Theme: Light</strong>, <strong>Theme: Dark</strong> and <strong>About BeeZip</strong>. An action that has a key shows it; one that can't run now is greyed, with the reason.</li>
+  <li><strong>BeeZip:</strong> the app's actions, named after the tab you're on: <strong>Open archive…</strong>, <strong>Open an archive as a folder…</strong> (Windows), <strong>New archive…</strong>, <strong>Extract a.zip…</strong>, <strong>Test a.zip</strong>, <strong>Open a.zip as a folder</strong> (Windows), <strong>Add files to a.zip…</strong>, <strong>Add a folder to a.zip…</strong>, <strong>Update a.zip from a folder…</strong>, <strong>Rename in a.zip</strong>, <strong>Delete selected from a.zip</strong>, <strong>Convert a.zip…</strong>, <strong>Info on a.zip</strong>, <strong>Name encoding for a.zip…</strong>; for a .bhive, <strong>Who can open a.bhive…</strong> (when it's encrypted), <strong>Sign a.bhive…</strong>, <strong>Add recovery data to a.bhive…</strong> and <strong>Repair a.bhive…</strong>; <strong>Close a.zip</strong>, <strong>Benchmark the codecs…</strong>, <strong>Settings…</strong>, <strong>Theme: System</strong>, <strong>Theme: Light</strong>, <strong>Theme: Dark</strong> and <strong>About BeeZip</strong>. An action that has a key shows it; one that can't run now is greyed, with the reason.</li>
   <li><strong>Commands:</strong> every BeeZip command, as the <a href="cli.html">command line</a> has them. A command with a dialog of its own opens it, and one that takes only an archive runs on the tab you're on. Any other gets a form built from its options, with <strong>Run</strong>.</li>
 </ul>
 
@@ -401,7 +417,7 @@
 <h2 id="linux-and-macos">On Linux and macOS</h2>
 <p>The app is the same on Linux and macOS, with these differences:</p>
 <ul>
-  <li><strong>No Explorer:</strong> there's no right-click menu, no job windows, and no dragging entries out to the file manager. Settings leaves out the Explorer menu and Job windows sections.</li>
+  <li><strong>No Explorer:</strong> there's no right-click menu, no job windows, no dragging entries out to the file manager, and no <a href="#open-as-folder">Open as folder</a>. Settings leaves out the Explorer menu and Job windows sections.</li>
   <li><strong>Opening archives:</strong> from the file manager's <em>Open With</em> on Linux, or Finder's <em>Open With</em> on macOS, for the archive types BeeZip registers. Opening another archive while BeeZip runs adds a tab to the running window, as on Windows.</li>
   <li><strong>Keys:</strong> on macOS, <kbd>⌘</kbd> works wherever this page says <kbd>Ctrl</kbd>.</li>
   <li><strong>Encryption:</strong> This PC, security keys and Windows Hello are Windows only, so Protection leaves them out. Certificates come from your Keychain on macOS and from files on Linux, where a <code>.pfx</code> must be turned into PEM files with <code>openssl pkcs12</code> first.</li>
