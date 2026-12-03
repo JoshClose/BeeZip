@@ -17,7 +17,8 @@
     waiver (docs/M12.md §14). A console alias needs SupportsMultipleInstances; the app stays one
     process, since a second BeeZip.exe hands its request to the first.
   - The menu is the same DLL the installer has, under its own class, the Store root: one verb
-    for files and one for folders, as in the sparse package.
+    for files and one for folders, as in the sparse package. A folder's background has "Close"
+    alone, under its own class too, the Store close (docs/M18.md §4).
   - The preview pane's handler is the installer's DLL too, under its own class, the Store
     preview (docs/M16.md §4.2). SystemSurrogate="PreviewHost" runs it in Windows' preview host,
     prevhost.exe, as the installer's runs; that attribute is the base com namespace's, since in
@@ -60,6 +61,7 @@
           <com:ComServer>
             <com:SurrogateServer DisplayName="BeeZip's Explorer menu">
               <com:Class Id="{{CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
+              <com:Class Id="{{CLOSE_CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -77,6 +79,9 @@
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
               <desktop5:Verb Id="BeeZip" Clsid="{{CLSID}}" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="BeeZipClose" Clsid="{{CLOSE_CLSID}}" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

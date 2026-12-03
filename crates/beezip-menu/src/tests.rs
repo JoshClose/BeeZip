@@ -272,6 +272,59 @@ fn open_folders_by_name() {
     assert!(!is_open_folder(&format!(r"{OPEN}\a"), &[String::new()]));
 }
 
+/// The installed copy's root, and the Store copy's two: the plain one, and where Windows keeps
+/// it in the package's folder (docs/M18.md S8).
+#[test]
+fn roots_for_each_copy() {
+    let local = r"C:\Users\me\AppData\Local";
+    let family = "CloseConsultingInc.BeeZip_x5m1y1n6e4ce4";
+    let store_root = format!(r"{local}\Packages\{family}\LocalCache\Local\BeeZip\Open");
+    assert_eq!(crate::open_roots(local, None), [OPEN]);
+    assert_eq!(crate::open_roots(&format!(r"{local}\"), Some("")), [OPEN]);
+    assert_eq!(
+        crate::open_roots(local, Some(family)),
+        [OPEN.to_owned(), store_root.clone()]
+    );
+    assert!(crate::open_roots("", Some(family)).is_empty());
+
+    // What each copy's menu offers, by where the folder is.
+    let installed = Settings {
+        open_roots: crate::open_roots(local, None),
+        ..Settings::default()
+    };
+    let store = Settings {
+        open_roots: crate::open_roots(local, Some(family)),
+        ..Settings::default()
+    };
+    let has_close = |path: &str, settings: &Settings| {
+        items(&menu(&[Selected::folder(path)], settings)).contains(&"close-folder")
+    };
+    for (path, by_installed, by_store) in [
+        (format!(r"{OPEN}\photos"), true, true),
+        (format!(r"{store_root}\photos"), false, true),
+        (format!(r"{store_root}\.state"), false, false),
+        (format!(r"{OPEN}\photos (added files)"), false, false),
+        (format!(r"{store_root}\photos (added files)"), false, false),
+        (format!(r"{OPEN}\photos\inner"), false, false),
+        (format!(r"{local}\BeeZip\photos"), false, false),
+        (r"C:\Users\me\Documents\photos".to_owned(), false, false),
+    ] {
+        assert_eq!(
+            has_close(&path, &installed),
+            by_installed,
+            "installed: {path}"
+        );
+        assert_eq!(has_close(&path, &store), by_store, "store: {path}");
+    }
+    // An archive is an archive wherever it is: Open as folder, never Close.
+    let zip = menu(
+        &[Selected::file(format!(r"{store_root}\photos\a.zip"))],
+        &store,
+    );
+    assert_eq!(items(&zip), ALL);
+    assert_eq!(zip[1].title, "Open as folder");
+}
+
 #[test]
 fn nothing_without_a_file_system_path() {
     assert!(menu(&[], &Settings::default()).is_empty());

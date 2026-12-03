@@ -240,6 +240,28 @@ pub fn is_open_folder(path: &str, roots: &[String]) -> bool {
         && roots.iter().any(|r| !r.is_empty() && norm(r) == parent)
 }
 
+/// Where archives open as folders, under `%LOCALAPPDATA%` (docs/M18.md §3.1).
+pub const OPEN_DIR: &str = r"BeeZip\Open";
+
+/// The roots for [`Settings::open_roots`], given `%LOCALAPPDATA%`: `<local>\BeeZip\Open`, and
+/// with a `family`, where Windows keeps that folder for a package whose writes it redirects (the
+/// Microsoft Store copy, when `%LOCALAPPDATA%\BeeZip` didn't exist before it):
+/// `<local>\Packages\<family>\LocalCache\Local\BeeZip\Open` (docs/M18.md S8). None without a
+/// `local`.
+pub fn open_roots(local: &str, family: Option<&str>) -> Vec<String> {
+    let local = local.trim_end_matches(['\\', '/']);
+    if local.is_empty() {
+        return Vec::new();
+    }
+    let mut roots = vec![format!(r"{local}\{OPEN_DIR}")];
+    if let Some(family) = family.filter(|f| !f.is_empty()) {
+        roots.push(format!(
+            r"{local}\Packages\{family}\LocalCache\Local\{OPEN_DIR}"
+        ));
+    }
+    roots
+}
+
 /// The visible entries for a selection, in order. Empty when BeeZip has nothing to offer: an
 /// empty selection, or an item without a file-system path.
 pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {

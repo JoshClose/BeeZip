@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! cargo run -p beezip-shell --example menu_dump -- [--invoke TITLE] [--wait MS] PATH…
+//! cargo run -p beezip-shell --example menu_dump -- --background [--invoke TITLE] FOLDER
 //! ```
 //!
 //! It asks the shell for the selection's `IContextMenu` (`IShellItemArray` → `BHID_SFUIObject`),
@@ -9,6 +10,10 @@
 //! submenu with `WM_INITMENUPOPUP`, and prints the tree: one item per line, submenus indented
 //! with " >" after their title, separators as `-----`. Packaged verbs are in it too, served from
 //! `DllHost.exe`, so the one tool checks both registrations.
+//!
+//! `--background` asks for a folder's background menu instead, the right-click on its empty
+//! space: the folder's `IShellFolder::CreateViewObject(IContextMenu)`, as a folder view asks.
+//! That is where "Close" is on a folder an archive is open as (docs/M18.md §4).
 //!
 //! `--invoke TITLE` then runs the item with that title (`&` accelerators ignored), as a click
 //! would, and keeps the thread's messages moving for `--wait` milliseconds (3000) so a handler
@@ -31,13 +36,13 @@ mod windows_main {
     use std::process::ExitCode;
     use std::time::{Duration, Instant};
 
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     use windows::Win32::UI::Shell::{
         BHID_SFUIObject, CMF_NORMAL, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBW,
-        IContextMenu, IContextMenu2, IContextMenu3, ILFree, IShellItemArray,
-        SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
+        IContextMenu, IContextMenu2, IContextMenu3, ILFree, IShellFolder, IShellItemArray,
+        SHBindToObject, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreatePopupMenu, DestroyMenu, DispatchMessageW, GetMenuItemCount, GetMenuItemInfoW, HMENU,
@@ -56,6 +61,7 @@ mod windows_main {
     struct Args {
         invoke: Option<String>,
         wait: Duration,
+        background: bool,
         paths: Vec<String>,
     }
 
@@ -63,12 +69,14 @@ mod windows_main {
         let mut out = Args {
             invoke: None,
             wait: Duration::from_millis(3000),
+            background: false,
             paths: Vec::new(),
         };
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--invoke" => out.invoke = Some(it.next().ok_or("--invoke takes a title")?),
+                "--background" => out.background = true,
                 "--wait" => {
                     let ms = it.next().ok_or("--wait takes milliseconds")?;
                     out.wait = Duration::from_millis(ms.parse().map_err(|_| "--wait: a number")?);
@@ -76,8 +84,12 @@ mod windows_main {
                 _ => out.paths.push(a),
             }
         }
-        if out.paths.is_empty() {
-            return Err("usage: menu_dump [--invoke TITLE] [--wait MS] PATH…".into());
+        if out.paths.is_empty() || (out.background && out.paths.len() != 1) {
+            return Err(concat!(
+                "usage: menu_dump [--invoke TITLE] [--wait MS] PATH…\n",
+                "       menu_dump --background [--invoke TITLE] [--wait MS] FOLDER"
+            )
+            .into());
         }
         Ok(out)
     }
@@ -108,9 +120,13 @@ mod windows_main {
     fn run(args: &Args) -> windows_core::Result<ExitCode> {
         // SAFETY: once, on this thread, before any COM call.
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
-        let array = shell_items(&args.paths)?;
-        // SAFETY: `array` is live; the shell returns the selection's context menu.
-        let menu: IContextMenu = unsafe { array.BindToHandler(None, &BHID_SFUIObject) }?;
+        let menu: IContextMenu = if args.background {
+            background(&args.paths[0])?
+        } else {
+            let array = shell_items(&args.paths)?;
+            // SAFETY: `array` is live; the shell returns the selection's context menu.
+            unsafe { array.BindToHandler(None, &BHID_SFUIObject) }?
+        };
         // SAFETY: plain calls on a menu this function owns until DestroyMenu.
         let hmenu = unsafe { CreatePopupMenu() }?;
         let hr = unsafe { menu.QueryContextMenu(hmenu, 0, FIRST, LAST, CMF_NORMAL) };
@@ -157,6 +173,21 @@ mod windows_main {
             unsafe { ILFree(Some(p.cast_const())) };
         }
         array
+    }
+
+    /// A folder's background menu: what its view shows for a right-click on empty space.
+    fn background(dir: &str) -> windows_core::Result<IContextMenu> {
+        let full = std::path::absolute(dir).unwrap_or_else(|_| dir.into());
+        let mut pidl = std::ptr::null_mut();
+        // SAFETY: `pidl` receives an ID list freed below, after the folder is bound.
+        unsafe { SHParseDisplayName(&HSTRING::from(full.as_os_str()), None, &mut pidl, 0, None) }?;
+        // SAFETY: `pidl` is the live ID list from above.
+        let folder: windows_core::Result<IShellFolder> =
+            unsafe { SHBindToObject(None, pidl, None) };
+        // SAFETY: allocated by SHParseDisplayName, freed once.
+        unsafe { ILFree(Some(pidl.cast_const())) };
+        // SAFETY: a live folder; a view asks this for its background's menu.
+        unsafe { folder?.CreateViewObject(HWND::default()) }
     }
 
     /// Prints `hmenu` from `depth`, opening submenus as Explorer does before showing them.

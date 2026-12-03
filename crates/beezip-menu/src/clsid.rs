@@ -4,7 +4,10 @@
 //! - the **modern root**, declared by the sparse package for the Windows 11 menu;
 //! - the **Store root**, declared by the Microsoft Store package for its menu on Windows 10 and 11
 //!   (docs/M12.md §2.1): served as the modern root is, but never by the installed copy's app;
-//! - **one per item**, used only when the classic menu isn't cascaded (`[shell] cascade = false`).
+//! - **one per item**, used when the classic menu isn't cascaded (`[shell] cascade = false`), and
+//!   for "Close" on an open folder's background, a verb of its own in the classic menu and the
+//!   sparse package (docs/M18.md §4);
+//! - the **Store close**, "Close" on an open folder's background in the Store package's menu.
 //!
 //! The preview handler's two classes live here too (docs/M16.md), though another DLL serves them.
 //!
@@ -20,6 +23,10 @@ pub const MODERN_ROOT: u128 = 0x03CB0FA0_5D6C_4547_9B65_956DE58D1AF2;
 /// The root of the Microsoft Store package's menu, served from that package's COM surrogate. Its
 /// own class, so the Store package and the sparse package never declare the same one.
 pub const STORE_ROOT: u128 = 0xE6ACE5B2_5C8B_4F4B_AB86_8A29BE5AAB16;
+/// The Microsoft Store package's "Close" on an open folder's background (docs/M18.md §4): the
+/// [`Item::CloseFolder`] command at the top level, served as the Store root is. Its own class, so
+/// the Store package never declares the one the sparse package declares for it.
+pub const STORE_CLOSE: u128 = 0xC26CBB3F_C744_4B2A_A246_EDAF7C71D0AB;
 
 /// The preview handler (docs/M16.md §3), in `beezip_preview_<version>.dll`, not the menu's DLL:
 /// registered under `HKCU\Software\Classes\CLSID` by `shell install` and run by Windows' preview
@@ -88,6 +95,7 @@ mod tests {
             CLASSIC_ROOT,
             MODERN_ROOT,
             STORE_ROOT,
+            STORE_CLOSE,
             PREVIEW,
             STORE_PREVIEW,
         ]);
@@ -102,6 +110,7 @@ mod tests {
             CLASSIC_ROOT,
             MODERN_ROOT,
             STORE_ROOT,
+            STORE_CLOSE,
             PREVIEW,
             STORE_PREVIEW,
         ] {

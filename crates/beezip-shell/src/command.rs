@@ -12,19 +12,28 @@
 //! does "Show more options" for the package. Windows 11's flyout draws no separator at all (§16,
 //! PR 4 item 14): it ignores that flag, drops an `ECF_ISSEPARATOR` item with an empty title, and
 //! shows one with a title as an ordinary row.
+//!
+//! "Close" on an open folder's background (docs/M18.md §4) is the item at the top level, in every
+//! menu. Its selection is the folder, and when Explorer hands over none, the folder its view
+//! shows, which the command's site knows ([`viewed_folder`]).
 
 use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
 
 use beezip_menu::{Entry, Item, Selected, clsid};
-use windows::Win32::Foundation::{E_INVALIDARG, E_NOTIMPL, E_POINTER, S_FALSE, S_OK};
+use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_NOTIMPL, E_POINTER, S_FALSE, S_OK};
 use windows::Win32::System::Com::{CoTaskMemFree, IBindCtx};
+use windows::Win32::System::Ole::{IObjectWithSite, IObjectWithSite_Impl};
 use windows::Win32::System::SystemServices::{SFGAO_FOLDER, SFGAO_STREAM};
 use windows::Win32::UI::Shell::{
     ECF_DEFAULT, ECF_HASSUBCOMMANDS, ECF_SEPARATORBEFORE, ECS_ENABLED, ECS_HIDDEN,
     IEnumExplorerCommand, IEnumExplorerCommand_Impl, IExplorerCommand, IExplorerCommand_Impl,
-    IShellItemArray, SHStrDupW, SIGDN_FILESYSPATH,
+    IFolderView, IShellBrowser, IShellItem, IShellItemArray, IUnknown_QueryService, SHStrDupW,
+    SID_STopLevelBrowser, SIGDN_FILESYSPATH,
 };
-use windows_core::{BOOL, GUID, HRESULT, HSTRING, PWSTR, Ref, Result, implement};
+use windows_core::{
+    BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, Ref, Result, implement,
+};
 
 use crate::guard::{Live, forced_panic, guard, guard_hr};
 use crate::settings::Settings;
@@ -65,15 +74,7 @@ pub fn selection(array: Option<&IShellItemArray>) -> Result<Vec<Selected>> {
     for i in 0..count {
         // SAFETY: as above; `i` is below the count it reported.
         let item = unsafe { array.GetItemAt(i) }?;
-        // SAFETY: `item` is live; `GetDisplayName` hands back a CoTaskMemAlloc'd string, read
-        // here and freed once.
-        let path = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }
-            .ok()
-            .and_then(|p| {
-                let s = unsafe { p.to_string() }.ok();
-                unsafe { CoTaskMemFree(Some(p.0.cast_const().cast())) };
-                s
-            });
+        let path = file_path(&item);
         // SAFETY: `item` is live.
         let attributes =
             unsafe { item.GetAttributes(SFGAO_FOLDER | SFGAO_STREAM) }.unwrap_or_default();
@@ -81,6 +82,36 @@ pub fn selection(array: Option<&IShellItemArray>) -> Result<Vec<Selected>> {
         out.push(Selected { path, folder });
     }
     Ok(out)
+}
+
+/// A shell item's file-system path, if it has one.
+fn file_path(item: &IShellItem) -> Option<String> {
+    // SAFETY: `item` is live; `GetDisplayName` hands back a CoTaskMemAlloc'd string, read here
+    // and freed once.
+    unsafe {
+        let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0.cast_const().cast()));
+        s
+    }
+}
+
+/// The folder the view around a menu shows, from the menu's site: its folder view, as Explorer
+/// offers it (`SID_SFolderView`, which is `IFolderView`'s own IID), or the active view of its
+/// top-level browser. On a folder's background a command may be handed no selection, so it asks
+/// the view instead.
+fn viewed_folder(site: &IUnknown) -> Option<String> {
+    // SAFETY: plain COM calls on a live site; each hands back an owned interface or fails.
+    let view: IFolderView = unsafe { IUnknown_QueryService(site, &IFolderView::IID) }
+        .ok()
+        .or_else(|| {
+            let browser: IShellBrowser =
+                unsafe { IUnknown_QueryService(site, &SID_STopLevelBrowser) }.ok()?;
+            unsafe { browser.QueryActiveShellView() }.ok()?.cast().ok()
+        })?;
+    // SAFETY: as above.
+    let folder: IShellItem = unsafe { view.GetFolder() }.ok()?;
+    file_path(&folder)
 }
 
 /// A string Explorer frees with `CoTaskMemFree`.
@@ -202,8 +233,9 @@ impl IExplorerCommand_Impl for Root_Impl {
     }
 }
 
-/// One item: a subcommand of the root, or a top-level verb when the classic menu isn't cascaded.
-#[implement(IExplorerCommand)]
+/// One item: a subcommand of the root, or a top-level verb: the classic menu's without the
+/// cascade, and "Close" on an open folder's background.
+#[implement(IExplorerCommand, IObjectWithSite)]
 pub struct ItemCommand {
     item: Item,
     /// The title and separator the root computed, for calls that come without a selection.
@@ -211,6 +243,9 @@ pub struct ItemCommand {
     /// A top-level verb, which shows BeeZip's icon.
     top_level: bool,
     settings: Settings,
+    /// For "Close" at the top level: the folder its site's view shows, read when the site is
+    /// set. The site itself isn't kept, so this object never holds Explorer's.
+    site_folder: RefCell<Option<String>>,
     _live: Live,
 }
 
@@ -221,6 +256,7 @@ impl ItemCommand {
             entry: Some(entry),
             top_level: false,
             settings,
+            site_folder: RefCell::new(None),
             _live: Live::new(),
         }
     }
@@ -231,8 +267,32 @@ impl ItemCommand {
             entry: None,
             top_level: true,
             settings,
+            site_folder: RefCell::new(None),
             _live: Live::new(),
         }
+    }
+
+    /// "Close" at the top level, which may be on a folder's background.
+    fn background_close(&self) -> bool {
+        self.top_level && self.item == Item::CloseFolder
+    }
+
+    /// The selection; for "Close" given none, the folder its site's view shows.
+    fn selected(&self, array: Option<&IShellItemArray>) -> Result<Vec<Selected>> {
+        let selected = selection(array)?;
+        if selected.is_empty()
+            && let Some(folder) = self.site_folder.borrow().clone()
+        {
+            return Ok(vec![Selected::folder(folder)]);
+        }
+        Ok(selected)
+    }
+
+    /// Whether the selection gets this item.
+    fn offered(&self, selected: &[Selected]) -> bool {
+        beezip_menu::menu(selected, &self.settings.menu())
+            .iter()
+            .any(|e| e.item == self.item)
     }
 }
 
@@ -241,7 +301,7 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
         guard("Item.GetTitle", || {
             let title = match (array.as_ref(), &self.entry) {
                 (None, Some(entry)) => entry.title.clone(),
-                (array, _) => beezip_menu::title(self.item, &selection(array)?),
+                (array, _) => beezip_menu::title(self.item, &self.selected(array)?),
             };
             log::line(|| {
                 format!(
@@ -275,11 +335,11 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
     fn GetState(&self, array: Ref<IShellItemArray>, _slow: BOOL) -> Result<u32> {
         guard("Item.GetState", || {
             let visible = match array.as_ref() {
+                Some(array) => self.offered(&self.selected(Some(array))?),
+                // "Close" on a background shows only for the folder its site's view shows.
+                None if self.background_close() => self.offered(&self.selected(None)?),
                 // The root already left out what its selection doesn't get.
                 None => true,
-                Some(array) => beezip_menu::menu(&selection(Some(array))?, &self.settings.menu())
-                    .iter()
-                    .any(|e| e.item == self.item),
             };
             log::line(|| {
                 format!(
@@ -295,7 +355,7 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
     fn Invoke(&self, array: Ref<IShellItemArray>, _bind: Ref<IBindCtx>) -> Result<()> {
         guard("Item.Invoke", || {
             forced_panic("Invoke", &self.settings);
-            let selection = selection(array.as_ref())?;
+            let selection = self.selected(array.as_ref())?;
             let paths: Option<Vec<_>> = selection.into_iter().map(|s| s.path).collect();
             let paths = paths.filter(|p| !p.is_empty()).ok_or(E_INVALIDARG)?;
             log::line(|| format!("Item.Invoke {} n={}", self.item.id(), paths.len()));
@@ -321,6 +381,30 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
 
     fn EnumSubCommands(&self) -> Result<IEnumExplorerCommand> {
         Err(E_NOTIMPL.into())
+    }
+}
+
+impl IObjectWithSite_Impl for ItemCommand_Impl {
+    fn SetSite(&self, site: Ref<IUnknown>) -> Result<()> {
+        guard("Item.SetSite", || {
+            // Only "Close" at the top level asks: it may be on a folder's background, with no
+            // selection. Asked once, here, so the site itself isn't kept.
+            if self.background_close() {
+                let folder = site.as_ref().and_then(viewed_folder);
+                log::line(|| format!("Item.SetSite {} -> {folder:?}", self.item.id()));
+                *self.site_folder.borrow_mut() = folder;
+            }
+            Ok(())
+        })
+    }
+
+    fn GetSite(&self, _riid: *const GUID, ppvsite: *mut *mut c_void) -> Result<()> {
+        if !ppvsite.is_null() {
+            // SAFETY: non-null, and COM's contract makes it writable.
+            unsafe { ppvsite.write(std::ptr::null_mut()) };
+        }
+        // The site isn't kept (SetSite), so there is none to give.
+        Err(E_FAIL.into())
     }
 }
 

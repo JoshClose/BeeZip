@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, bail};
-use beezip_menu::clsid;
+use beezip_menu::{Item, clsid};
 
 /// The development certificate's subject (`xtask dev-cert`), and the publisher of every package
 /// that certificate signs or that is never signed. A production certificate's packages are
@@ -47,12 +47,14 @@ pub fn manifest(root: &Path, version: &str, dll: &str, publisher: &str) -> anyho
     let path = root.join("packaging/windows/sparse/AppxManifest.xml");
     let template =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let class = clsid::braced(clsid::MODERN_ROOT);
+    let bare = |class: u128| clsid::braced(class).trim_matches(['{', '}']).to_owned();
     let text = template
         .replace("{{VERSION}}", &package_version(version)?)
         .replace("{{PUBLISHER}}", &xml_attribute(publisher))
         .replace("{{DLL}}", dll)
-        .replace("{{CLSID}}", class.trim_matches(['{', '}']));
+        .replace("{{CLSID}}", &bare(clsid::MODERN_ROOT))
+        // "Close" on an open folder's background (docs/M18.md §4): the item's own class.
+        .replace("{{CLOSE_CLSID}}", &bare(Item::CloseFolder.clsid()));
     if let Some(at) = text.find("{{") {
         bail!("{} has an unknown placeholder at byte {at}", path.display());
     }
@@ -193,6 +195,15 @@ mod tests {
             3,
             "the class and both verbs"
         );
+        // "Close" on an open folder's background: the close-folder item's class, from the same
+        // DLL, and the background's one verb.
+        assert!(text.contains(
+            r#"<com:Class Id="02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB" Path="beezip_shell_0.1.1.dll" ThreadingModel="STA" />"#
+        ));
+        assert!(text.contains(
+            "<desktop5:ItemType Type=\"Directory\\Background\">\n              <desktop5:Verb Id=\"BeeZipClose\" Clsid=\"02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB\" />"
+        ));
+        assert_eq!(text.matches("<desktop5:ItemType ").count(), 3);
         assert!(!text.contains("{{"));
     }
 }

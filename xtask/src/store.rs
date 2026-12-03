@@ -114,6 +114,7 @@ pub fn manifest(
         .replace("{{VERSION}}", &package_version(version)?)
         .replace("{{DLL}}", dll)
         .replace("{{CLSID}}", &bare(clsid::STORE_ROOT))
+        .replace("{{CLOSE_CLSID}}", &bare(clsid::STORE_CLOSE))
         .replace("{{PREVIEW_DLL}}", &crate::dist::preview_dll_name(version))
         .replace("{{PREVIEW_CLSID}}", &bare(clsid::STORE_PREVIEW))
         .replace("{{ASSOCIATIONS}}", &associations_xml(associations)?);
@@ -304,6 +305,19 @@ mod tests {
         assert!(
             !text.contains("03CB0FA0"),
             "never the sparse package's class"
+        );
+        // "Close" on an open folder's background (docs/M18.md §4): the Store close, in the
+        // menu's surrogate, and the background's one verb; never the class the sparse package
+        // declares for it.
+        assert!(text.contains(
+            r#"<com:Class Id="C26CBB3F-C744-4B2A-A246-EDAF7C71D0AB" Path="beezip_shell_0.7.0.dll" ThreadingModel="STA" />"#
+        ));
+        assert!(text.contains(
+            "<desktop5:ItemType Type=\"Directory\\Background\">\n              <desktop5:Verb Id=\"BeeZipClose\" Clsid=\"C26CBB3F-C744-4B2A-A246-EDAF7C71D0AB\" />"
+        ));
+        assert!(
+            !text.contains("02077C5F"),
+            "never the sparse package's Close"
         );
         // The preview (docs/M16.md §4.2): the Store's own class, in Windows' preview host, named
         // by every association, and never the installer's class.
