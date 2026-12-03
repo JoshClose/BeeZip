@@ -1,7 +1,7 @@
 // The settings page (docs/M4.md §7.4): config.toml's settings, each saved as it changes,
-// Explorer's menu, updates (docs/M6.md §8.2), and your keys (docs/M14.md §6). Off Windows it
-// leaves out Explorer's menu and its job windows, and on Linux the downloaded mark, which
-// nothing there sets (§8.3).
+// Explorer's menu, updates (docs/M6.md §8.2), your keys (docs/M14.md §6), and which app opens
+// archives (pre-1.0 item 9). Off Windows it leaves out Explorer's menu and its job windows, and
+// on Linux the downloaded mark, which nothing there sets (§8.3).
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FileCog, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import { startup } from "../../lib/startup";
 import { toastError } from "../../lib/toasts";
 import { ExplorerSettings } from "./ExplorerSettings";
 import { EDIT_OVERWRITE } from "../edit/AddDialog";
+import { DefaultAppSettings } from "./DefaultAppSettings";
 import { CheckSetting, ChoiceSetting, LevelSetting, NumberSetting, PathsSetting, Section, Segmented, Setting } from "./fields";
 import { KeysSettings } from "./KeysSettings";
 
@@ -350,6 +351,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               </Setting>
             </Section>
           )}
+
+          <DefaultAppSettings platform={platform} />
 
           {platform === "windows" && <ExplorerSettings shell={s.shell} errors={errors} save={save} />}
 

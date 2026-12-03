@@ -1,7 +1,9 @@
-// Shown with no archive open: open one, start a new one, or drop files.
+// Shown with no archive open: open one, start a new one, or drop files. An installed copy asks
+// here, once, whether it should open archives (DefaultAppCard).
 import { FilePlus2, FolderOpen, Settings } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
+import { DefaultAppCard } from "./DefaultAppCard";
 
 /** A honeycomb cell, the drop target's outline. */
 function Cell({ active }: { active: boolean }) {
@@ -59,6 +61,7 @@ export function Welcome({
           </Button>
         </div>
         <p className="text-[12px] text-muted">Ctrl+K lists every command.</p>
+        <DefaultAppCard />
       </div>
     </div>
   );

@@ -1267,6 +1267,53 @@ earlier_bytes: number,
 cut_short?: number, };
 
 /**
+ * Make BeeZip the app that opens archives. Windows lets each person choose for themselves, so
+ * there it opens BeeZip's page in Settings, where you pick BeeZip for each type you use. On
+ * macOS it asks the system for each type, which may ask you to confirm; on Linux it runs
+ * `xdg-mime default` for each type BeeZip's desktop entry lists. Only an installed copy can.
+ */
+export type AssociationsChooseInput = Record<symbol, never>;
+
+export type AssociationsChooseOutput = {
+/**
+ * The Settings page opened, on Windows.
+ */
+page: string | null,
+/**
+ * The types now BeeZip's: extensions on macOS, MIME types on Linux.
+ */
+set: Array<string>,
+/**
+ * What didn't work, in words.
+ */
+problems: Array<string>, };
+
+/**
+ * Show which app opens each archive type BeeZip opens, as the system says: on Windows its own
+ * lookup, which a double-click in Explorer gets. Also whether this copy offers to be that app
+ * (an installed copy, not a portable one), and on Windows the Settings page where it's chosen.
+ */
+export type AssociationsStatusInput = Record<symbol, never>;
+
+export type AssociationsStatusOutput = {
+/**
+ * Whether this copy offers to be the app for archives: an installed copy (the installer's or
+ * the Store's, the deb's or the rpm's, a Mac app), not a portable copy, an AppImage or a
+ * development build.
+ */
+offer: boolean,
+/**
+ * On Windows, the Settings page `associations.choose` opens: BeeZip's own on Windows 11 once
+ * the installer or the Store registered it, the Default apps page otherwise.
+ */
+page: string | null,
+/**
+ * Each type BeeZip opens here, sorted by extension, and what opens it now. Empty where the
+ * system can't say (macOS before 12, Linux without `xdg-mime`).
+ */
+types: Array<TypeOpener>, };
+
+/**
  * One codec at one level and thread count.
  */
 export type BenchCell = { codec: CodecName,
@@ -2236,6 +2283,11 @@ export type NamesConfig = {
 encoding: NameEncoding, };
 
 /**
+ * What opens a file type now.
+ */
+export type Opener = "beezip" | "asks" | "other";
+
+/**
  * Another copy of BeeZip whose menu Explorer shows beside this one's (docs/M12.md §4).
  */
 export type OtherCopy = { kind: OtherKind,
@@ -2898,6 +2950,19 @@ export type Theme = "system" | "light" | "dark";
 export type TrustName = "yours" | "contact" | "trusted" | "expired" | "revoked" | "unknown";
 
 /**
+ * One file type and what opens it.
+ */
+export type TypeOpener = {
+/**
+ * The extension, without its dot: `zip`.
+ */
+ext: string, opener: Opener,
+/**
+ * The other app's name, for `other`: "Windows Explorer", "BeeZip from the Microsoft Store".
+ */
+app: string | null, };
+
+/**
  * An answer to the Unlock prompt.
  */
 export type UnlockReply = { "way": "password", password: string, } | { "way": "recovery-key", key: string, } | { "way": "slot", slot: number, pin?: Secret, };
@@ -3124,6 +3189,19 @@ export type CommandMap = {
    * `archive.info` and `archive.verify` reads an earlier one.
    */
   "archive.versions": { input: ArchiveVersionsInput; output: ArchiveVersionsOutput };
+  /**
+   * Make BeeZip the app that opens archives. Windows lets each person choose for themselves, so
+   * there it opens BeeZip's page in Settings, where you pick BeeZip for each type you use. On
+   * macOS it asks the system for each type, which may ask you to confirm; on Linux it runs
+   * `xdg-mime default` for each type BeeZip's desktop entry lists. Only an installed copy can.
+   */
+  "associations.choose": { input: AssociationsChooseInput; output: AssociationsChooseOutput };
+  /**
+   * Show which app opens each archive type BeeZip opens, as the system says: on Windows its own
+   * lookup, which a double-click in Explorer gets. Also whether this copy offers to be that app
+   * (an installed copy, not a portable one), and on Windows the Settings page where it's chosen.
+   */
+  "associations.status": { input: AssociationsStatusInput; output: AssociationsStatusOutput };
   /**
    * Benchmark the codecs: compress and decompress a sample in memory with each codec at the
    * levels and thread counts of a grid, and report the size, the speed and the memory each way.
