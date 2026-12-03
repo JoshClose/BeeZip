@@ -500,7 +500,7 @@ pub(super) fn mend_part(
 
 /// One pass over every window of the part: the damaged data blocks rebuilt and the damaged
 /// recovery blocks computed again, and with `out`, written. `None` when a block that read
-/// before doesn't now.
+/// before doesn't now, or a rebuilt block can't be the one written.
 fn pass(
     plan: &Plan<'_>,
     covered: &Covered<'_>,
@@ -566,6 +566,21 @@ fn pass(
                     .collect();
                 let mut outs: Vec<&mut [u8]> = fresh.chunks_mut(wl).collect();
                 plan.engine.encode(&a.bad_recovery, &pairs, &mut outs);
+            }
+        }
+        // The last data block is padded with zeros, which aren't in the file: a rebuilt one with
+        // anything else there isn't the block that was written (blocks taken for good that
+        // aren't, as a fuzzer's checksums allow), and the part isn't mended.
+        let last = head.data_blocks() as u64 - 1;
+        let in_file = head.covered() - last * b;
+        for (&j, s) in a.bad_data.iter().zip(rebuilt[..e * wl].chunks(wl)) {
+            if u64::from(j) == last
+                && w0 + wl as u64 > in_file
+                && s[in_file.saturating_sub(w0) as usize..]
+                    .iter()
+                    .any(|&x| x != 0)
+            {
+                return Ok(None);
             }
         }
         for (x, s) in data_x.iter_mut().zip(rebuilt[..e * wl].chunks(wl)) {
