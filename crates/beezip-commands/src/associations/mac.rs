@@ -73,7 +73,7 @@ fn text(s: &AnyObject) -> Option<String> {
 fn url_path(url: &AnyObject) -> Option<PathBuf> {
     // SAFETY: `url` is an NSURL, whose path is an NSString, or nil.
     let path: Option<Retained<AnyObject>> = unsafe { msg_send![url, path] };
-    text(&path?).map(PathBuf::from)
+    text(&*path?).map(PathBuf::from)
 }
 
 /// The file URL of `path`.
@@ -99,7 +99,7 @@ fn content_type(ext: &str) -> Option<Retained<AnyObject>> {
 fn identifier(t: &AnyObject) -> Option<String> {
     // SAFETY: `t` is a UTType, whose identifier is an NSString.
     let id: Option<Retained<AnyObject>> = unsafe { msg_send![t, identifier] };
-    text(&id?)
+    text(&*id?)
 }
 
 /// The shared NSWorkspace, when it has macOS 12's methods for content types.
@@ -135,7 +135,7 @@ pub fn types() -> Vec<(String, (Opener, Option<String>))> {
                     // URL of the app that opens it, or nil.
                     let url: Option<Retained<AnyObject>> =
                         unsafe { msg_send![&*ws, URLForApplicationToOpenContentType: &*t] };
-                    url_path(&url?)
+                    url_path(&*url?)
                 });
                 let opener = classify_macos(app.as_deref(), me.as_deref());
                 (a.ext, opener)
