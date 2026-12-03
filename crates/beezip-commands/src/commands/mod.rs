@@ -168,7 +168,7 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ArchiveRepair>()
         // M17 (docs/M17.md §7).
         .register::<ArchiveRecoveryData>()
-        // M18 (docs/M18.md §4): hidden on every surface until PR 1 builds them.
+        // M18 (docs/M18.md §4).
         .register::<FolderOpen>()
         .register::<FolderList>()
         .register::<FolderClose>()

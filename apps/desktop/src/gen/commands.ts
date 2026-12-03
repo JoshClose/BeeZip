@@ -2280,7 +2280,8 @@ export type LeftOut = {
  */
 names: number,
 /**
- * Symbolic and hard links: left out in 1.0.
+ * Symbolic links: left out in 1.0. Hard links show their target's data, as extraction
+ * copies it.
  */
 links: number,
 /**

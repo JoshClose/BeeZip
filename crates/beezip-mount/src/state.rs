@@ -28,7 +28,8 @@ pub struct LeftOut {
     /// Names Windows can't hold as they are, once made safe as extraction makes them, that
     /// clash with another's: one differing only in case, or a file where a folder is.
     pub names: u64,
-    /// Symbolic and hard links: left out in 1.0.
+    /// Symbolic links: left out in 1.0. Hard links show their target's data, as extraction
+    /// copies it.
     pub links: u64,
     /// Entries extraction refuses: paths climbing out with `..`, absolute paths.
     pub unsafe_paths: u64,
@@ -65,6 +66,10 @@ pub struct State {
     /// A folder that never got there is removed by cleanup once its process has gone.
     pub ready: bool,
     pub left_out: LeftOut,
+    /// What the person has added, as the background process last counted it (at most once a
+    /// second); for an extracted copy, what was there when it was last listed.
+    #[serde(default)]
+    pub added: crate::Added,
 }
 
 impl State {
@@ -117,6 +122,7 @@ mod tests {
                 links: 978,
                 unsafe_paths: 0,
             },
+            added: crate::Added::default(),
         }
     }
 

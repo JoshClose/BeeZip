@@ -283,6 +283,9 @@ pub struct JobCtx {
     /// kept for that place opens it, and what unlocks it is kept there when the policy keeps
     /// ([`JobCtx::set_archive`]).
     archive: Option<Place>,
+    /// The secrets that opened the archive's slots, kept for a folder's background process
+    /// when the job asks ([`JobCtx::capture_way_in`], docs/M18.md §3.7).
+    captured: Option<Vec<beezip_mount::Kept>>,
 }
 
 impl JobCtx {
@@ -322,6 +325,7 @@ impl JobCtx {
             made_this_pc: Vec::new(),
             unlocks,
             archive: None,
+            captured: None,
         }
     }
 
@@ -617,6 +621,14 @@ impl JobCtx {
             || path.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
+        // Its folder's background process holds it open without write sharing (docs/M18.md
+        // §3.2): say so, rather than fail on a sharing violation.
+        if open_as_folder(path) {
+            return Err(CmdError::new(
+                ErrorCode::Conflict,
+                format!("{name} is open as a folder. Close the folder first."),
+            ));
+        }
         let cancel = self.cancel.clone();
         self.locks
             .acquire(path, &|| cancel.is_cancelled(), &mut || {
@@ -677,6 +689,21 @@ impl JobCtx {
     /// the config it started with.
     pub(crate) fn replace_config(&self, config: Config) {
         self.live.replace(config);
+    }
+
+    /// From here on, keeps what opens an encrypted archive's slots, for [`JobCtx::way_in`].
+    pub fn capture_way_in(&mut self) {
+        self.captured = Some(Vec::new());
+    }
+
+    /// What opened the archive this job opened, for a folder's background process: the
+    /// password given or typed, and the secrets that opened its slots since
+    /// [`JobCtx::capture_way_in`] (docs/M18.md §3.7).
+    pub fn way_in(&mut self) -> beezip_mount::WayIn {
+        beezip_mount::WayIn {
+            password: self.password.clone().map(zeroize::Zeroizing::new),
+            kept: self.captured.take().unwrap_or_default(),
+        }
     }
 
     /// The password the input gave, tried before anyone is asked.
@@ -928,6 +955,12 @@ impl beezip_core::Ctx for JobCtx {
     /// desktop's tabs and their drags). A job that only takes keeps nothing: no slot, and no
     /// path for a slot kept elsewhere.
     fn keep_secret(&mut self, slot: &SlotView<'_>, secret: &SlotSecret) {
+        if let Some(captured) = &mut self.captured {
+            captured.push(beezip_mount::Kept {
+                slot: slot.kept_id(),
+                secret: secret.clone(),
+            });
+        }
         if self.policy.kept_unlocks.keeps()
             && let Some(at) = &self.archive
         {
@@ -958,6 +991,15 @@ impl beezip_core::Ctx for JobCtx {
         );
         self.ask_overwrite(entry.to_owned(), Some(name))
     }
+}
+
+/// Whether `archive` is open as a folder through ProjFS, whose background process holds it.
+fn open_as_folder(archive: &Path) -> bool {
+    beezip_mount::Folders::user()
+        .and_then(|f| f.open_for(archive))
+        .ok()
+        .flatten()
+        .is_some_and(|s| s.mode == beezip_mount::FolderMode::Projfs)
 }
 
 impl JobCtx {
