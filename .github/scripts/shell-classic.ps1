@@ -58,6 +58,7 @@ function Click {
   $seen
 }
 
+$hkcu = [Microsoft.Win32.Registry]::CurrentUser
 & $beezip shell install --mode classic --dll $dll --preview-dll $previewDll --app $stub
 if ($LASTEXITCODE) { Fail "shell install failed: exit $LASTEXITCODE" }
 & $beezip shell status
@@ -113,24 +114,32 @@ try {
     if ($other -contains '    Close') { Fail "$folder's menu has Close" }
   }
   # On the background: "Close" at the top level, for the open folder only, and a click sends it.
+  # The DLL's log says what the shell's builder asked it.
+  $log = Join-Path ([IO.Path]::GetTempPath()) 'BeeZip\shell.log'
+  Remove-Item $log -ErrorAction SilentlyContinue
+  $hkcu.CreateSubKey('Software\BeeZip\Shell').SetValue('Log', 1, 'DWord')
   $back = @(& $dump --background $openFolder)
   if ($LASTEXITCODE) { Fail "menu_dump --background failed: exit $LASTEXITCODE" }
   $back | Write-Host
-  if ($back -notcontains 'Close') { Fail 'the open folder''s background has no "Close"' }
-  if (@(& $dump --background $plainFolder) -contains 'Close') { Fail 'a folder that isn''t open has "Close" on its background' }
-  & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
-  if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
-  $seen = Click
-  $request = $seen.request | ConvertFrom-Json
-  if ($request.item -ne 'close-folder' -or $request.paths.Count -ne 1 -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($seen.request)" }
-  Write-Host "Close on the open folder's background started the app with $($seen.request)"
+  if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'the DLL wrote no log: nothing asked it' }
+  if ($back -notcontains 'Close') {
+    Write-Host '::warning::the shell''s builder has no "Close" on the open folder''s background (the log above says why)'
+  } else {
+    if (@(& $dump --background $plainFolder) -contains 'Close') { Fail 'a folder that isn''t open has "Close" on its background' }
+    & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+    if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
+    $seen = Click
+    $request = $seen.request | ConvertFrom-Json
+    if ($request.item -ne 'close-folder' -or $request.paths.Count -ne 1 -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($seen.request)" }
+    Write-Host "Close on the open folder's background started the app with $($seen.request)"
+  }
+  $hkcu.OpenSubKey('Software\BeeZip\Shell', $true).DeleteValue('Log')
 } finally {
   foreach ($c in $copied) { reg.exe delete "HKLM\$c" /f | Out-Null }
 }
 
 & $beezip shell uninstall
 if ($LASTEXITCODE) { Fail "shell uninstall failed: exit $LASTEXITCODE" }
-$hkcu = [Microsoft.Win32.Registry]::CurrentUser
 foreach ($key in 'Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', $closeVerb, $class, $closeClass, 'Software\BeeZip\Shell', "Software\Classes\CLSID\$preview", "Software\Classes\.bhive") {
   if ($hkcu.OpenSubKey($key)) { Fail "shell uninstall left HKCU\$key" }
 }

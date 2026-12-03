@@ -174,8 +174,13 @@ if ($menu -notcontains 'BeeZip >') {
 $open = Join-Path $dir 'Open'
 $openFolder = Join-Path $open 'photos'
 New-Item -ItemType Directory -Force $openFolder | Out-Null
+$log = Join-Path ([IO.Path]::GetTempPath()) 'BeeZip\shell.log'
+Remove-Item $log -ErrorAction SilentlyContinue
+$hkcu.CreateSubKey('Software\BeeZip\Shell').SetValue('Log', 1, 'DWord')
 $back = @(& $dump --background $openFolder)
 if ($LASTEXITCODE) { Fail "menu_dump --background failed: exit $LASTEXITCODE" }
+$hkcu.OpenSubKey('Software\BeeZip\Shell', $true).DeleteValue('Log')
+if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'the DLL wrote no log: nothing asked it' }
 if ($back -notcontains 'Close') {
   $back | Write-Host
   Write-Host "::warning::menu_dump doesn't list the package's verbs on a folder's background, so Close there is checked by hand"

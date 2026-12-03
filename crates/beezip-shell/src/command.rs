@@ -334,16 +334,20 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
 
     fn GetState(&self, array: Ref<IShellItemArray>, _slow: BOOL) -> Result<u32> {
         guard("Item.GetState", || {
-            let visible = match array.as_ref() {
-                Some(array) => self.offered(&self.selected(Some(array))?),
-                // "Close" on a background shows only for the folder its site's view shows.
-                None if self.background_close() => self.offered(&self.selected(None)?),
-                // The root already left out what its selection doesn't get.
-                None => true,
+            // Without a selection, the root already left out what its selection doesn't get;
+            // but "Close" on a background shows only for the folder its site's view shows.
+            let selected = if array.is_null() && !self.background_close() {
+                None
+            } else {
+                Some(self.selected(array.as_ref())?)
             };
+            let visible = selected.as_deref().is_none_or(|s| self.offered(s));
             log::line(|| {
+                let paths: Option<Vec<_>> = selected
+                    .as_ref()
+                    .map(|s| s.iter().map(|s| s.path.clone()).collect());
                 format!(
-                    "Item.GetState {} array={} -> {visible}",
+                    "Item.GetState {} array={} selected={paths:?} -> {visible}",
                     self.item.id(),
                     !array.is_null()
                 )
