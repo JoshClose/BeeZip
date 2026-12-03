@@ -17,6 +17,8 @@ use crate::{
     source::Source, time::from_unix,
 };
 
+mod cache;
+
 /// A reader and the folder its file is in, which goes when the reader does.
 struct Opened {
     r: BhiveReader,

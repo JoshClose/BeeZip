@@ -131,6 +131,10 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   or renamed and added again, takes no space, also when it's added later.
 - **A comment.** `beezip create --comment` and `beezip add --comment` give a `.bhive` a comment
   (an empty one clears it), and `beezip info` shows it. Edits and conversions keep it.
+- **Testing and extracting a big `.bhive` take a fraction of the memory.** Each block of the
+  archive is let go as soon as the last file that needs it is done, instead of being kept until
+  memory runs short: a 2.5 GB archive that took about 2 GB of memory to test or extract now
+  takes about 250 MB, and is no slower.
 - BeeZip 0.8 and 0.9 open these archives as before; they don't check the hashes or show the
   comment.
 
