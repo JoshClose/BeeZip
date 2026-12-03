@@ -20,6 +20,7 @@ pub(crate) mod archive_test;
 mod archive_update;
 mod archive_verify;
 mod archive_versions;
+mod associations;
 mod bench_run;
 mod certificates_list;
 mod cli_line;
@@ -79,6 +80,10 @@ pub use archive_update::{ArchiveUpdate, ArchiveUpdateInput, CompareName};
 pub use archive_verify::{ArchiveVerify, ArchiveVerifyInput};
 pub use archive_versions::{
     ArchiveVersions, ArchiveVersionsInput, ArchiveVersionsOutput, VersionInfo,
+};
+pub use associations::{
+    AssociationsChoose, AssociationsChooseInput, AssociationsChooseOutput, AssociationsStatus,
+    AssociationsStatusInput, AssociationsStatusOutput, Opener, TypeOpener,
 };
 pub use bench_run::{
     BenchCell, BenchCellSpec, BenchGrid, BenchGridName, BenchRun, BenchRunInput, BenchRunOutput,
@@ -150,6 +155,9 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ShellStatus>()
         .register::<ShellInstall>()
         .register::<ShellUninstall>()
+        // Pre-1.0 item 9: which app opens archives, and choosing BeeZip.
+        .register::<AssociationsStatus>()
+        .register::<AssociationsChoose>()
         // M14 (docs/M14.md §10): hidden on every surface until wave 1 builds them.
         .register::<ArchiveProtection>()
         .register::<ArchiveProtect>()
@@ -168,7 +176,7 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ArchiveRepair>()
         // M17 (docs/M17.md §7).
         .register::<ArchiveRecoveryData>()
-        // M18 (docs/M18.md §4): hidden on every surface until PR 1 builds them.
+        // M18 (docs/M18.md §4).
         .register::<FolderOpen>()
         .register::<FolderList>()
         .register::<FolderClose>()

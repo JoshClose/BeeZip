@@ -166,9 +166,9 @@ pub fn gui_commands(engine: &Engine) -> Vec<GuiCommand> {
         .collect()
 }
 
-/// Explorer's menu, and archives open as folders, are only on Windows, so elsewhere the palette
-/// leaves out `shell.*` and `folder.*`, which would only fail there (docs/M6.md §8.3,
-/// docs/M18.md decision 13).
+/// Explorer's menu and archives opened as folders are only on Windows, so elsewhere the
+/// palette leaves out `shell.*` and `folder.*`, which would only fail there (docs/M6.md §8.3,
+/// docs/M18.md §8.13).
 fn offered_here(name: &str, windows: bool) -> bool {
     windows || !(name.starts_with("shell.") || name.starts_with("folder."))
 }

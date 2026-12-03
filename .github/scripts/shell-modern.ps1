@@ -8,6 +8,9 @@
 # lookup (AssocQueryString) must find BeeZip's preview class for .zip, .7z and .bhive, whose
 # default apps are Windows' folders or BeeZip, and its DLL must be there; once uninstalled, no
 # class, type key, list entry or DLL of it may be left.
+# BeeZip's capabilities too (pre-1.0 item 9): once installed, they and RegisteredApplications
+# name BeeZip's types, and `associations status` gives BeeZip's own page in Settings; once
+# uninstalled, neither is left.
 #
 # The runner is Windows Server, whose build (26100) is Windows 11's. If it can't register the
 # package at all, the step says why and stops there, as a warning (§16 records what CI showed).
@@ -60,6 +63,32 @@ foreach ($ext in $types) {
   if ($count -ne 5) { Fail "$file has $count images, not 5" }
 }
 Write-Host "each file type has its own icon: $($types -join ', ') checked"
+
+# BeeZip's capabilities, which give it its own page in Windows' Settings (pre-1.0 item 9): its
+# name and icon, each type's class, and its entry under RegisteredApplications. Then what
+# `associations status` makes of them: that page, and .bhive, which no other app takes, opening
+# with this copy by Windows' own lookup.
+$capsKey = 'Software\BeeZip\Capabilities'
+$caps = $hkcu.OpenSubKey($capsKey)
+if (-not $caps) { Fail "the install has no HKCU\$capsKey" }
+if ($caps.GetValue('ApplicationName') -ne 'BeeZip') { Fail "the capabilities' name is '$($caps.GetValue('ApplicationName'))'" }
+$appIcon = "`"$(Join-Path $dir 'BeeZip.exe')`",0"
+if ($caps.GetValue('ApplicationIcon') -ne $appIcon) { Fail "the capabilities' icon is '$($caps.GetValue('ApplicationIcon'))', not $appIcon" }
+$fileAssociations = $caps.OpenSubKey('FileAssociations')
+if (-not $fileAssociations -or $fileAssociations.ValueCount -lt 40) { Fail "the capabilities list $(if ($fileAssociations) { $fileAssociations.ValueCount } else { 'no' }) file types" }
+foreach ($ext in $types) {
+  if ($fileAssociations.GetValue(".$ext") -ne "BeeZip.$ext") { Fail "the capabilities give .$ext '$($fileAssociations.GetValue(".$ext"))', not BeeZip.$ext" }
+}
+$registered = $hkcu.OpenSubKey('Software\RegisteredApplications')
+if (-not $registered -or $registered.GetValue('BeeZip') -ne $capsKey) { Fail "RegisteredApplications doesn't name $capsKey for BeeZip" }
+$assoc = & $beezip --output json associations status | ConvertFrom-Json
+if ($LASTEXITCODE) { Fail "associations status failed: exit $LASTEXITCODE" }
+& $beezip associations status
+if ($assoc.page -ne 'ms-settings:defaultapps?registeredAppUser=BeeZip') { Fail "associations status opens '$($assoc.page)', not BeeZip's own page" }
+$bhive = @($assoc.types | Where-Object { $_.ext -eq 'bhive' })
+if ($bhive.Count -ne 1 -or $bhive[0].opener -ne 'beezip') { Fail ".bhive opens with $($bhive | ConvertTo-Json -Compress), not this BeeZip" }
+Write-Host "BeeZip's capabilities list $($fileAssociations.ValueCount) types; Settings has its page, and .bhive opens with it"
+
 $status = & $beezip --output json shell status | ConvertFrom-Json
 if ($LASTEXITCODE) { Fail "shell status failed: exit $LASTEXITCODE" }
 & $beezip shell status
@@ -138,9 +167,11 @@ foreach ($i in 1..60) { if (-not (Test-Path $beezip)) { break }; Start-Sleep -Mi
 $saved = $env:PSModulePath; $env:PSModulePath = $null
 try { $left = powershell.exe -NoProfile -Command '(Get-AppxPackage -Name BeeZip).PackageFullName' } finally { $env:PSModulePath = $saved }
 if ($left) { Fail "the uninstaller left the package $left" }
-foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell', "Software\Classes\CLSID\$preview") + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
+foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell', $capsKey, 'Software\BeeZip', "Software\Classes\CLSID\$preview") + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
   if ($hkcu.OpenSubKey($key)) { Fail "the uninstaller left HKCU\$key" }
 }
+$registered = $hkcu.OpenSubKey('Software\RegisteredApplications')
+if ($registered -and $null -ne $registered.GetValue('BeeZip')) { Fail 'the uninstaller left BeeZip under RegisteredApplications' }
 # No type keeps BeeZip's preview, nor its own key once BeeZip's association has gone with it.
 $classes = $hkcu.OpenSubKey('Software\Classes')
 $ours = @($classes.GetSubKeyNames() | Where-Object { $_.StartsWith('.') } | Where-Object {

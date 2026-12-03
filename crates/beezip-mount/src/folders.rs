@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use beezip_core::{Error, Result, safefs::sanitize::sanitize};
 use serde::{Deserialize, Serialize};
 
-use crate::{ADDED_SUFFIX, FolderMode, LeftOut, ROOT_ENV, STATE_DIR, State, WayIn, unavailable};
+#[cfg(not(windows))]
+use crate::unavailable;
+use crate::{ADDED_SUFFIX, FolderMode, LeftOut, ROOT_ENV, STATE_DIR, State, WayIn};
 
 /// The folder root and the folders in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,7 +143,14 @@ pub struct Copying {
     folders: Folders,
     state: State,
     finished: bool,
+    /// Its close event, held while it is made, so cleanup sees it as running.
+    _guard: Option<Guard>,
 }
+
+#[cfg(windows)]
+type Guard = crate::win::sys::CloseEvent;
+#[cfg(not(windows))]
+type Guard = ();
 
 impl Copying {
     /// Where to extract to.
@@ -158,6 +167,11 @@ impl Copying {
     /// # Errors
     /// If the state file can't be written; the folder is removed then.
     pub fn finish(mut self, left_out: LeftOut) -> Result<OpenFolder> {
+        // What the copy holds now, to tell the person's own files from it later.
+        let mut list = list_paths(&self.state.folder).join("\n");
+        list.push('\n');
+        let path = self.folders.files_list_path(&self.state.name);
+        std::fs::write(&path, list).map_err(|e| Error::io(path.display(), &e))?;
         self.state.ready = true;
         self.state.left_out = left_out;
         self.folders.write_state(&self.state)?;
@@ -169,7 +183,9 @@ impl Copying {
 impl Drop for Copying {
     fn drop(&mut self) {
         if !self.finished {
-            let _ = std::fs::remove_dir_all(&self.state.folder);
+            if self.state.folder.exists() {
+                let _ = remove_tree(&self.state.folder);
+            }
             let _ = self.folders.remove_state(&self.state.name);
         }
     }
@@ -286,12 +302,17 @@ impl Folders {
         })
     }
 
-    /// Removes `name`'s state file and spool. One that isn't there is fine.
+    /// Removes `name`'s state file, spool and list of a copy's files. One that isn't there is
+    /// fine.
     ///
     /// # Errors
     /// When one is there and can't be removed.
     pub fn remove_state(&self, name: &str) -> Result<()> {
-        for path in [self.state_file(name), self.spool_file(name)] {
+        for path in [
+            self.spool_file(name),
+            self.files_list_path(name),
+            self.state_file(name),
+        ] {
             match std::fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -341,14 +362,59 @@ impl Folders {
         }))
     }
 
+    /// Whether the folder a state file describes is open: its background process runs, or it
+    /// is an extracted copy that is complete or still being made.
+    pub fn is_open(&self, state: &State) -> bool {
+        match state.mode {
+            FolderMode::Projfs => running(&state.id),
+            FolderMode::Extracted => state.ready || running(&state.id),
+        }
+    }
+
     /// The open folders, by name: those whose background process runs, and extracted copies.
     /// With `added`, each with what the person added to it.
     ///
     /// # Errors
-    /// Not built yet.
+    /// When the state folder can't be listed.
     pub fn list(&self, added: bool) -> Result<Vec<OpenFolder>> {
-        let _ = added;
-        Err(unavailable("Listing open folders"))
+        let mut out = Vec::new();
+        for state in self.states()? {
+            if !self.is_open(&state) {
+                continue;
+            }
+            let mut folder = OpenFolder::from_state(&state);
+            if added {
+                folder.added = Some(self.added(&state));
+            }
+            out.push(folder);
+        }
+        Ok(out)
+    }
+
+    /// What the person added to a folder: as its background process last counted it while it
+    /// runs (at most a second old), else found on disk.
+    pub fn added(&self, state: &State) -> Added {
+        match state.mode {
+            FolderMode::Projfs if running(&state.id) => state.added.clone(),
+            FolderMode::Projfs => summary(&state.folder, &added_projfs(&state.folder)),
+            FolderMode::Extracted => {
+                let top = added_in_copy(&state.folder, &self.files_list(&state.name));
+                summary(&state.folder, &top)
+            }
+        }
+    }
+
+    /// The open folder showing `archive`, if there is one.
+    ///
+    /// # Errors
+    /// As [`Folders::states`].
+    pub fn open_for(&self, archive: &Path) -> Result<Option<State>> {
+        let canonical = std::fs::canonicalize(archive).ok();
+        Ok(self.states()?.into_iter().find(|s| {
+            (same_path(&s.archive, archive)
+                || (canonical.is_some() && std::fs::canonicalize(&s.archive).ok() == canonical))
+                && self.is_open(s)
+        }))
     }
 
     /// Opens `request.archive` as a folder: starts its background process, which makes the
@@ -357,20 +423,168 @@ impl Folders {
     ///
     /// # Errors
     /// `BackendUnavailable` when ProjFS is off ([`crate::status`]); what opening the archive
-    /// failed with in the background process. Not built yet.
+    /// failed with in the background process.
     pub fn open(&self, request: &OpenRequest) -> Result<OpenedFolder> {
-        let _ = request;
-        Err(unavailable("Opening an archive as a folder"))
+        self.open_with(request, &|| false)
+    }
+
+    /// [`Folders::open`], giving up, and stopping the background process, once `cancelled`
+    /// says so.
+    ///
+    /// # Errors
+    /// As [`Folders::open`]; `Cancelled`.
+    pub fn open_with(
+        &self,
+        request: &OpenRequest,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<OpenedFolder> {
+        let archive =
+            std::path::absolute(&request.archive).unwrap_or_else(|_| request.archive.clone());
+        let _ = self.cleanup();
+        if let Some(state) = self.open_for(&archive)? {
+            return Ok(OpenedFolder {
+                folder: OpenFolder::from_state(&state),
+                already_open: true,
+            });
+        }
+        #[cfg(windows)]
+        {
+            let status = crate::projfs::status_now();
+            if status.projfs != crate::ProjFs::On {
+                return Err(Error::new(
+                    beezip_core::ErrorKind::BackendUnavailable,
+                    format!(
+                        "Windows' Projected File System is off{}; `folder.enable` turns it on, or \
+                         `extract` makes a copy",
+                        status.detail.map(|d| format!(" ({d})")).unwrap_or_default()
+                    ),
+                ));
+            }
+            self.start_background(&archive, request, cancelled)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = cancelled;
+            Err(unavailable("Opening an archive as a folder"))
+        }
+    }
+
+    #[cfg(windows)]
+    fn start_background(
+        &self,
+        archive: &Path,
+        request: &OpenRequest,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<OpenedFolder> {
+        use std::io::{BufRead, Write};
+
+        std::fs::create_dir_all(&self.root).map_err(|e| Error::io(self.root.display(), &e))?;
+        let root_env = (!self.real).then_some(self.root.as_path());
+        let mut child =
+            crate::win::sys::spawn_background(&request.program, archive, &self.root, root_env)
+                .map_err(|e| Error::io(request.program.display(), &e))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let line = request.way_in.to_line();
+            let _ = stdin.write_all(line.as_bytes());
+        }
+        let stdout = child.stdout.take();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            if let Some(out) = stdout {
+                let _ = std::io::BufReader::new(out).read_line(&mut line);
+            }
+            let _ = tx.send(line);
+        });
+        let line = loop {
+            match rx.recv_timeout(std::time::Duration::from_millis(200)) {
+                Ok(line) => break line,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) if cancelled() => {
+                    child.kill();
+                    child.wait();
+                    let _ = self.cleanup();
+                    return Err(Error::cancelled());
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break String::new(),
+            }
+        };
+        if line.trim().is_empty() {
+            let status = child.wait();
+            let _ = self.cleanup();
+            return Err(Error::new(
+                beezip_core::ErrorKind::Io,
+                format!(
+                    "the folder's background process stopped before the folder was there (exit \
+                     code {})",
+                    status.map_or_else(|| "unknown".to_owned(), |c| c.to_string())
+                ),
+            ));
+        }
+        match crate::Report::parse(&line) {
+            Ok(crate::Report::Ready(folder)) => Ok(OpenedFolder {
+                folder,
+                already_open: false,
+            }),
+            Ok(crate::Report::Failed(e)) => {
+                child.wait();
+                Err(e)
+            }
+            Err(why) => {
+                child.kill();
+                child.wait();
+                let _ = self.cleanup();
+                Err(Error::new(beezip_core::ErrorKind::Io, why))
+            }
+        }
     }
 
     /// Starts an extracted copy of `archive` (§3.3): a new folder and its state. The caller
     /// extracts into [`Copying::path`] with its own progress, then calls [`Copying::finish`].
     ///
     /// # Errors
-    /// Not built yet.
+    /// When the folder or its state can't be made; off Windows.
     pub fn begin_copy(&self, archive: &Path) -> Result<Copying> {
-        let _ = archive;
-        Err(unavailable("Extracting an archive into its folder"))
+        #[cfg(windows)]
+        {
+            let archive = std::path::absolute(archive).unwrap_or_else(|_| archive.to_path_buf());
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            // The event first: while the copy is made, cleanup sees it as running.
+            let event = crate::win::sys::CloseEvent::create(&id)?;
+            let name = self.free_name(&archive);
+            let folder = self.folder(&name);
+            let mut state = State {
+                version: crate::STATE_VERSION,
+                name: name.clone(),
+                archive,
+                folder: folder.clone(),
+                mode: FolderMode::Extracted,
+                id,
+                pid: std::process::id(),
+                started: beezip_core::time::rfc3339(std::time::SystemTime::now()),
+                ready: false,
+                left_out: LeftOut::default(),
+                added: Added::default(),
+            };
+            self.write_state(&state)?;
+            let mut copying = Copying {
+                folders: self.clone(),
+                state: state.clone(),
+                finished: false,
+                _guard: Some(event),
+            };
+            std::fs::create_dir(&folder).map_err(|e| Error::io(folder.display(), &e))?;
+            crate::win::sys::mark_not_indexed(&folder);
+            state.folder = crate::win::sys::final_path(&folder);
+            self.write_state(&state)?;
+            copying.state = state;
+            Ok(copying)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = archive;
+            Err(unavailable("Extracting an archive into its folder"))
+        }
     }
 
     /// Closes the folder `which` names ([`Folders::find`]): asks its background process to stop
@@ -379,10 +593,38 @@ impl Folders {
     ///
     /// # Errors
     /// `NotFound` when no folder is open by that name or for that archive; `Conflict` when the
-    /// person added files and `added` is `None`, so the caller can ask. Not built yet.
+    /// person added files and `added` is `None`, so the caller can ask.
     pub fn close(&self, which: &str, added: Option<&AddedFiles>) -> Result<Closed> {
-        let _ = (which, added);
-        Err(unavailable("Closing a folder"))
+        let state = self.find(which)?.ok_or_else(|| {
+            Error::new(
+                beezip_core::ErrorKind::NotFound,
+                format!("no archive is open as a folder by `{which}`"),
+            )
+        })?;
+        let choice = match added {
+            Some(choice) => choice.clone(),
+            None => {
+                let found = self.added(&state);
+                if !found.is_empty() {
+                    return Err(Error::new(
+                        beezip_core::ErrorKind::Conflict,
+                        format!(
+                            "{} has {} you added; say whether to keep, move or delete them",
+                            state.name,
+                            files(found.files)
+                        ),
+                    ));
+                }
+                // Anything added from here on is kept, never lost.
+                AddedFiles::Keep
+            }
+        };
+        if state.mode == FolderMode::Projfs && running(&state.id) {
+            stop(&state);
+        }
+        let closed = self.remove(&state, &choice)?;
+        self.forget_run_once();
+        Ok(closed)
     }
 
     /// Removes a folder no process serves any more, as closing does once its process has
@@ -390,22 +632,351 @@ impl Folders {
     /// its state and its spool. Files the person added go as `added` says.
     ///
     /// # Errors
-    /// When the folder can't be removed; its state stays, so cleanup tries again. Not built
-    /// yet.
+    /// `Conflict` while its background process runs; when the folder can't be removed, its
+    /// state stays, so cleanup tries again.
     pub fn remove(&self, state: &State, added: &AddedFiles) -> Result<Closed> {
-        let _ = (state, added);
-        Err(unavailable("Removing a folder"))
+        if state.mode == FolderMode::Projfs && running(&state.id) {
+            return Err(Error::new(
+                beezip_core::ErrorKind::Conflict,
+                format!("{} is still open", state.name),
+            ));
+        }
+        let folder = &state.folder;
+        let top = match state.mode {
+            FolderMode::Projfs => added_projfs(folder),
+            FolderMode::Extracted => added_in_copy(folder, &self.files_list(&state.name)),
+        };
+        let found = summary(folder, &top);
+        let added_to = match added {
+            _ if top.is_empty() => None,
+            AddedFiles::Keep => {
+                let dest = unique(&self.added_folder(&state.name));
+                move_items(folder, &top, &dest)?;
+                Some(dest)
+            }
+            AddedFiles::MoveTo(dest) => {
+                move_items(folder, &top, dest)?;
+                Some(dest.clone())
+            }
+            AddedFiles::Delete => None,
+        };
+        if folder.exists() {
+            remove_tree(folder)?;
+        }
+        self.remove_state(&state.name)?;
+        Ok(Closed {
+            name: state.name.clone(),
+            path: folder.clone(),
+            archive: state.archive.clone(),
+            added: found,
+            added_to,
+        })
     }
 
     /// Removes the folders a crash, a sign-out or a restart left (§3.2): those whose background
     /// process has gone, and copies whose extraction never finished. Added files found in them
-    /// are kept ([`AddedFiles::Keep`]). The `RunOnce` value goes once no folder is open.
+    /// are kept ([`AddedFiles::Keep`]). The `RunOnce` value goes once no folder is open. Another
+    /// process cleaning up at the same time makes this one do nothing.
     ///
     /// # Errors
-    /// Not built yet.
+    /// When the state folder can't be listed.
     pub fn cleanup(&self) -> Result<Cleaned> {
-        Err(unavailable("Cleaning up folders"))
+        #[cfg(windows)]
+        let Some(_lock) = crate::win::sys::CleanupLock::try_take() else {
+            return Ok(Cleaned::default());
+        };
+        let mut cleaned = Cleaned::default();
+        for state in self.states()? {
+            if self.is_open(&state) {
+                continue;
+            }
+            match self.remove(&state, &AddedFiles::Keep) {
+                Ok(closed) => {
+                    cleaned.removed.push(state.name.clone());
+                    cleaned.added_to.extend(closed.added_to);
+                }
+                Err(e) => cleaned
+                    .failed
+                    .push(format!("{}: {}", state.name, e.message)),
+            }
+        }
+        self.forget_run_once();
+        Ok(cleaned)
     }
+
+    /// Removes the RunOnce value once no folder of the person's own root is open.
+    fn forget_run_once(&self) {
+        #[cfg(windows)]
+        if self.real
+            && !self
+                .states()
+                .unwrap_or_default()
+                .iter()
+                .any(|s| s.mode == FolderMode::Projfs && self.is_open(s))
+        {
+            crate::win::sys::remove_run_once();
+        }
+    }
+
+    /// `Open\.state\<name>.files`: the paths an extracted copy held when it was complete, to
+    /// tell the person's own files from the copy's.
+    fn files_list_path(&self, name: &str) -> PathBuf {
+        self.state_dir().join(format!("{name}.files"))
+    }
+
+    fn files_list(&self, name: &str) -> std::collections::HashSet<String> {
+        std::fs::read_to_string(self.files_list_path(name))
+            .map(|text| text.lines().map(str::to_owned).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// Whether the folder whose id is `id` has its process.
+fn running(id: &str) -> bool {
+    #[cfg(windows)]
+    {
+        crate::win::sys::is_running(id)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        false
+    }
+}
+
+/// Asks a folder's background process to stop, and waits for it: a minute, then it is ended.
+fn stop(state: &State) {
+    #[cfg(windows)]
+    {
+        use std::time::Duration;
+        let process = crate::win::sys::Process::open(state.pid);
+        crate::win::sys::signal_close(&state.id);
+        if let Some(p) = process
+            && !p.wait(Duration::from_secs(60))
+        {
+            p.terminate();
+            p.wait(Duration::from_secs(5));
+        }
+        // Its event goes with it; wait for that too, briefly.
+        for _ in 0..50 {
+            if !running(&state.id) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = state;
+}
+
+/// The added items of a ProjFS folder whose process has stopped.
+fn added_projfs(folder: &Path) -> Vec<(String, bool)> {
+    #[cfg(windows)]
+    {
+        crate::win::scan::added(folder)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = folder;
+        Vec::new()
+    }
+}
+
+fn files(n: u64) -> String {
+    if n == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{n} files")
+    }
+}
+
+/// Every path in `folder`, relative and folded, one per line: what [`added_in_copy`] compares
+/// against.
+pub(crate) fn list_paths(folder: &Path) -> Vec<String> {
+    fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel_path = if rel.is_empty() {
+                name
+            } else {
+                format!("{rel}{}{name}", std::path::MAIN_SEPARATOR)
+            };
+            out.push(rel_path.to_lowercase());
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&entry.path(), &rel_path, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(folder, "", &mut out);
+    out.sort();
+    out
+}
+
+/// The items in an extracted copy that weren't there when it was complete, top-most.
+pub(crate) fn added_in_copy(
+    folder: &Path,
+    listed: &std::collections::HashSet<String>,
+) -> Vec<(String, bool)> {
+    fn walk(
+        dir: &Path,
+        rel: &str,
+        listed: &std::collections::HashSet<String>,
+        out: &mut Vec<(String, bool)>,
+    ) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel_path = if rel.is_empty() {
+                name
+            } else {
+                format!("{rel}{}{name}", std::path::MAIN_SEPARATOR)
+            };
+            let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+            if !listed.contains(&rel_path.to_lowercase()) {
+                out.push((rel_path, is_dir));
+            } else if is_dir {
+                walk(&entry.path(), &rel_path, listed, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    // A copy with no list was never complete: nothing in it is known to be the person's.
+    if !listed.is_empty() {
+        walk(folder, "", listed, &mut out);
+    }
+    out.sort();
+    out
+}
+
+/// What the person added comes to: each top-most item, and the files in the folders among them.
+pub(crate) fn summary(folder: &Path, top: &[(String, bool)]) -> Added {
+    fn count(dir: &Path) -> u64 {
+        std::fs::read_dir(dir).map_or(0, |rd| {
+            rd.flatten()
+                .map(|e| match e.file_type() {
+                    Ok(t) if t.is_dir() => count(&e.path()),
+                    _ => 1,
+                })
+                .sum()
+        })
+    }
+    Added {
+        files: top
+            .iter()
+            .map(|(rel, dir)| if *dir { count(&folder.join(rel)) } else { 1 })
+            .sum(),
+        items: top.iter().map(|(rel, _)| PathBuf::from(rel)).collect(),
+    }
+}
+
+/// `path`, or `path (2)`, `path (3)`… for the first that isn't there; an extension stays last.
+fn unique(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let dir = path.parent().unwrap_or(Path::new(""));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 && !path.is_dir() => (&name[..dot], &name[dot..]),
+        _ => (name.as_str(), ""),
+    };
+    (2u32..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// Moves each of `items` (relative to `from`) to the same place under `to`: renamed when it
+/// can be, else copied and deleted. A name already there gets ` (2)`.
+fn move_items(from: &Path, items: &[(String, bool)], to: &Path) -> Result<()> {
+    for (rel, _) in items {
+        let src = from.join(rel);
+        let mut dst = to.join(rel);
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| Error::io(parent.display(), &e))?;
+        }
+        dst = unique(&dst);
+        if std::fs::rename(&src, &dst).is_err() {
+            copy_all(&src, &dst)?;
+            remove_tree_or_file(&src)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_all(src: &Path, dst: &Path) -> Result<()> {
+    let meta = std::fs::metadata(src).map_err(|e| Error::io(src.display(), &e))?;
+    if meta.is_dir() {
+        std::fs::create_dir_all(dst).map_err(|e| Error::io(dst.display(), &e))?;
+        let rd = std::fs::read_dir(src).map_err(|e| Error::io(src.display(), &e))?;
+        for entry in rd.flatten() {
+            copy_all(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+    } else {
+        std::fs::copy(src, dst).map_err(|e| Error::io(dst.display(), &e))?;
+    }
+    Ok(())
+}
+
+fn remove_tree_or_file(path: &Path) -> Result<()> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        remove_tree(path)
+    } else {
+        remove_file(path)
+    }
+}
+
+fn remove_file(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            // Read-only: cleared, as `del /f` does.
+            let cleared = std::fs::metadata(path).and_then(|m| {
+                let mut perm = m.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                perm.set_readonly(false);
+                std::fs::set_permissions(path, perm)
+            });
+            cleared
+                .and_then(|()| std::fs::remove_file(path))
+                .map_err(|e| Error::io(path.display(), &e))
+        }
+        Err(e) => Err(Error::io(path.display(), &e)),
+    }
+}
+
+/// Removes `dir` and everything in it with plain deletes, what `rmdir /s` does: with no
+/// provider running, that removes a ProjFS folder too (S6). Never follows a link out.
+pub(crate) fn remove_tree(dir: &Path) -> Result<()> {
+    let rd = std::fs::read_dir(dir).map_err(|e| Error::io(dir.display(), &e))?;
+    let mut first: Option<Error> = None;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        let result = match entry.file_type() {
+            Ok(t) if t.is_dir() && !t.is_symlink() => remove_tree(&path),
+            Ok(t) if t.is_symlink() && path.is_dir() => {
+                std::fs::remove_dir(&path).map_err(|e| Error::io(path.display(), &e))
+            }
+            _ => remove_file(&path),
+        };
+        if let Err(e) = result {
+            first.get_or_insert(e);
+        }
+    }
+    if let Some(e) = first {
+        return Err(e);
+    }
+    std::fs::remove_dir(dir).map_err(|e| Error::io(dir.display(), &e))
 }
 
 /// A folder name from an archive's stem, made safe as extraction makes names: one component,
@@ -453,6 +1024,7 @@ mod tests {
             started: "2026-12-03T10:00:00Z".into(),
             ready: true,
             left_out: LeftOut::default(),
+            added: Added::default(),
         }
     }
 
@@ -529,15 +1101,18 @@ mod tests {
             folders: f.clone(),
             state: s.clone(),
             finished: false,
+            _guard: None,
         });
         assert!(!f.folder("a").exists() && f.state("a").is_none());
 
         std::fs::create_dir(f.folder("a")).unwrap();
         f.write_state(&s).unwrap();
+        std::fs::write(f.folder("a").join("x.txt"), b"x").unwrap();
         let copying = Copying {
             folders: f.clone(),
             state: s,
             finished: false,
+            _guard: None,
         };
         let left_out = LeftOut {
             links: 2,
@@ -552,12 +1127,128 @@ mod tests {
         assert_eq!(kept.left_out, left_out);
     }
 
+    /// An extracted copy, complete, with `files` in it.
+    fn copy(f: &Folders, name: &str, files: &[&str]) -> State {
+        let mut s = state(f, name, &format!("/x/{name}.zip"));
+        s.mode = FolderMode::Extracted;
+        std::fs::create_dir_all(f.folder(name)).unwrap();
+        f.write_state(&s).unwrap();
+        for file in files {
+            let p = f.folder(name).join(file);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"data").unwrap();
+        }
+        let copying = Copying {
+            folders: f.clone(),
+            state: s,
+            finished: false,
+            _guard: None,
+        };
+        copying.finish(LeftOut::default()).unwrap();
+        f.state(name).unwrap()
+    }
+
     #[test]
-    fn what_is_not_built_says_so() {
-        let f = Folders::at("/nowhere");
-        let e = f.list(false).unwrap_err();
-        assert_eq!(e.kind, beezip_core::ErrorKind::UnsupportedOperation);
-        assert!(f.cleanup().is_err());
-        assert!(f.close("a", Some(&AddedFiles::Keep)).is_err());
+    fn a_copy_lists_tells_added_files_apart_and_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open"));
+        let s = copy(&f, "a", &["one.txt", "sub/two.txt"]);
+        let listed = f.list(false).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "a");
+        assert_eq!(listed[0].added, None);
+        assert!(f.added(&s).is_empty());
+
+        // The person adds a file beside the copy's, and a folder with two files.
+        std::fs::write(f.folder("a").join("sub").join("mine.txt"), b"m").unwrap();
+        std::fs::create_dir_all(f.folder("a").join("new").join("deep")).unwrap();
+        std::fs::write(f.folder("a").join("new").join("1.txt"), b"1").unwrap();
+        std::fs::write(f.folder("a").join("new").join("deep").join("2.txt"), b"2").unwrap();
+        let added = f.list(true).unwrap()[0].added.clone().unwrap();
+        assert_eq!(added.files, 3);
+        assert_eq!(
+            added.items,
+            [PathBuf::from("new"), Path::new("sub").join("mine.txt")]
+        );
+
+        // Without a choice, closing is refused.
+        let e = f.close("a", None).unwrap_err();
+        assert_eq!(e.kind, beezip_core::ErrorKind::Conflict);
+        assert!(e.message.contains("3 files"), "{}", e.message);
+
+        // Kept: moved to "a (added files)", where they were.
+        let closed = f.close("/x/a.zip", Some(&AddedFiles::Keep)).unwrap();
+        let kept = f.added_folder("a");
+        assert_eq!(closed.added_to.as_deref(), Some(kept.as_path()));
+        assert_eq!(closed.added.files, 3);
+        assert!(kept.join("sub").join("mine.txt").is_file());
+        assert!(kept.join("new").join("deep").join("2.txt").is_file());
+        assert!(!kept.join("one.txt").exists());
+        assert!(!f.folder("a").exists() && f.state("a").is_none());
+        assert!(!f.state_dir().join("a.files").exists());
+        assert!(f.list(false).unwrap().is_empty());
+        assert_eq!(
+            f.close("a", None).unwrap_err().kind,
+            beezip_core::ErrorKind::NotFound
+        );
+    }
+
+    #[test]
+    fn added_files_go_where_closing_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open"));
+        copy(&f, "b", &["one.txt"]);
+        std::fs::write(f.folder("b").join("mine.txt"), b"m").unwrap();
+        let out = dir.path().join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("mine.txt"), b"already").unwrap();
+        let closed = f
+            .close("b", Some(&AddedFiles::MoveTo(out.clone())))
+            .unwrap();
+        assert_eq!(closed.added_to.as_deref(), Some(out.as_path()));
+        assert_eq!(std::fs::read(out.join("mine (2).txt")).unwrap(), b"m");
+        assert_eq!(std::fs::read(out.join("mine.txt")).unwrap(), b"already");
+
+        copy(&f, "c", &["one.txt"]);
+        std::fs::write(f.folder("c").join("mine.txt"), b"m").unwrap();
+        let closed = f.close("c", Some(&AddedFiles::Delete)).unwrap();
+        assert_eq!(closed.added.files, 1);
+        assert_eq!(closed.added_to, None);
+        assert!(!f.folder("c").exists());
+        assert!(!f.added_folder("c").exists());
+    }
+
+    /// A ProjFS folder whose process has gone is removed by cleanup; a complete copy stays.
+    #[test]
+    fn cleanup_removes_what_nothing_serves() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open"));
+        let stale = state(&f, "gone", "/x/gone.zip");
+        f.write_state(&stale).unwrap();
+        std::fs::create_dir_all(f.folder("gone").join("sub")).unwrap();
+        std::fs::write(f.folder("gone").join("sub").join("f"), b"f").unwrap();
+        std::fs::write(f.spool_file("gone"), b"spool").unwrap();
+        copy(&f, "kept", &["one.txt"]);
+        let mut half = state(&f, "half", "/x/half.zip");
+        half.mode = FolderMode::Extracted;
+        half.ready = false;
+        f.write_state(&half).unwrap();
+        std::fs::create_dir_all(f.folder("half")).unwrap();
+
+        assert_eq!(
+            f.list(false)
+                .unwrap()
+                .iter()
+                .map(|o| o.name.as_str())
+                .collect::<Vec<_>>(),
+            ["kept"]
+        );
+        let cleaned = f.cleanup().unwrap();
+        assert_eq!(cleaned.removed, ["gone", "half"]);
+        assert!(cleaned.failed.is_empty(), "{:?}", cleaned.failed);
+        assert!(!f.folder("gone").exists() && !f.spool_file("gone").exists());
+        assert!(!f.folder("half").exists() && f.state("half").is_none());
+        assert!(f.folder("kept").exists() && f.state("kept").is_some());
+        assert!(f.cleanup().unwrap().removed.is_empty());
     }
 }

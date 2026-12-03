@@ -48,7 +48,7 @@ export function OpenFolders() {
   if (folders.length === 0) return null;
   return (
     <section className="w-full" aria-label="Open folders">
-      <h2 className="mb-1.5 font-semibold">Open as folders</h2>
+      <h2 className="mb-1.5 text-[13px] font-semibold">Open as folders</h2>
       <ul className="divide-y divide-rule rounded-[8px] border border-rule bg-panel">
         {folders.map((f) => {
           const left = leftOutLine(f.left_out);

@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{Access, CmdError, Command, Effect, JobCtx, Surfaces};
+use crate::{Access, CmdError, Command, Effect, ErrorCode, JobCtx, Surfaces};
 
 /// Close a folder an archive is open as (`folder.open`): its background process stops and the
 /// folder goes. Files the person added to it go as `added` says; without it, a folder with such
@@ -62,8 +62,8 @@ pub struct FolderClose;
 impl Command for FolderClose {
     const NAME: &'static str = "folder.close";
     const EFFECT: Effect = Effect::Destructive;
-    // M18 (docs/M18.md §4): on no surface until PR 1 builds it; then every surface but MCP.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    // Not MCP (docs/M18.md §4): a folder that outlives the tool call isn't a tool's job.
+    const SURFACES: Surfaces = Surfaces::NO_MCP;
 
     type Input = FolderCloseInput;
     type Output = Closed;
@@ -74,7 +74,25 @@ impl Command for FolderClose {
 
     fn run(input: FolderCloseInput, _cx: &mut JobCtx) -> Result<Closed, CmdError> {
         let added = input.added()?;
-        Ok(Folders::user()?.close(&input.folder, added.as_ref())?)
+        let folders = Folders::user()?;
+        if added.is_none()
+            && let Some(state) = folders.find(&input.folder)?
+        {
+            let found = folders.added(&state);
+            if !found.is_empty() {
+                let n = found.files;
+                return Err(CmdError::new(
+                    ErrorCode::Conflict,
+                    format!(
+                        "{} has {n} file{} you added: say whether to keep, move or delete them",
+                        state.name,
+                        if n == 1 { "" } else { "s" }
+                    ),
+                )
+                .with_details(serde_json::json!({ "added": found })));
+            }
+        }
+        Ok(folders.close(&input.folder, added.as_ref())?)
     }
 
     fn human(out: &Closed) -> Option<String> {

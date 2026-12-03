@@ -26,11 +26,8 @@ use super::{
     write_latest_json, write_overlay,
 };
 
-/// Extensions macOS opens itself: disk images, and installer packages. Virtual disks stay with
-/// the virtual machine apps (UTM, Parallels, VMware Fusion) too.
-pub const SYSTEM_OWNS: &[&str] = &[
-    "dmg", "iso", "pkg", "mpkg", "vhd", "vhdx", "vmdk", "qcow2", "qcow", "vdi",
-];
+// What macOS opens itself is `beezip_commands::associations`', where the app finds it too.
+pub use beezip_commands::associations::MACOS_OWNS as SYSTEM_OWNS;
 
 /// The content types (UTIs) macOS declares for associated extensions, as macOS 26.7 on CI's
 /// runner reported them (`UTType(filenameExtension:)`, docs/M6.md §16). The others have only

@@ -38,73 +38,11 @@ use super::{
     write_overlay,
 };
 
-/// Extensions Linux desktops open themselves: package installers take `.deb`, `.rpm` and
-/// `.snap` (Ubuntu's App Center installs a `.snap` it's given), the disk image mounter `.iso`,
-/// and the virtual machine apps (GNOME Boxes, virt-manager) the virtual disks BeeZip reads from
-/// M8 (docs/M8.md §16).
-pub const SYSTEM_OWNS: &[&str] = &[
-    "deb", "udeb", "rpm", "snap", "iso", "vhd", "vhdx", "vmdk", "qcow2", "qcow", "vdi",
-];
-
-/// Associated on Windows and macOS, but not here, for want of a MIME type: `.001` is the first
-/// part of anything split, and the desktop types such a file by its content instead, so a
-/// `x.7z.001` is `application/x-7z-compressed`, which BeeZip claims. A glob would outrank that.
-/// WIM's (`.wim`, `.esd`, `.swm`, BeeZip's own from M8) have no type BeeZip relies on yet.
-pub const LEFT_OUT: &[&str] = &["001", "wim", "esd", "swm"];
-
-/// Each associated extension's MIME type: shared-mime-info's for `*.<ext>` (Ubuntu 24.04's
-/// shared-mime-info 2.4, matched by glob), or for the extensions in [`GLOBS`] the type BeeZip's
-/// MIME package gives them. Where shared-mime-info reads an extension differently from BeeZip
-/// (`*.tlz` is tar with LZMA there, tar with lzip here; `*.tbz` tar with bzip1), it keeps its own
-/// name for the type: that's what the desktop calls the file, and BeeZip reads it by its content.
-const MIME: &[(&str, &str)] = &[
-    ("7z", "application/x-7z-compressed"),
-    ("ace", "application/x-ace"),
-    ("ar", "application/x-archive"),
-    ("arc", "application/x-arc"),
-    ("arj", "application/x-arj"),
-    ("bhive", "application/x-bhive"),
-    ("br", "application/x-brotli"),
-    ("bz2", "application/x-bzip2"),
-    ("cab", "application/vnd.ms-cab-compressed"),
-    ("cb7", "application/x-cb7"),
-    ("cba", "application/x-cba"),
-    ("cbr", "application/vnd.comicbook-rar"),
-    ("cbz", "application/vnd.comicbook+zip"),
-    ("cpio", "application/x-cpio"),
-    ("dmg", "application/x-apple-diskimage"),
-    ("gz", "application/gzip"),
-    ("lha", "application/x-lha"),
-    ("lz", "application/x-lzip"),
-    ("lz4", "application/x-lz4"),
-    ("lzh", "application/x-lha"),
-    ("lzma", "application/x-lzma"),
-    ("lzo", "application/x-lzop"),
-    ("mpkg", "application/x-xar"),
-    ("pkg", "application/x-xar"),
-    ("rar", "application/vnd.rar"),
-    ("sqfs", "application/vnd.squashfs"),
-    ("squashfs", "application/vnd.squashfs"),
-    ("sz", "application/x-snappy-framed"),
-    ("tar", "application/x-tar"),
-    ("taz", "application/x-tarz"),
-    ("tbz", "application/x-bzip1-compressed-tar"),
-    ("tbz2", "application/x-bzip2-compressed-tar"),
-    ("tgz", "application/x-compressed-tar"),
-    ("tlz", "application/x-lzma-compressed-tar"),
-    ("txz", "application/x-xz-compressed-tar"),
-    ("tzo", "application/x-tzo"),
-    ("tzst", "application/x-zstd-compressed-tar"),
-    ("xar", "application/x-xar"),
-    ("xz", "application/x-xz"),
-    ("z", "application/x-compress"),
-    ("zip", "application/zip"),
-    ("zlib", "application/zlib"),
-    ("zoo", "application/x-zoo"),
-    ("zst", "application/zstd"),
-    ("zstd", "application/zstd"),
-    ("zz", "application/zlib"),
-];
+// What Linux opens itself, the extensions left out for want of a MIME type, and each one's MIME
+// type are `beezip_commands::associations`', where the app finds them too (pre-1.0 item 9).
+pub use beezip_commands::associations::{
+    LINUX_LEFT_OUT as LEFT_OUT, LINUX_OWNS as SYSTEM_OWNS, linux_mime_type as mime_type,
+};
 
 /// The extensions shared-mime-info has no glob for, which BeeZip's MIME package
 /// (`/usr/share/mime/packages/beezip.xml`) adds: to shared-mime-info's own type for the format
@@ -183,11 +121,6 @@ pub const BUNDLES: &[(&str, &str)] = &[
         "appimage/{name}_{version}_amd64.AppImage",
     ),
 ];
-
-/// `ext`'s MIME type.
-pub fn mime_type(ext: &str) -> Option<&'static str> {
-    MIME.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
-}
 
 /// The Linux associations: [`super::associations`] without [`LEFT_OUT`], each with its MIME
 /// type. Refused if one has none, before a build of several minutes.
@@ -445,6 +378,8 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    use beezip_commands::associations::LINUX_MIME as MIME;
 
     use super::*;
 

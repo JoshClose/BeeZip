@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use beezip_core::Result;
 
-use crate::{Folders, State, WayIn, unavailable};
+#[cfg(not(windows))]
+use crate::unavailable;
+use crate::{Folders, State, WayIn};
 
 /// What [`serve`] shows, and where.
 #[derive(Debug, Clone)]
@@ -35,10 +37,17 @@ pub struct Serve {
 ///
 /// # Errors
 /// When the archive can't be opened, or ProjFS can't start; the folder and state are removed
-/// then. Not built yet.
+/// then. `BackendUnavailable` when ProjFS is off.
 pub fn serve(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
-    let _ = (serve, ready);
-    Err(unavailable("Showing an archive as a folder"))
+    #[cfg(windows)]
+    {
+        crate::win::provider::run(serve, ready)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (serve, ready);
+        Err(unavailable("Showing an archive as a folder"))
+    }
 }
 
 /// Asks the folder whose [`State::id`] is `id` to close, by setting its close event. Returns
@@ -46,8 +55,15 @@ pub fn serve(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
 /// for the folder it serves.
 ///
 /// # Errors
-/// Not built yet.
+/// Off Windows.
 pub fn request_close(id: &str) -> Result<bool> {
-    let _ = id;
-    Err(unavailable("Closing a folder"))
+    #[cfg(windows)]
+    {
+        Ok(crate::win::sys::signal_close(id))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        Err(unavailable("Closing a folder"))
+    }
 }

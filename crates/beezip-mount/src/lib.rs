@@ -17,11 +17,18 @@
 //! is off (§2, S2). Windows only: elsewhere the paths, the state files and the hand-over format
 //! work, and everything else fails with `UnsupportedOperation`.
 
+pub mod budget;
 mod folders;
 mod handover;
 mod projfs;
+pub mod rules;
 mod serve;
+pub mod spool;
 mod state;
+pub mod tree;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod win;
 
 pub use folders::{
     Added, AddedFiles, Cleaned, Closed, Copying, Folders, OpenFolder, OpenRequest, OpenedFolder,
@@ -31,6 +38,7 @@ pub use projfs::{EnableOutcome, ProjFs, Status, enable, status};
 pub use serve::{Serve, request_close, serve};
 pub use state::{FolderMode, LeftOut, STATE_VERSION, State};
 
+#[cfg(not(windows))]
 use beezip_core::{Error, ErrorKind};
 
 /// `BEEZIP_OPEN_ROOT`: in a debug build, the folder root instead of `%LOCALAPPDATA%\BeeZip\Open`,
@@ -53,18 +61,33 @@ pub fn close_event(id: &str) -> String {
     format!(r"Local\BeeZip-close-{id}")
 }
 
-/// What a part that isn't built yet fails with (docs/M18.md §7: PR 1 settles the shapes first).
-/// Off Windows, what nothing there can do.
+/// What a part needing Windows fails with elsewhere.
+#[cfg(not(windows))]
 pub(crate) fn unavailable(what: &str) -> Error {
-    if cfg!(windows) {
-        Error::new(
-            ErrorKind::UnsupportedOperation,
-            format!("{what} is not built yet (docs/M18.md)"),
-        )
-    } else {
-        Error::new(
-            ErrorKind::UnsupportedOperation,
-            format!("{what} needs Windows: archives open as folders only there"),
-        )
+    Error::new(
+        ErrorKind::UnsupportedOperation,
+        format!("{what} needs Windows: archives open as folders only there"),
+    )
+}
+
+/// Opens Explorer on `folder`; nothing off Windows.
+pub fn open_in_explorer(folder: &std::path::Path) {
+    #[cfg(windows)]
+    win::sys::open_explorer(folder);
+    #[cfg(not(windows))]
+    let _ = folder;
+}
+
+/// The cleanup a front end runs when it starts (§3.2): folders a crash, a sign-out or a
+/// restart left are removed. A debug build cleans only a `BEEZIP_OPEN_ROOT`, so tests never
+/// touch the person's own folders.
+pub fn cleanup_at_start() {
+    if cfg!(debug_assertions) && std::env::var_os(ROOT_ENV).is_none_or(|r| r.is_empty()) {
+        return;
+    }
+    if let Ok(folders) = Folders::user()
+        && folders.state_dir().exists()
+    {
+        let _ = folders.cleanup();
     }
 }

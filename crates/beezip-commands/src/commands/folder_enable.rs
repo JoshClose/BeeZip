@@ -23,8 +23,8 @@ pub struct FolderEnable;
 impl Command for FolderEnable {
     const NAME: &'static str = "folder.enable";
     const EFFECT: Effect = Effect::System;
-    // M18 (docs/M18.md §4): on no surface until PR 1 builds it; then every surface but MCP.
-    const SURFACES: Surfaces = Surfaces::NONE;
+    // Not MCP (docs/M18.md §4): a folder that outlives the tool call isn't a tool's job.
+    const SURFACES: Surfaces = Surfaces::NO_MCP;
 
     type Input = FolderEnableInput;
     type Output = FolderEnableOutput;

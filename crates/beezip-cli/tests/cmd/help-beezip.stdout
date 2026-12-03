@@ -7,6 +7,7 @@ Commands:
   commands       List every command
   schema         Print a command's input and output JSON schemas
   mcp            Serve BeeZip's tools over MCP on stdin/stdout
+  mount          Show an archive as a folder any program can use, until Ctrl+C (Windows)
   version        Show the BeeZip version and build information.
   add            Add files and folders to an archive (zip, bhive, 7z, tar, cpio and ar, and tar and
                  cpio under any codec). Each input is stored under its own name, as `archive.create`
@@ -133,6 +134,7 @@ Commands:
   decompress     Decompress a compressed file, one codec layer per call: `a.tar.zst` → `a.tar`,
                  `a.tgz` → `a.tar`, `notes.txt.gz` → `notes.txt`. The output keeps the input's
                  modification time; the input is left in place.
+  associations   Which app opens each archive type, and choosing BeeZip
   certificates   The certificates archives can be encrypted to and signed with
   keys           Your keys for opening and signing .bhive archives, and your contacts' public keys
   settings       Show and change BeeZip's settings (config.toml)

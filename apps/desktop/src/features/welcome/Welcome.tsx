@@ -1,10 +1,12 @@
-// Shown with no archive open: open one, start a new one, or drop files. On Windows, an archive
-// opens as a folder too, and the archives open as folders are listed with Open and Close
-// (docs/M18.md §4).
+// Shown with no archive open: open one, start a new one, or drop files. An installed copy asks
+// here, once, whether it should open archives (DefaultAppCard). On Windows, an archive opens as
+// a folder too, and the archives open as folders are listed with Open and Close (docs/M18.md
+// §4).
 import { FilePlus2, FolderOpen, FolderSymlink, Settings } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
 import { OpenFolders } from "../folders/Folders";
+import { DefaultAppCard } from "./DefaultAppCard";
 
 /** A honeycomb cell, the drop target's outline. */
 function Cell({ active }: { active: boolean }) {
@@ -71,6 +73,7 @@ export function Welcome({
           </Button>
         </div>
         <p className="text-[12px] text-muted">Ctrl+K lists every command.</p>
+        <DefaultAppCard />
         {onOpenAsFolder && <OpenFolders />}
       </div>
     </div>
