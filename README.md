@@ -142,6 +142,8 @@ beezip remove backup.7z "*.tmp" --dry-run        # alias d; --glob for patterns,
 beezip convert old.rar new.7z                    # any archive BeeZip reads; the source stays
 beezip convert a.tar.gz a.tar.zst                # tar entries copied, the stream encoded again
 beezip open backup.zip docs/a.md                 # extract to %TEMP%\BeeZip\open and open it
+beezip mount photos.zip --open                   # a folder any program can use, until Ctrl+C (Windows)
+beezip mount --list                              # the open folders; --close photos closes one
 
 beezip c secret.bhive src -p "pass phrase"       # names, dates and folders sealed too; --strength strong
 beezip c vault.bhive docs --recovery-key         # 48 digits that open it when all else is lost, shown once
