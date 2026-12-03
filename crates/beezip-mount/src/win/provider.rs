@@ -28,17 +28,17 @@ use windows_sys::{
         PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_FILE_DELETED,
         PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_FILE_MODIFIED,
         PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_NO_MODIFICATION, PRJ_NOTIFICATION_FILE_OPENED,
-        PRJ_NOTIFICATION_FILE_PRE_CONVERT_TO_FULL, PRJ_NOTIFICATION_FILE_RENAMED,
-        PRJ_NOTIFICATION_HARDLINK_CREATED, PRJ_NOTIFICATION_MAPPING,
+        PRJ_NOTIFICATION_FILE_OVERWRITTEN, PRJ_NOTIFICATION_FILE_PRE_CONVERT_TO_FULL,
+        PRJ_NOTIFICATION_FILE_RENAMED, PRJ_NOTIFICATION_HARDLINK_CREATED, PRJ_NOTIFICATION_MAPPING,
         PRJ_NOTIFICATION_NEW_FILE_CREATED, PRJ_NOTIFICATION_PARAMETERS,
         PRJ_NOTIFICATION_PRE_DELETE, PRJ_NOTIFICATION_PRE_RENAME,
         PRJ_NOTIFICATION_PRE_SET_HARDLINK, PRJ_NOTIFY_FILE_HANDLE_CLOSED_FILE_DELETED,
         PRJ_NOTIFY_FILE_HANDLE_CLOSED_FILE_MODIFIED, PRJ_NOTIFY_FILE_HANDLE_CLOSED_NO_MODIFICATION,
-        PRJ_NOTIFY_FILE_OPENED, PRJ_NOTIFY_FILE_PRE_CONVERT_TO_FULL, PRJ_NOTIFY_FILE_RENAMED,
-        PRJ_NOTIFY_HARDLINK_CREATED, PRJ_NOTIFY_NEW_FILE_CREATED, PRJ_NOTIFY_PRE_DELETE,
-        PRJ_NOTIFY_PRE_RENAME, PRJ_NOTIFY_PRE_SET_HARDLINK, PRJ_PLACEHOLDER_INFO,
-        PRJ_STARTVIRTUALIZING_OPTIONS, PRJ_UPDATE_ALLOW_DIRTY_METADATA, PRJ_UPDATE_FAILURE_CAUSES,
-        PRJ_VIRTUALIZATION_INSTANCE_INFO,
+        PRJ_NOTIFY_FILE_OPENED, PRJ_NOTIFY_FILE_OVERWRITTEN, PRJ_NOTIFY_FILE_PRE_CONVERT_TO_FULL,
+        PRJ_NOTIFY_FILE_RENAMED, PRJ_NOTIFY_HARDLINK_CREATED, PRJ_NOTIFY_NEW_FILE_CREATED,
+        PRJ_NOTIFY_PRE_DELETE, PRJ_NOTIFY_PRE_RENAME, PRJ_NOTIFY_PRE_SET_HARDLINK,
+        PRJ_PLACEHOLDER_INFO, PRJ_STARTVIRTUALIZING_OPTIONS, PRJ_UPDATE_ALLOW_DIRTY_METADATA,
+        PRJ_UPDATE_FAILURE_CAUSES, PRJ_VIRTUALIZATION_INSTANCE_INFO,
     },
     core::{GUID, HRESULT, PCWSTR},
 };
@@ -50,7 +50,9 @@ use super::{
 use crate::{
     Added, FolderMode, Folders, STATE_VERSION, Serve, State,
     budget::{self, Budget},
-    rules::{self, AddedSet, Change},
+    folders::summary,
+    remove::Found,
+    rules::{self, AddedSet, Change, ChangedSet},
     spool::Spool,
     tree::{Node, Tree},
 };
@@ -79,6 +81,7 @@ const PROVIDER_ID: &[u8; 8] = b"BEEZIP01";
 /// The notifications the folder asks for, on everything in it.
 const NOTIFY: u32 = PRJ_NOTIFY_FILE_OPENED
     | PRJ_NOTIFY_NEW_FILE_CREATED
+    | PRJ_NOTIFY_FILE_OVERWRITTEN
     | PRJ_NOTIFY_PRE_DELETE
     | PRJ_NOTIFY_PRE_RENAME
     | PRJ_NOTIFY_PRE_SET_HARDLINK
@@ -172,6 +175,8 @@ pub(crate) struct Provider {
     evicting: Mutex<HashSet<usize>>,
     eviction_running: AtomicBool,
     added: Mutex<AddedSet>,
+    /// The archive's files the person replaced or wrote over: theirs now (§3.6).
+    changed: Mutex<ChangedSet>,
     added_changed: AtomicBool,
 }
 
@@ -257,13 +262,23 @@ impl Provider {
         String::from_utf16_lossy(path)
     }
 
-    /// Whether `path` is one of the archive's items: in the tree and not something the person
-    /// added in its place.
+    /// Whether `path` is one of the archive's items: in the tree, and neither something the
+    /// person added in its place nor a file of the archive they replaced, which is theirs now.
     fn archive_item(&self, path: &str) -> Option<usize> {
-        if lock(&self.added).contains(path) {
+        if lock(&self.added).contains(path) || lock(&self.changed).contains(path) {
             return None;
         }
         self.tree.lookup_str(path)
+    }
+
+    /// The archive's file at `path` was overwritten, or written to: the person's from now on,
+    /// and kept apart at Close with what they added.
+    fn mark_changed(&self, path: &str) {
+        if let Some(n) = self.archive_item(path).filter(|&n| !self.tree.nodes[n].dir) {
+            lock(&self.changed).changed(&self.tree.rel_path(n));
+            lock(&self.budget).forget(n);
+            self.added_changed.store(true, Ordering::Release);
+        }
     }
 
     fn context(&self) -> PRJ_NAMESPACE_VIRTUALIZATION_CONTEXT {
@@ -742,6 +757,25 @@ fn evict_if_over(p: &Arc<Provider>) {
 
 // ---- Notifications ----
 
+/// In a debug build, `BEEZIP_OPEN_LOG` names a file each notification is written to, for the
+/// manual checks.
+fn debug_log(line: impl FnOnce() -> String) {
+    static LOG: std::sync::OnceLock<Option<Mutex<std::fs::File>>> = std::sync::OnceLock::new();
+    let log = LOG.get_or_init(|| {
+        let path = std::env::var_os("BEEZIP_OPEN_LOG").filter(|_| cfg!(debug_assertions))?;
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .ok()
+            .map(Mutex::new)
+    });
+    if let Some(file) = log {
+        use std::io::Write;
+        let _ = writeln!(lock(file), "{}", line());
+    }
+}
+
 unsafe extern "system" fn notification(
     data: *const PRJ_CALLBACK_DATA,
     is_dir: bool,
@@ -766,6 +800,9 @@ unsafe extern "system" fn notification(
                 hr(ERROR_ACCESS_DENIED)
             }
         };
+        debug_log(|| {
+            format!("notification {n} dir={is_dir} path={path:?} dest={dest:?} pid={pid}")
+        });
         match n {
             PRJ_NOTIFICATION_PRE_DELETE => {
                 let item = p.archive_item(&path);
@@ -807,9 +844,19 @@ unsafe extern "system" fn notification(
                 p.added_changed.store(true, Ordering::Release);
                 S_OK
             }
+            // A changed file renamed is the person's file under its new name; the archive's
+            // name stays empty until Close.
             PRJ_NOTIFICATION_FILE_RENAMED => {
+                lock(&p.changed).forget(&path);
                 lock(&p.added).renamed(&path, &dest, is_dir);
                 p.added_changed.store(true, Ordering::Release);
+                S_OK
+            }
+            // Windows can't be asked first (S5): the file's content is already the person's.
+            PRJ_NOTIFICATION_FILE_OVERWRITTEN => {
+                if !is_dir {
+                    p.mark_changed(&path);
+                }
                 S_OK
             }
             PRJ_NOTIFICATION_HARDLINK_CREATED => {
@@ -825,15 +872,23 @@ unsafe extern "system" fn notification(
                 }
                 S_OK
             }
-            PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_NO_MODIFICATION
-            | PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_FILE_MODIFIED => {
+            PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_NO_MODIFICATION => {
                 if !is_dir && let Some(n) = p.archive_item(&path) {
                     lock(&p.budget).closed(n);
                 }
                 S_OK
             }
+            PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_FILE_MODIFIED => {
+                if !is_dir && let Some(n) = p.archive_item(&path) {
+                    lock(&p.budget).closed(n);
+                    p.mark_changed(&path);
+                }
+                S_OK
+            }
             PRJ_NOTIFICATION_FILE_HANDLE_CLOSED_FILE_DELETED => {
-                if lock(&p.added).contains(&path) {
+                if lock(&p.changed).forget(&path) {
+                    p.added_changed.store(true, Ordering::Release);
+                } else if lock(&p.added).contains(&path) {
                     lock(&p.added).deleted(&path);
                     p.added_changed.store(true, Ordering::Release);
                 } else if let Some(n) = p.tree.lookup_str(&path) {
@@ -861,33 +916,31 @@ fn guid(id: &str) -> GUID {
     GUID::from_u128(v)
 }
 
-/// What the files the person added come to, found on disk: each top-most item, and the files
-/// in the folders among them.
-pub(crate) fn summary(folder: &Path, top: &[(String, bool)]) -> Added {
-    let mut files = 0u64;
-    for (rel, dir) in top {
-        if *dir {
-            files += count_files(&folder.join(rel));
-        } else {
-            files += 1;
-        }
-    }
-    Added {
-        files,
-        items: top.iter().map(|(rel, _)| PathBuf::from(rel)).collect(),
-    }
+/// What the person added and changed, as the notifications said.
+fn tracked(p: &Provider, folder: &Path) -> Added {
+    let found = Found {
+        top: lock(&p.added).top_most(),
+        changed: lock(&p.changed).list(),
+    };
+    summary(folder, &found)
 }
 
-fn count_files(dir: &Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    rd.flatten()
-        .map(|e| match e.file_type() {
-            Ok(t) if t.is_dir() => count_files(&e.path()),
-            _ => 1,
-        })
-        .sum()
+/// What the person added and changed, from what is on disk once ProjFS has stopped: full files
+/// and folders are theirs; one the archive has a file of is a changed file.
+fn on_disk(p: &Provider, folder: &Path) -> Option<Added> {
+    let mut found = Found::default();
+    for (rel, dir) in super::scan::added(folder).ok()? {
+        let archive_file = !dir
+            && p.tree
+                .lookup_str(&rel)
+                .is_some_and(|n| !p.tree.nodes[n].dir);
+        if archive_file {
+            found.changed.push(rel);
+        } else {
+            found.top.push((rel, dir));
+        }
+    }
+    Some(summary(folder, &found))
 }
 
 fn budget_limit(folder: &Path) -> u64 {
@@ -1009,6 +1062,7 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
         evicting: Mutex::new(HashSet::new()),
         eviction_running: AtomicBool::new(false),
         added: Mutex::new(AddedSet::default()),
+        changed: Mutex::new(ChangedSet::default()),
         added_changed: AtomicBool::new(false),
     });
     let callbacks = PRJ_CALLBACKS {
@@ -1071,7 +1125,7 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
     state.folder = sys::final_path(&folder);
     state.ready = true;
     let _ = folders.write_state(&state);
-    if folders.is_real() {
+    if folders.sets_run_once() {
         sys::set_run_once();
     }
     ready(&state);
@@ -1085,8 +1139,7 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
             break;
         }
         if provider.added_changed.swap(false, Ordering::AcqRel) {
-            let top = lock(&provider.added).top_most();
-            state.added = summary(&folder, &top);
+            state.added = tracked(&provider, &folder);
             let _ = folders.write_state(&state);
         }
     }
@@ -1102,8 +1155,8 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
     unsafe { (prj.stop_virtualizing)(ctx) };
     // SAFETY: the count given to ProjFS, which calls back no more.
     drop(unsafe { Arc::from_raw(instance_context) });
-    let top = lock(&provider.added).top_most();
-    state.added = summary(&folder, &top);
+    // What is on disk now is the truth: anything a notification missed is found too.
+    state.added = on_disk(&provider, &folder).unwrap_or_else(|| tracked(&provider, &folder));
     let _ = folders.write_state(&state);
     Ok(state)
 }

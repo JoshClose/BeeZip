@@ -36,7 +36,7 @@ impl Command for FolderStatus {
     type Output = FolderStatusOutput;
 
     fn run(_input: FolderStatusInput, _cx: &mut JobCtx) -> Result<FolderStatusOutput, CmdError> {
-        let root = Folders::user()?.root().to_path_buf();
+        let root = Folders::user()?.shown_root();
         let status = beezip_mount::status()?;
         Ok(FolderStatusOutput {
             projfs: status.projfs,

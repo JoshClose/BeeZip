@@ -402,16 +402,44 @@ fn a_killed_background_process_is_cleaned_up() {
         .output()
         .unwrap();
     assert!(killed.status.success(), "{killed:?}");
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    wait_until_gone(pid);
     // BeeZip starting cleans it up, keeping the added file.
     let list = place.ok("folder.list", json!({}));
     assert_eq!(list["folders"], json!([]));
+    // Files still held for a moment (antivirus reading what was read) fail a cleanup that
+    // gives up: then the state stays, and the next one finishes it. A folder on disk always
+    // keeps its state.
+    let state = place.root().join(".state").join("k.json");
+    for _ in 0..20 {
+        if !path.exists() {
+            break;
+        }
+        assert!(state.exists(), "{} lost its state", path.display());
+        let (code, cleaned) = place.run(&["--output", "json", "mount", "--cleanup"], None);
+        assert_eq!(code, 0, "{cleaned}");
+    }
     assert!(!path.exists(), "{}", path.display());
+    assert!(!state.exists());
     let kept = place.root().join("k (added files)").join("added.txt");
     assert_eq!(std::fs::read(&kept).unwrap(), b"keep me");
     let (code, cleaned) = place.run(&["--output", "json", "mount", "--cleanup"], None);
     assert_eq!(code, 0);
     assert_eq!(cleaned["removed"], json!([]));
+}
+
+/// Waits until the process `pid` has ended, at most ten seconds: killing it only asks.
+fn wait_until_gone(pid: u64) {
+    for _ in 0..100 {
+        let out = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .unwrap();
+        if !String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("process {pid} is still running");
 }
 
 #[test]
@@ -458,6 +486,224 @@ fn files_read_past_the_budget_go_back_and_read_again() {
     }
     let name = out["folder"]["name"].as_str().unwrap();
     place.ok("folder.close", json!({ "folder": name }));
+}
+
+/// Runs a Windows PowerShell command line.
+fn powershell(command: &str) {
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", command])
+        .status()
+        .unwrap();
+    assert!(status.success(), "{command}");
+}
+
+/// Waits until `check` holds, at most ten seconds.
+fn eventually(what: &str, mut check: impl FnMut() -> bool) {
+    for _ in 0..100 {
+        if check() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("{what}");
+}
+
+/// Windows can't refuse an overwrite (docs/M18.md S5): a file of the archive replaced by any
+/// route is the person's from then on, listed as changed, asked about at Close, and carried
+/// out when kept or deleted when asked.
+#[test]
+fn an_archive_file_written_over_is_the_persons() {
+    use std::os::windows::process::CommandExt;
+
+    let place = Place::new();
+    if !projfs_on(&place) {
+        return;
+    }
+    source(place.path());
+    let archive = create(&place, "o.zip", None);
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+    let src = path.join("src");
+    // Two read first, as a program reading leaves them.
+    std::fs::read(src.join("a.txt")).unwrap();
+    std::fs::read(src.join("zero.bin")).unwrap();
+
+    // cmd's `>`.
+    let b = src.join("sub").join("b.txt");
+    let status = Command::new("cmd")
+        .raw_arg(format!("/c echo x> \"{}\"", b.display()))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    // .NET's FileMode.Create, on a file read before.
+    powershell(&format!(
+        "$s = [IO.File]::Open('{}', 'Create'); $b = [Text.Encoding]::ASCII.GetBytes('replaced'); \
+         $s.Write($b, 0, $b.Length); $s.Close()",
+        src.join("a.txt").display()
+    ));
+    // .NET's WriteAllText, on a file never read.
+    powershell(&format!(
+        "[IO.File]::WriteAllText('{}', 'via .NET')",
+        src.join("big.bin").display()
+    ));
+    // The shell's copy engine replacing it, as Explorer's "Replace the file in the
+    // destination" does: no progress, yes to all, no questions.
+    let incoming = place.path().join("incoming");
+    std::fs::create_dir_all(&incoming).unwrap();
+    std::fs::write(incoming.join("zero.bin"), b"from the shell").unwrap();
+    powershell(&format!(
+        "(New-Object -ComObject Shell.Application).NameSpace('{}').CopyHere('{}', 1556)",
+        src.display(),
+        incoming.join("zero.bin").display()
+    ));
+    eventually("the shell's copy lands", || {
+        std::fs::read(src.join("zero.bin")).is_ok_and(|d| d == b"from the shell")
+    });
+    let unicode = src.join("sub").join("deeper").join("ünïcödé.txt");
+
+    assert_eq!(std::fs::read(&b).unwrap(), b"x\r\n");
+    assert_eq!(std::fs::read(src.join("a.txt")).unwrap(), b"replaced");
+    assert_eq!(std::fs::read(src.join("big.bin")).unwrap(), b"via .NET");
+    // Theirs now: they can write it again, and the folder's other files are still refused.
+    std::fs::write(src.join("a.txt"), b"replaced again").unwrap();
+    assert!(std::fs::remove_file(&unicode).is_err());
+
+    let expected = json!([
+        "src\\a.txt",
+        "src\\big.bin",
+        "src\\sub\\b.txt",
+        "src\\zero.bin"
+    ]);
+    let mut added = Value::Null;
+    eventually("the state file lists the changed files", || {
+        let list = place.ok("folder.list", json!({ "added": true }));
+        added = list["folders"][0]["added"].clone();
+        added["changed"] == expected
+    });
+    assert_eq!(added["items"], json!([]));
+    assert_eq!(added["files"], 4);
+
+    let (code, err) = place.command("folder.close", &json!({ "folder": name }), None);
+    assert_eq!(code, 10, "{err}");
+    assert_eq!(err["error"]["details"]["added"]["changed"], expected);
+    let closed = place.ok("folder.close", json!({ "folder": name, "added": "keep" }));
+    assert_eq!(closed["added"]["changed"], expected);
+    let kept = PathBuf::from(closed["added_to"].as_str().unwrap());
+    assert_eq!(
+        std::fs::read(kept.join("src").join("a.txt")).unwrap(),
+        b"replaced again"
+    );
+    assert_eq!(
+        std::fs::read(kept.join("src").join("zero.bin")).unwrap(),
+        b"from the shell"
+    );
+    assert!(!kept.join("src").join("sub").join("deeper").exists());
+    assert!(!path.exists());
+
+    // Deleted when asked.
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let status = Command::new("cmd")
+        .raw_arg(format!(
+            "/c echo mine> \"{}\"",
+            path.join("src").join("a.txt").display()
+        ))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+    eventually("the state file lists it", || {
+        place.ok("folder.list", json!({ "added": true }))["folders"][0]["added"]["files"] == 1
+    });
+    let closed = place.ok("folder.close", json!({ "folder": name, "added": "delete" }));
+    assert_eq!(closed["added"]["changed"], json!(["src\\a.txt"]));
+    assert_eq!(closed["added_to"], Value::Null);
+    assert!(!path.exists());
+}
+
+/// `beezip mount ARCHIVE` shows the folder until Ctrl+C, and ends when the folder is closed
+/// elsewhere.
+#[test]
+fn beezip_mount_ends_when_its_folder_is_closed_elsewhere() {
+    let place = Place::new();
+    if !projfs_on(&place) {
+        return;
+    }
+    source(place.path());
+    let archive = create(&place, "m.zip", None);
+    let mut shown = place
+        .beezip()
+        .args(["mount", archive.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    eventually("the folder opens", || {
+        place.ok("folder.list", json!({}))["folders"][0]["name"] == "m"
+    });
+    let (code, out) = place.run(&["--output", "json", "mount", "--close", "m"], None);
+    assert_eq!(code, 0, "{out}");
+    let mut ended = None;
+    eventually("beezip mount ends", || {
+        ended = shown.try_wait().unwrap();
+        ended.is_some()
+    });
+    assert!(ended.unwrap().success());
+    let out = shown.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Open"), "{stdout}");
+}
+
+/// A debug build stands in for ProjFS's state and for turning it on (`BEEZIP_PROJFS`,
+/// `BEEZIP_PROJFS_ENABLE`), so the paths for a PC without it can be tried on one that has it.
+#[test]
+fn a_debug_build_stands_in_for_projfs_being_off() {
+    let place = Place::new();
+    source(place.path());
+    let archive = create(&place, "s.zip", None);
+    let run = |env: &[(&str, &str)], name: &str, input: Value| {
+        let mut c = place.beezip();
+        c.envs(env.iter().copied())
+            .args(["--output", "json", "run", name, "--json"])
+            .arg(input.to_string());
+        let out = c.output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+        )
+    };
+    for state in ["off", "restart_needed", "unsupported"] {
+        let env = [("BEEZIP_PROJFS", state)];
+        let (code, status) = run(&env, "folder.status", json!({}));
+        assert_eq!(code, 0);
+        assert_eq!(status["projfs"], state);
+        let (code, out) = run(&env, "folder.open", json!({ "archive": archive }));
+        assert_eq!(code, 12, "{out}");
+        assert_eq!(out["error"]["code"], "BackendUnavailable");
+        assert_eq!(out["error"]["details"]["projfs"], state);
+    }
+    // Turning it on gives what it is told, with no dism and no permission prompt.
+    for outcome in ["on", "restart_needed", "declined"] {
+        let env = [("BEEZIP_PROJFS", "off"), ("BEEZIP_PROJFS_ENABLE", outcome)];
+        let (code, out) = run(&env, "folder.enable", json!({}));
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(out["outcome"], outcome);
+    }
+    // A state stood in for, and no outcome: never the real dism.
+    let (code, out) = run(&[("BEEZIP_PROJFS", "off")], "folder.enable", json!({}));
+    assert_eq!(code, 2, "{out}");
+    // The copy still works.
+    let env = [("BEEZIP_PROJFS", "off")];
+    let (code, out) = run(
+        &env,
+        "folder.open",
+        json!({ "archive": archive, "extract": true }),
+    );
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out["folder"]["mode"], "extracted");
+    place.ok("folder.close", json!({ "folder": "s" }));
 }
 
 #[test]

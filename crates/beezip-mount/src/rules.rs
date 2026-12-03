@@ -143,6 +143,44 @@ impl AddedSet {
     }
 }
 
+/// The archive's files the person replaced or wrote over (§3.6), by path relative to the
+/// folder. Windows reports an overwrite only once it has happened (S5): the file's content is
+/// the person's now, and it counts as theirs, as an added file does.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangedSet {
+    /// Folded path → path as the archive names it.
+    items: BTreeMap<String, String>,
+}
+
+impl ChangedSet {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The archive's file at `path` was overwritten.
+    pub fn changed(&mut self, path: &str) {
+        let k = key(path);
+        if !k.is_empty() {
+            let shown = path.replace('/', "\\").trim_matches('\\').to_owned();
+            self.items.insert(k, shown);
+        }
+    }
+
+    pub fn contains(&self, path: &str) -> bool {
+        self.items.contains_key(&key(path))
+    }
+
+    /// `path` was deleted or renamed away. True when it was one of these.
+    pub fn forget(&mut self, path: &str) -> bool {
+        self.items.remove(&key(path)).is_some()
+    }
+
+    /// The paths, sorted.
+    pub fn list(&self) -> Vec<String> {
+        self.items.values().cloned().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,5 +244,18 @@ mod tests {
         assert_eq!(a.top_most(), [(r"docs\in.txt".to_owned(), false)]);
         a.deleted(r"docs\in.txt");
         assert!(a.is_empty());
+    }
+
+    #[test]
+    fn changed_files_are_kept_by_name_until_deleted_or_renamed() {
+        let mut c = ChangedSet::default();
+        assert!(c.is_empty());
+        c.changed(r"src/a.txt");
+        c.changed(r"src\B.txt");
+        assert!(c.contains(r"SRC\A.TXT"));
+        assert_eq!(c.list(), [r"src\a.txt", r"src\B.txt"]);
+        assert!(c.forget(r"src\b.txt"));
+        assert!(!c.forget(r"src\b.txt"));
+        assert_eq!(c.list(), [r"src\a.txt"]);
     }
 }

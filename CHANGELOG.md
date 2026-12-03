@@ -105,10 +105,11 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 - **It uses Windows' Projected File System,** an optional feature that is off by default.
   The app offers to turn it on the first time, as `beezip run folder.enable` does; Windows asks
   for permission once. Without it, the archive can be extracted into the folder instead.
-- **The archive's files can't be changed there:** writing, deleting and renaming them is
-  refused, and nothing can change the archive while its folder is open. Files you add are
-  yours: closing the folder in the app asks whether to move them where you choose, delete
-  them, or keep them in `<name> (added files)` beside it, where the command line keeps them.
+- **The archive itself never changes:** deleting and renaming its files there is refused, and
+  nothing can change the archive while its folder is open. Files you add, and the archive's
+  files you replace or write over, are yours: closing the folder in the app asks whether to
+  move them where you choose, delete them, or keep them in `<name> (added files)` beside it,
+  where the command line keeps them.
 - **Every format BeeZip reads works, encrypted ones too:** the password is asked for once, when
   the folder opens. A solid archive, such as a `.tar.zst` or a solid 7z, is decoded once however
   many of its files are read.

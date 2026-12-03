@@ -91,7 +91,8 @@ impl Command for FolderOpen {
             if status.projfs != ProjFs::On {
                 return Err(CmdError::new(
                     ErrorCode::BackendUnavailable,
-                    "Windows' Projected File System is off: `folder.enable` turns it on, or                      `extract` makes a copy",
+                    "Windows' Projected File System is off: `folder.enable` turns it on, or \
+                     `extract` makes a copy",
                 )
                 .with_details(serde_json::json!({
                     "projfs": status.projfs,

@@ -1,14 +1,23 @@
 //! The folder root, `%LOCALAPPDATA%\BeeZip\Open`, and the folders in it (docs/M18.md §3.1, §3.2,
 //! §3.6).
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use beezip_core::{Error, Result, safefs::sanitize::sanitize};
 use serde::{Deserialize, Serialize};
 
 #[cfg(not(windows))]
 use crate::unavailable;
-use crate::{ADDED_SUFFIX, FolderMode, LeftOut, ROOT_ENV, STATE_DIR, State, WayIn};
+use crate::{
+    ADDED_SUFFIX, FolderMode, LeftOut, ROOT_ENV, STATE_DIR, State, WayIn,
+    remove::{
+        Found, FsResult, Listed, copy_scan, gone, list_lines, move_items, parse_list, present,
+        remove_tree, retrying, unique,
+    },
+};
 
 /// The folder root and the folders in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,7 +25,13 @@ pub struct Folders {
     root: PathBuf,
     /// The person's own root, not a test's or `BEEZIP_OPEN_ROOT`'s: only it sets `RunOnce`.
     real: bool,
+    /// How long removing a folder keeps trying while its files are still held.
+    retry_for: Duration,
 }
+
+/// How long removing a folder keeps trying while its files are still held: as the process that
+/// served it ends, or while antivirus scans what it read.
+const RETRY_FOR: Duration = Duration::from_millis(2500);
 
 /// An open folder, as `folder.open` and `folder.list` give it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,16 +79,23 @@ impl OpenFolder {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wire", derive(schemars::JsonSchema, ts_rs::TS))]
 pub struct Added {
-    /// Files, counting those inside added folders: "This folder has 3 files you added".
+    /// Files, counting those inside added folders and the archive's files the person changed:
+    /// "This folder has 3 files you added or changed".
     pub files: u64,
     /// The added items, relative to the folder, top-most only: an added folder stands for
     /// everything in it.
     pub items: Vec<PathBuf>,
+    /// The archive's own files the person replaced or wrote over, relative to the folder.
+    /// Windows can't refuse an overwrite (S5), so their content is now the person's, as an
+    /// added file's is: they are kept, moved or deleted with the added files at Close.
+    #[serde(default)]
+    pub changed: Vec<PathBuf>,
 }
 
 impl Added {
+    /// Nothing added and nothing changed.
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.items.is_empty() && self.changed.is_empty()
     }
 }
 
@@ -168,7 +190,7 @@ impl Copying {
     /// If the state file can't be written; the folder is removed then.
     pub fn finish(mut self, left_out: LeftOut) -> Result<OpenFolder> {
         // What the copy holds now, to tell the person's own files from it later.
-        let mut list = list_paths(&self.state.folder).join("\n");
+        let mut list = list_lines(&self.state.folder).join("\n");
         list.push('\n');
         let path = self.folders.files_list_path(&self.state.name);
         std::fs::write(&path, list).map_err(|e| Error::io(path.display(), &e))?;
@@ -183,9 +205,7 @@ impl Copying {
 impl Drop for Copying {
     fn drop(&mut self) {
         if !self.finished {
-            if self.state.folder.exists() {
-                let _ = remove_tree(&self.state.folder);
-            }
+            let _ = remove_tree(&self.state.folder);
             let _ = self.folders.remove_state(&self.state.name);
         }
     }
@@ -205,6 +225,7 @@ impl Folders {
             return Ok(Self {
                 root: std::path::absolute(&root).unwrap_or(root),
                 real: false,
+                retry_for: RETRY_FOR,
             });
         }
         let local = dirs::data_local_dir().ok_or_else(|| {
@@ -213,6 +234,7 @@ impl Folders {
         Ok(Self {
             root: local.join("BeeZip").join("Open"),
             real: true,
+            retry_for: RETRY_FOR,
         })
     }
 
@@ -221,6 +243,7 @@ impl Folders {
         Self {
             root: root.into(),
             real: false,
+            retry_for: RETRY_FOR,
         }
     }
 
@@ -228,9 +251,28 @@ impl Folders {
         &self.root
     }
 
+    /// The root where it really is, to show: for the Microsoft Store copy, AppData may be in the
+    /// package's own folder (S8). The root as named while it isn't there yet.
+    pub fn shown_root(&self) -> PathBuf {
+        #[cfg(windows)]
+        if self.root.exists() {
+            return crate::win::sys::final_path(&self.root);
+        }
+        self.root.clone()
+    }
+
     /// Whether this is the person's own root, not a test's or `BEEZIP_OPEN_ROOT`'s.
     pub fn is_real(&self) -> bool {
         self.real
+    }
+
+    /// Whether opening a folder here sets the sign-in cleanup's RunOnce value: the person's own
+    /// root does. A debug build's other root does too with `BEEZIP_OPEN_RUN_ONCE=1`, so the
+    /// manual checks can watch the value come and go.
+    pub fn sets_run_once(&self) -> bool {
+        self.real
+            || (cfg!(debug_assertions)
+                && std::env::var_os("BEEZIP_OPEN_RUN_ONCE").is_some_and(|v| v == "1"))
     }
 
     /// `Open\<name>`, as made. Where it really is is [`State::folder`].
@@ -398,10 +440,13 @@ impl Folders {
     pub fn added(&self, state: &State) -> Added {
         match state.mode {
             FolderMode::Projfs if running(&state.id) => state.added.clone(),
-            FolderMode::Projfs => summary(&state.folder, &added_projfs(&state.folder)),
+            FolderMode::Projfs => summary(
+                &state.folder,
+                &projfs_scan(&state.folder, &state.added.changed).unwrap_or_default(),
+            ),
             FolderMode::Extracted => {
-                let top = added_in_copy(&state.folder, &self.files_list(&state.name));
-                summary(&state.folder, &top)
+                let found = copy_scan(&state.folder, &self.files_list(&state.name));
+                summary(&state.folder, &found.unwrap_or_default())
             }
         }
     }
@@ -611,7 +656,7 @@ impl Folders {
                     return Err(Error::new(
                         beezip_core::ErrorKind::Conflict,
                         format!(
-                            "{} has {} you added; say whether to keep, move or delete them",
+                            "{} has {} you added or changed; say whether to keep, move or delete them",
                             state.name,
                             files(found.files)
                         ),
@@ -621,6 +666,7 @@ impl Folders {
                 AddedFiles::Keep
             }
         };
+        leave(&state);
         if state.mode == FolderMode::Projfs && running(&state.id) {
             stop(&state);
         }
@@ -631,11 +677,12 @@ impl Folders {
 
     /// Removes a folder no process serves any more, as closing does once its process has
     /// stopped, and as the command line does after Ctrl+C: the folder with plain deletes (S6),
-    /// its state and its spool. Files the person added go as `added` says.
+    /// its state and its spool. Files the person added go as `added` says, first. Each step is
+    /// tried again for a moment while something still holds the files (`remove.rs`).
     ///
     /// # Errors
-    /// `Conflict` while its background process runs; when the folder can't be removed, its
-    /// state stays, so cleanup tries again.
+    /// `Conflict` while its background process runs. When the folder can't be removed, the
+    /// error, and its state stays: the next cleanup tries again.
     pub fn remove(&self, state: &State, added: &AddedFiles) -> Result<Closed> {
         if state.mode == FolderMode::Projfs && running(&state.id) {
             return Err(Error::new(
@@ -644,35 +691,47 @@ impl Folders {
             ));
         }
         let folder = &state.folder;
-        let top = match state.mode {
-            FolderMode::Projfs => added_projfs(folder),
-            FolderMode::Extracted => added_in_copy(folder, &self.files_list(&state.name)),
-        };
-        let found = summary(folder, &top);
-        let added_to = match added {
-            _ if top.is_empty() => None,
-            AddedFiles::Keep => {
-                let dest = unique(&self.added_folder(&state.name));
-                move_items(folder, &top, &dest)?;
-                Some(dest)
-            }
-            AddedFiles::MoveTo(dest) => {
-                move_items(folder, &top, dest)?;
-                Some(dest.clone())
-            }
+        leave(state);
+        let budget = self.retry_for;
+        let scanned = retrying(budget, || match state.mode {
+            FolderMode::Projfs => projfs_scan(folder, &state.added.changed),
+            FolderMode::Extracted => copy_scan(folder, &self.files_list(&state.name)),
+        })?;
+        let found = summary(folder, &scanned);
+        // Changed files go with the added ones, each to its own place.
+        let mut items = scanned.top.clone();
+        items.extend(scanned.changed.iter().map(|rel| (rel.clone(), false)));
+        let dest = match added {
+            _ if items.is_empty() => None,
+            AddedFiles::Keep => Some(unique(&self.added_folder(&state.name))),
+            AddedFiles::MoveTo(dest) => Some(dest.clone()),
             AddedFiles::Delete => None,
         };
-        if folder.exists() {
-            remove_tree(folder)?;
+        if let Some(dest) = &dest {
+            retrying(budget, || move_items(folder, &items, dest))?;
         }
+        retrying(budget, || {
+            if present(folder)? {
+                remove_tree(folder)?;
+            }
+            // A folder deleted while something still had it open stays until that closes.
+            gone(folder)
+        })?;
         self.remove_state(&state.name)?;
         Ok(Closed {
             name: state.name.clone(),
             path: folder.clone(),
             archive: state.archive.clone(),
             added: found,
-            added_to,
+            added_to: dest,
         })
+    }
+
+    /// The same folders, giving up on a held file after `retry_for`: for tests.
+    #[cfg(test)]
+    fn with_retry(mut self, retry_for: Duration) -> Self {
+        self.retry_for = retry_for;
+        self
     }
 
     /// Removes the folders a crash, a sign-out or a restart left (§3.2): those whose background
@@ -684,7 +743,7 @@ impl Folders {
     /// When the state folder can't be listed.
     pub fn cleanup(&self) -> Result<Cleaned> {
         #[cfg(windows)]
-        let Some(_lock) = crate::win::sys::CleanupLock::try_take() else {
+        let Some(_lock) = crate::win::sys::CleanupLock::try_take(&self.root) else {
             return Ok(Cleaned::default());
         };
         let mut cleaned = Cleaned::default();
@@ -709,7 +768,7 @@ impl Folders {
     /// Removes the RunOnce value once no folder of the person's own root is open.
     fn forget_run_once(&self) {
         #[cfg(windows)]
-        if self.real
+        if self.sets_run_once()
             && !self
                 .states()
                 .unwrap_or_default()
@@ -726,9 +785,9 @@ impl Folders {
         self.state_dir().join(format!("{name}.files"))
     }
 
-    fn files_list(&self, name: &str) -> std::collections::HashSet<String> {
+    fn files_list(&self, name: &str) -> Listed {
         std::fs::read_to_string(self.files_list_path(name))
-            .map(|text| text.lines().map(str::to_owned).collect())
+            .map(|text| parse_list(&text))
             .unwrap_or_default()
     }
 }
@@ -744,6 +803,17 @@ fn running(id: &str) -> bool {
         let _ = id;
         false
     }
+}
+
+/// Sends Explorer windows showing the folder, or a folder in it, to the archive's own folder
+/// before the folder goes: Windows 10 would show "Location is not available" over them.
+fn leave(state: &State) {
+    #[cfg(windows)]
+    if let Some(to) = state.archive.parent() {
+        crate::win::explorer::send_away(&state.folder, to);
+    }
+    #[cfg(not(windows))]
+    let _ = state;
 }
 
 /// Asks a folder's background process to stop, and waits for it: a minute, then it is ended.
@@ -771,16 +841,30 @@ fn stop(state: &State) {
     let _ = state;
 }
 
-/// The added items of a ProjFS folder whose process has stopped.
-fn added_projfs(folder: &Path) -> Vec<(String, bool)> {
+/// What the person added to and changed in a ProjFS folder whose process has stopped: what
+/// ProjFS says are full files and folders. Those `changed` names, as the process last said,
+/// are the archive's files the person changed; the rest are added.
+fn projfs_scan(folder: &Path, changed: &[PathBuf]) -> FsResult<Found> {
     #[cfg(windows)]
     {
-        crate::win::scan::added(folder)
+        let changed: std::collections::HashSet<String> = changed
+            .iter()
+            .map(|p| p.to_string_lossy().to_lowercase())
+            .collect();
+        let mut found = Found::default();
+        for (rel, dir) in crate::win::scan::added(folder)? {
+            if !dir && changed.contains(&rel.to_lowercase()) {
+                found.changed.push(rel);
+            } else {
+                found.top.push((rel, dir));
+            }
+        }
+        Ok(found)
     }
     #[cfg(not(windows))]
     {
-        let _ = folder;
-        Vec::new()
+        let _ = (folder, changed);
+        Ok(Found::default())
     }
 }
 
@@ -792,72 +876,9 @@ fn files(n: u64) -> String {
     }
 }
 
-/// Every path in `folder`, relative and folded, one per line: what [`added_in_copy`] compares
-/// against.
-pub(crate) fn list_paths(folder: &Path) -> Vec<String> {
-    fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in rd.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let rel_path = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}{}{name}", std::path::MAIN_SEPARATOR)
-            };
-            out.push(rel_path.to_lowercase());
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&entry.path(), &rel_path, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(folder, "", &mut out);
-    out.sort();
-    out
-}
-
-/// The items in an extracted copy that weren't there when it was complete, top-most.
-pub(crate) fn added_in_copy(
-    folder: &Path,
-    listed: &std::collections::HashSet<String>,
-) -> Vec<(String, bool)> {
-    fn walk(
-        dir: &Path,
-        rel: &str,
-        listed: &std::collections::HashSet<String>,
-        out: &mut Vec<(String, bool)>,
-    ) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in rd.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let rel_path = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}{}{name}", std::path::MAIN_SEPARATOR)
-            };
-            let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
-            if !listed.contains(&rel_path.to_lowercase()) {
-                out.push((rel_path, is_dir));
-            } else if is_dir {
-                walk(&entry.path(), &rel_path, listed, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    // A copy with no list was never complete: nothing in it is known to be the person's.
-    if !listed.is_empty() {
-        walk(folder, "", listed, &mut out);
-    }
-    out.sort();
-    out
-}
-
-/// What the person added comes to: each top-most item, and the files in the folders among them.
-pub(crate) fn summary(folder: &Path, top: &[(String, bool)]) -> Added {
+/// What the person added and changed comes to: each top-most added item, the changed files,
+/// and the files among them all, counting those in added folders.
+pub(crate) fn summary(folder: &Path, found: &Found) -> Added {
     fn count(dir: &Path) -> u64 {
         std::fs::read_dir(dir).map_or(0, |rd| {
             rd.flatten()
@@ -868,117 +889,20 @@ pub(crate) fn summary(folder: &Path, top: &[(String, bool)]) -> Added {
                 .sum()
         })
     }
+    let added: u64 = found
+        .top
+        .iter()
+        .map(|(rel, dir)| if *dir { count(&folder.join(rel)) } else { 1 })
+        .sum();
     Added {
-        files: top
+        files: added + found.changed.len() as u64,
+        items: found
+            .top
             .iter()
-            .map(|(rel, dir)| if *dir { count(&folder.join(rel)) } else { 1 })
-            .sum(),
-        items: top.iter().map(|(rel, _)| PathBuf::from(rel)).collect(),
+            .map(|(rel, _)| PathBuf::from(rel))
+            .collect(),
+        changed: found.changed.iter().map(PathBuf::from).collect(),
     }
-}
-
-/// `path`, or `path (2)`, `path (3)`… for the first that isn't there; an extension stays last.
-fn unique(path: &Path) -> PathBuf {
-    if !path.exists() {
-        return path.to_path_buf();
-    }
-    let dir = path.parent().unwrap_or(Path::new(""));
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let (stem, ext) = match name.rfind('.') {
-        Some(dot) if dot > 0 && !path.is_dir() => (&name[..dot], &name[dot..]),
-        _ => (name.as_str(), ""),
-    };
-    (2u32..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|p| !p.exists())
-        .unwrap_or_else(|| path.to_path_buf())
-}
-
-/// Moves each of `items` (relative to `from`) to the same place under `to`: renamed when it
-/// can be, else copied and deleted. A name already there gets ` (2)`.
-fn move_items(from: &Path, items: &[(String, bool)], to: &Path) -> Result<()> {
-    for (rel, _) in items {
-        let src = from.join(rel);
-        let mut dst = to.join(rel);
-        if let Some(parent) = dst.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| Error::io(parent.display(), &e))?;
-        }
-        dst = unique(&dst);
-        if std::fs::rename(&src, &dst).is_err() {
-            copy_all(&src, &dst)?;
-            remove_tree_or_file(&src)?;
-        }
-    }
-    Ok(())
-}
-
-fn copy_all(src: &Path, dst: &Path) -> Result<()> {
-    let meta = std::fs::metadata(src).map_err(|e| Error::io(src.display(), &e))?;
-    if meta.is_dir() {
-        std::fs::create_dir_all(dst).map_err(|e| Error::io(dst.display(), &e))?;
-        let rd = std::fs::read_dir(src).map_err(|e| Error::io(src.display(), &e))?;
-        for entry in rd.flatten() {
-            copy_all(&entry.path(), &dst.join(entry.file_name()))?;
-        }
-    } else {
-        std::fs::copy(src, dst).map_err(|e| Error::io(dst.display(), &e))?;
-    }
-    Ok(())
-}
-
-fn remove_tree_or_file(path: &Path) -> Result<()> {
-    if std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
-        remove_tree(path)
-    } else {
-        remove_file(path)
-    }
-}
-
-fn remove_file(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            // Read-only: cleared, as `del /f` does.
-            let cleared = std::fs::metadata(path).and_then(|m| {
-                let mut perm = m.permissions();
-                #[allow(clippy::permissions_set_readonly_false)]
-                perm.set_readonly(false);
-                std::fs::set_permissions(path, perm)
-            });
-            cleared
-                .and_then(|()| std::fs::remove_file(path))
-                .map_err(|e| Error::io(path.display(), &e))
-        }
-        Err(e) => Err(Error::io(path.display(), &e)),
-    }
-}
-
-/// Removes `dir` and everything in it with plain deletes, what `rmdir /s` does: with no
-/// provider running, that removes a ProjFS folder too (S6). Never follows a link out.
-pub(crate) fn remove_tree(dir: &Path) -> Result<()> {
-    let rd = std::fs::read_dir(dir).map_err(|e| Error::io(dir.display(), &e))?;
-    let mut first: Option<Error> = None;
-    for entry in rd.flatten() {
-        let path = entry.path();
-        let result = match entry.file_type() {
-            Ok(t) if t.is_dir() && !t.is_symlink() => remove_tree(&path),
-            Ok(t) if t.is_symlink() && path.is_dir() => {
-                std::fs::remove_dir(&path).map_err(|e| Error::io(path.display(), &e))
-            }
-            _ => remove_file(&path),
-        };
-        if let Err(e) = result {
-            first.get_or_insert(e);
-        }
-    }
-    if let Some(e) = first {
-        return Err(e);
-    }
-    std::fs::remove_dir(dir).map_err(|e| Error::io(dir.display(), &e))
 }
 
 /// A folder name from an archive's stem, made safe as extraction makes names: one component,
@@ -1252,5 +1176,83 @@ mod tests {
         assert!(!f.folder("half").exists() && f.state("half").is_none());
         assert!(f.folder("kept").exists() && f.state("kept").is_some());
         assert!(f.cleanup().unwrap().removed.is_empty());
+    }
+
+    /// A folder that can't be removed keeps its state, so the next cleanup tries again, and the
+    /// cleanup says why; once it can be removed, it goes. A state whose folder has gone goes.
+    #[test]
+    fn a_folder_that_cant_be_removed_keeps_its_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open")).with_retry(Duration::from_millis(200));
+        // A copy whose extraction never finished: nothing in it is the person's, so all of it
+        // goes. (A ProjFS folder's added files are asked of ProjFS, which this one isn't.)
+        let mut stale = state(&f, "held", "/x/held.zip");
+        stale.mode = FolderMode::Extracted;
+        stale.ready = false;
+        f.write_state(&stale).unwrap();
+        std::fs::create_dir_all(f.folder("held").join("sub")).unwrap();
+        let file = f.folder("held").join("sub").join("f");
+        std::fs::write(&file, b"f").unwrap();
+        let vanished = state(&f, "vanished", "/x/vanished.zip");
+        f.write_state(&vanished).unwrap();
+
+        crate::remove::HELD.with(|h| *h.borrow_mut() = Some(file.clone()));
+        let cleaned = f.cleanup().unwrap();
+        assert_eq!(cleaned.removed, ["vanished"]);
+        assert_eq!(cleaned.failed.len(), 1, "{:?}", cleaned.failed);
+        assert!(
+            cleaned.failed[0].starts_with("held: "),
+            "{:?}",
+            cleaned.failed
+        );
+        assert!(file.exists());
+        assert_eq!(f.state("held"), Some(stale.clone()));
+        assert_eq!(f.state("vanished"), None);
+        // Closing fails the same way, and keeps the state too.
+        assert!(f.close("held", Some(&AddedFiles::Delete)).is_err());
+        assert_eq!(f.state("held"), Some(stale));
+
+        crate::remove::HELD.with(|h| *h.borrow_mut() = None);
+        let cleaned = f.cleanup().unwrap();
+        assert_eq!(cleaned.removed, ["held"]);
+        assert!(cleaned.failed.is_empty());
+        assert!(!f.folder("held").exists() && f.state("held").is_none());
+    }
+    /// A copy's file the person wrote over counts as theirs, as an archive file replaced in a
+    /// ProjFS folder does: listed as changed, asked about at Close, carried out when kept.
+    #[test]
+    fn a_copys_changed_files_are_the_persons() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open"));
+        let s = copy(&f, "d", &["one.txt", "sub/two.txt"]);
+        assert!(f.added(&s).is_empty());
+        // A different length, then the same length at another time.
+        std::fs::write(f.folder("d").join("one.txt"), b"mine, longer").unwrap();
+        let two = f.folder("d").join("sub").join("two.txt");
+        std::fs::write(&two, b"mine").unwrap();
+        let file = std::fs::File::options().write(true).open(&two).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000))
+            .unwrap();
+        drop(file);
+        let added = f.added(&s);
+        assert_eq!(added.files, 2);
+        assert!(added.items.is_empty());
+        assert_eq!(
+            added.changed,
+            [PathBuf::from("one.txt"), Path::new("sub").join("two.txt")]
+        );
+        let e = f.close("d", None).unwrap_err();
+        assert_eq!(e.kind, beezip_core::ErrorKind::Conflict);
+        let closed = f.close("d", Some(&AddedFiles::Keep)).unwrap();
+        let kept = closed.added_to.unwrap();
+        assert_eq!(
+            std::fs::read(kept.join("one.txt")).unwrap(),
+            b"mine, longer"
+        );
+        assert_eq!(
+            std::fs::read(kept.join("sub").join("two.txt")).unwrap(),
+            b"mine"
+        );
+        assert!(!f.folder("d").exists());
     }
 }

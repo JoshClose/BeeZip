@@ -10,14 +10,21 @@ export type JobId = number;
  */
 export type Added = {
 /**
- * Files, counting those inside added folders: "This folder has 3 files you added".
+ * Files, counting those inside added folders and the archive's files the person changed:
+ * "This folder has 3 files you added or changed".
  */
 files: number,
 /**
  * The added items, relative to the folder, top-most only: an added folder stands for
  * everything in it.
  */
-items: Array<string>, };
+items: Array<string>,
+/**
+ * The archive's own files the person replaced or wrote over, relative to the folder.
+ * Windows can't refuse an overwrite (S5), so their content is now the person's, as an
+ * added file's is: they are kept, moved or deleted with the added files at Close.
+ */
+changed: Array<string>, };
 
 /**
  * What to do with the files the person added to a folder (docs/M18.md §3.6).
@@ -1948,9 +1955,9 @@ volumes: Array<string>, };
 
 /**
  * Close a folder an archive is open as (`folder.open`): its background process stops and the
- * folder goes. Files the person added to it go as `added` says; without it, a folder with such
- * files isn't closed: this fails with `Conflict`, and `details.added` lists them, so the person
- * can be asked.
+ * folder goes. Files the person added to it, and the archive's files they replaced or wrote
+ * over, go as `added` says; without it, a folder with such files isn't closed: this fails
+ * with `Conflict`, and `details.added` lists them, so the person can be asked.
  */
 export type FolderCloseInput = {
 /**
@@ -1958,8 +1965,8 @@ export type FolderCloseInput = {
  */
 folder: string,
 /**
- * What to do with files the person added: `keep` moves them to `<name> (added files)`
- * beside the folder, `delete` deletes them, `move` moves them into `move_to`.
+ * What to do with files the person added or changed: `keep` moves them to `<name> (added
+ * files)` beside the folder, `delete` deletes them, `move` moves them into `move_to`.
  */
 added?: AddedChoice,
 /**
@@ -3479,9 +3486,9 @@ export type CommandMap = {
   "file.detect": { input: FileDetectInput; output: FileDetectOutput };
   /**
    * Close a folder an archive is open as (`folder.open`): its background process stops and the
-   * folder goes. Files the person added to it go as `added` says; without it, a folder with such
-   * files isn't closed: this fails with `Conflict`, and `details.added` lists them, so the person
-   * can be asked.
+   * folder goes. Files the person added to it, and the archive's files they replaced or wrote
+   * over, go as `added` says; without it, a folder with such files isn't closed: this fails
+   * with `Conflict`, and `details.added` lists them, so the person can be asked.
    */
   "folder.close": { input: FolderCloseInput; output: FolderCloseOutput };
   /**
