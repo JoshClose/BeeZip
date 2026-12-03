@@ -59,7 +59,7 @@ pub fn run(matches: &ArgMatches, sub: &ArgMatches, out: &Output) -> Result<(), C
                 println!("removed {name}");
             }
             for to in &cleaned.added_to {
-                println!("files you added are in {}", to.display());
+                println!("files you added or changed are in {}", to.display());
             }
             for failed in &cleaned.failed {
                 eprintln!("warning: {failed}");
@@ -115,7 +115,12 @@ pub fn run(matches: &ArgMatches, sub: &ArgMatches, out: &Output) -> Result<(), C
             return Ok(());
         }
     }
-    wait_for_ctrl_c();
+    if !wait_for_ctrl_c(&folder.name) {
+        if out.is_human() {
+            eprintln!("The folder was closed elsewhere.");
+        }
+        return Ok(());
+    }
     let closed = invoke(
         "folder.close",
         json!({ "folder": folder.name, "added": "keep" }),
@@ -124,7 +129,7 @@ pub fn run(matches: &ArgMatches, sub: &ArgMatches, out: &Output) -> Result<(), C
     )?;
     if out.is_human() {
         if let Some(to) = closed["added_to"].as_str() {
-            eprintln!("Closed. The files you added are in {to}.");
+            eprintln!("Closed. The files you added or changed are in {to}.");
         } else {
             eprintln!("Closed.");
         }
@@ -134,13 +139,31 @@ pub fn run(matches: &ArgMatches, sub: &ArgMatches, out: &Output) -> Result<(), C
     Ok(())
 }
 
-fn wait_for_ctrl_c() {
+/// Waits for Ctrl+C: true. False when the folder `name` is closed elsewhere first (`beezip
+/// mount --close`, the app), checked once a second.
+fn wait_for_ctrl_c(name: &str) -> bool {
+    let still_open = || {
+        Folders::user()
+            .ok()
+            .and_then(|f| f.find(name).ok().flatten().map(|s| f.is_open(&s)))
+            .unwrap_or(false)
+    };
     let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
     shown.0 = true;
-    while !shown.1 {
-        shown = PRESSED.wait(shown).unwrap_or_else(PoisonError::into_inner);
-    }
+    let pressed = loop {
+        if shown.1 {
+            break true;
+        }
+        let (next, timeout) = PRESSED
+            .wait_timeout(shown, std::time::Duration::from_secs(1))
+            .unwrap_or_else(PoisonError::into_inner);
+        shown = next;
+        if timeout.timed_out() && !shown.1 && !still_open() {
+            break false;
+        }
+    };
     *shown = (false, false);
+    pressed
 }
 
 /// `--background`: the way in comes as one line on stdin; the folder, or why there is none,

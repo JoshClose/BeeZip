@@ -8,17 +8,17 @@ use ts_rs::TS;
 use crate::{Access, CmdError, Command, Effect, ErrorCode, JobCtx, Surfaces};
 
 /// Close a folder an archive is open as (`folder.open`): its background process stops and the
-/// folder goes. Files the person added to it go as `added` says; without it, a folder with such
-/// files isn't closed: this fails with `Conflict`, and `details.added` lists them, so the person
-/// can be asked.
+/// folder goes. Files the person added to it, and the archive's files they replaced or wrote
+/// over, go as `added` says; without it, a folder with such files isn't closed: this fails
+/// with `Conflict`, and `details.added` lists them, so the person can be asked.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields)]
 pub struct FolderCloseInput {
     /// The folder: its name (`photos-2026`), its path, or the path of the archive it shows.
     pub folder: String,
-    /// What to do with files the person added: `keep` moves them to `<name> (added files)`
-    /// beside the folder, `delete` deletes them, `move` moves them into `move_to`.
+    /// What to do with files the person added or changed: `keep` moves them to `<name> (added
+    /// files)` beside the folder, `delete` deletes them, `move` moves them into `move_to`.
     #[arg(long, value_enum)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added: Option<AddedChoice>,
@@ -84,7 +84,7 @@ impl Command for FolderClose {
                 return Err(CmdError::new(
                     ErrorCode::Conflict,
                     format!(
-                        "{} has {n} file{} you added: say whether to keep, move or delete them",
+                        "{} has {n} file{} you added or changed: say whether to keep, move or delete them",
                         state.name,
                         if n == 1 { "" } else { "s" }
                     ),
@@ -99,7 +99,7 @@ impl Command for FolderClose {
         let mut text = format!("closed {}", out.name);
         if let Some(to) = &out.added_to {
             text.push_str(&format!(
-                "; the {} file{} you added are in {}",
+                "; the {} file{} you added or changed are in {}",
                 out.added.files,
                 if out.added.files == 1 { "" } else { "s" },
                 to.display()

@@ -53,7 +53,70 @@ pub fn status() -> Result<Status> {
     Ok(status_now())
 }
 
+/// `BEEZIP_PROJFS=off|restart_needed|unsupported`: in a debug build, what [`status`] reports,
+/// so the app's paths for a PC without ProjFS can be tried on one that has it. Release builds
+/// ignore it.
+pub const STATUS_ENV: &str = "BEEZIP_PROJFS";
+
+/// `BEEZIP_PROJFS_ENABLE=on|restart_needed|declined`: in a debug build, what [`enable`] gives,
+/// without running `dism` or asking Windows for permission. After `on`, [`status`] reports on
+/// for the rest of the process. Release builds ignore it.
+pub const ENABLE_ENV: &str = "BEEZIP_PROJFS_ENABLE";
+
+/// `on` given by `BEEZIP_PROJFS_ENABLE` in this process.
+static ENABLED_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A debug build's override, from its variable's `value`: `None` in a release build,
+/// whatever the variable says.
+fn override_from<T>(
+    debug: bool,
+    value: Option<String>,
+    parse: impl Fn(&str) -> Option<T>,
+) -> Option<T> {
+    if !debug {
+        return None;
+    }
+    value.and_then(|v| parse(v.trim()))
+}
+
+fn env(var: &str) -> Option<String> {
+    std::env::var(var).ok()
+}
+
+fn parse_status(v: &str) -> Option<ProjFs> {
+    match v {
+        "on" => Some(ProjFs::On),
+        "off" => Some(ProjFs::Off),
+        "restart_needed" => Some(ProjFs::RestartNeeded),
+        "unsupported" => Some(ProjFs::Unsupported),
+        _ => None,
+    }
+}
+
+fn parse_enable(v: &str) -> Option<EnableOutcome> {
+    match v {
+        "on" => Some(EnableOutcome::On),
+        "restart_needed" => Some(EnableOutcome::RestartNeeded),
+        "declined" => Some(EnableOutcome::Declined),
+        _ => None,
+    }
+}
+
 pub(crate) fn status_now() -> Status {
+    let debug = cfg!(debug_assertions);
+    if debug && ENABLED_HERE.load(std::sync::atomic::Ordering::Relaxed) {
+        return Status {
+            projfs: ProjFs::On,
+            detail: Some(format!("{ENABLE_ENV}=on, a debug build's stand-in")),
+        };
+    }
+    if let Some(projfs) = override_from(debug, env(STATUS_ENV), parse_status) {
+        return Status {
+            projfs,
+            detail: (projfs != ProjFs::On)
+                .then(|| format!("{STATUS_ENV}, a debug build's stand-in")),
+        };
+    }
     #[cfg(windows)]
     {
         use crate::win::{prj, sys};
@@ -107,6 +170,20 @@ pub(crate) fn status_now() -> Status {
 /// # Errors
 /// When `dism` fails for another reason; off Windows.
 pub fn enable() -> Result<EnableOutcome> {
+    let debug = cfg!(debug_assertions);
+    if let Some(outcome) = override_from(debug, env(ENABLE_ENV), parse_enable) {
+        if outcome == EnableOutcome::On {
+            ENABLED_HERE.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        return Ok(outcome);
+    }
+    // A state stood in for, and no outcome to give: never run the real dism behind it.
+    if override_from(debug, env(STATUS_ENV), parse_status).is_some() {
+        return Err(beezip_core::Error::invalid_args(format!(
+            "{STATUS_ENV} stands in for ProjFS's state; set {ENABLE_ENV} to on, restart_needed \
+             or declined to say what turning it on does"
+        )));
+    }
     #[cfg(windows)]
     {
         if status_now().projfs == ProjFs::On {
@@ -116,4 +193,41 @@ pub fn enable() -> Result<EnableOutcome> {
     }
     #[cfg(not(windows))]
     Err(unavailable("Turning ProjFS on"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `BEEZIP_PROJFS` and `BEEZIP_PROJFS_ENABLE` count only in a debug build: a release build
+    /// asks Windows, whatever they say.
+    #[test]
+    fn the_stand_ins_are_a_debug_builds_only() {
+        let v = |s: &str| Some(s.to_owned());
+        assert_eq!(override_from(false, v("off"), parse_status), None);
+        assert_eq!(override_from(false, v("declined"), parse_enable), None);
+        assert_eq!(
+            override_from(true, v("off"), parse_status),
+            Some(ProjFs::Off)
+        );
+        assert_eq!(
+            override_from(true, v(" restart_needed "), parse_status),
+            Some(ProjFs::RestartNeeded)
+        );
+        assert_eq!(
+            override_from(true, v("unsupported"), parse_status),
+            Some(ProjFs::Unsupported)
+        );
+        assert_eq!(override_from(true, v("bogus"), parse_status), None);
+        assert_eq!(override_from(true, None, parse_status), None);
+        assert_eq!(
+            override_from(true, v("declined"), parse_enable),
+            Some(EnableOutcome::Declined)
+        );
+        assert_eq!(
+            override_from(true, v("on"), parse_enable),
+            Some(EnableOutcome::On)
+        );
+        assert_eq!(override_from(true, v("off"), parse_enable), None);
+    }
 }
