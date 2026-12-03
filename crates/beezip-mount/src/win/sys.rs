@@ -5,7 +5,7 @@ use std::{
     ffi::OsStr,
     fs::File,
     io,
-    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::FromRawHandle},
+    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::FromRawHandle, process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -14,9 +14,9 @@ use std::{
 use beezip_core::{Error, ErrorKind, Result};
 use windows_sys::Win32::{
     Foundation::{
-        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_CANCELLED, GetLastError, HANDLE,
-        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        APPMODEL_ERROR_NO_PACKAGE, CloseHandle, ERROR_ALREADY_EXISTS, ERROR_CANCELLED,
+        GetLastError, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+        WAIT_OBJECT_0, WAIT_TIMEOUT,
     },
     Security::SECURITY_ATTRIBUTES,
     Storage::FileSystem::{
@@ -25,6 +25,7 @@ use windows_sys::Win32::{
         GetDiskFreeSpaceExW, GetFileAttributesW, GetFinalPathNameByHandleW,
         INVALID_FILE_ATTRIBUTES, OPEN_EXISTING, SetFileAttributesW,
     },
+    Storage::Packaging::Appx::GetCurrentPackageFullName,
     System::{
         Pipes::CreatePipe,
         Services::{
@@ -576,40 +577,100 @@ pub(crate) fn spawn_background(
 
 const RUN_ONCE: &str = r"Software\Microsoft\Windows\CurrentVersion\RunOnce";
 
-/// The command line the sign-in cleanup runs: `"<beezip.exe>" mount --cleanup`. In the
-/// Microsoft Store copy, the alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`: other programs
-/// can't start the package's own `bin\beezip.exe`, and through the alias the cleanup sees the
-/// package's view of AppData (S8).
-pub(crate) fn run_once_command() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
-    let packaged = exe
-        .to_string_lossy()
-        .to_ascii_lowercase()
-        .contains(r"\windowsapps\");
-    let program = if packaged {
-        dirs::data_local_dir()?
-            .join("Microsoft")
-            .join("WindowsApps")
-            .join("beezip.exe")
-    } else {
-        exe
-    };
-    Some(format!("\"{}\" mount --cleanup", program.display()))
+/// Whether this process runs with a package's identity: the Microsoft Store copy, or a
+/// development package of its layout.
+pub(crate) fn packaged() -> bool {
+    let mut len = 0u32;
+    // SAFETY: asks for the name's length only; APPMODEL_ERROR_NO_PACKAGE (15700) without one.
+    let e = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
+    e != APPMODEL_ERROR_NO_PACKAGE
 }
 
-/// Sets the RunOnce value (§3.2). HKCU writes from the Store package aren't virtualized: the
-/// value reaches the real key (checked 2026-12-03 with a development package).
+/// The command line the sign-in cleanup runs (§3.2).
+/// - The installer's and the portable copy's: the app, `"<dir>\BeeZip.exe"
+///   --cleanup-open-folders`, a windowed program, so no console opens at sign-in; it cleans
+///   up and exits before any window. A development build's is `beezip-desktop.exe`.
+/// - The Microsoft Store copy's: the alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`, `beezip.exe
+///   mount --cleanup`, which opens a console for a moment. The package's own programs can't be
+///   started from outside it, and only the alias is declared; through it the cleanup sees the
+///   package's view of AppData (S8).
+/// - Otherwise this `beezip.exe`, `mount --cleanup`.
+pub(crate) fn run_once_command(packaged: bool) -> Option<String> {
+    if packaged {
+        let alias = dirs::data_local_dir()?
+            .join("Microsoft")
+            .join("WindowsApps")
+            .join("beezip.exe");
+        return Some(format!("\"{}\" mount --cleanup", alias.display()));
+    }
+    let exe = std::env::current_exe().ok()?;
+    Some(match app_beside(&exe) {
+        Some(app) => format!("\"{}\" {}", app.display(), crate::CLEANUP_ARG),
+        None => format!("\"{}\" mount --cleanup", exe.display()),
+    })
+}
+
+/// The app beside the CLI at `exe`: `<dir>\BeeZip.exe` for `<dir>\bin\beezip.exe`, and in a
+/// development build `beezip-desktop.exe` in the same folder.
+pub(crate) fn app_beside(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    let in_bin = dir
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case("bin"));
+    let candidates = [
+        in_bin
+            .then(|| dir.parent().map(|d| d.join("BeeZip.exe")))
+            .flatten(),
+        Some(dir.join("beezip-desktop.exe")),
+    ];
+    candidates.into_iter().flatten().find(|p| p.is_file())
+}
+
+/// `%SystemRoot%\System32\reg.exe` with `args`, hidden. A packaged process's own HKCU writes go
+/// to the package's private hive, which Windows never runs at sign-in; reg.exe from System32,
+/// started by it, writes the real key (found by the manual checks, 2026-12-03).
+fn reg(args: &[&str]) {
+    let windows =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let _ = Command::new(windows.join("System32").join("reg.exe"))
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
+/// Sets the RunOnce value (§3.2), with [`run_once_command`]'s command line.
 pub(crate) fn set_run_once() {
-    if let Some(command) = run_once_command()
-        && let Ok(key) = windows_registry::CURRENT_USER.create(RUN_ONCE)
-    {
+    let packaged = packaged();
+    let Some(command) = run_once_command(packaged) else {
+        return;
+    };
+    if packaged {
+        let key = format!(r"HKCU\{RUN_ONCE}");
+        reg(&[
+            "add",
+            &key,
+            "/v",
+            RUN_ONCE_VALUE,
+            "/t",
+            "REG_SZ",
+            "/d",
+            &command,
+            "/f",
+        ]);
+    } else if let Ok(key) = windows_registry::CURRENT_USER.create(RUN_ONCE) {
         let _ = key.set_string(RUN_ONCE_VALUE, &command);
     }
 }
 
 /// Removes the RunOnce value, once no folder is open.
 pub(crate) fn remove_run_once() {
-    if let Ok(key) = windows_registry::CURRENT_USER.create(RUN_ONCE) {
+    if packaged() {
+        let key = format!(r"HKCU\{RUN_ONCE}");
+        reg(&["delete", &key, "/v", RUN_ONCE_VALUE, "/f"]);
+    } else if let Ok(key) = windows_registry::CURRENT_USER.create(RUN_ONCE) {
         let _ = key.remove_value(RUN_ONCE_VALUE);
     }
 }

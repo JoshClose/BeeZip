@@ -79,6 +79,18 @@ pub fn open_in_explorer(folder: &std::path::Path) {
     let _ = folder;
 }
 
+/// The argument that has the app clean up and exit before any window: what the sign-in
+/// cleanup's RunOnce value runs, so no console opens then (§3.2).
+pub const CLEANUP_ARG: &str = "--cleanup-open-folders";
+
+/// The sign-in cleanup, run by the app given [`CLEANUP_ARG`]: removes the folders a restart or
+/// a sign-out left, in the person's own root.
+pub fn cleanup_at_sign_in() {
+    if let Ok(folders) = Folders::user() {
+        let _ = folders.cleanup();
+    }
+}
+
 /// The cleanup a front end runs when it starts (§3.2): folders a crash, a sign-out or a
 /// restart left are removed. A debug build cleans only a `BEEZIP_OPEN_ROOT`, so tests never
 /// touch the person's own folders.

@@ -9,7 +9,7 @@
 //! while the folder is on disk: cleanup only ever finds folders through their state files.
 
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -110,38 +110,106 @@ fn join_rel(rel: &str, name: &str) -> String {
     }
 }
 
-/// The items in an extracted copy that weren't there when it was complete (`listed`, folded),
-/// top-most, relative, each with whether it is a folder. A copy with no list was never
+/// What a copy held when it was complete: each path, folded, with a file's length and
+/// modification time (`None` for a folder, and for lists written before they were kept).
+pub(crate) type Listed = HashMap<String, Option<(u64, u128)>>;
+
+/// What a scan found: the added items, top-most, relative, each with whether it is a folder;
+/// and the archive's (or the copy's) files the person changed, relative.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Found {
+    pub(crate) top: Vec<(String, bool)>,
+    pub(crate) changed: Vec<String>,
+}
+
+/// A file's length and modification time, as a copy's list keeps them.
+pub(crate) fn stamp(meta: &std::fs::Metadata) -> (u64, u128) {
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    (meta.len(), modified)
+}
+
+/// What an extracted copy holds that it didn't when it was complete (`listed`): new items,
+/// top-most, and its files whose length or time changed. A copy with no list was never
 /// complete: nothing in it is known to be the person's.
-pub(crate) fn added_in_copy(
-    folder: &Path,
-    listed: &HashSet<String>,
-) -> FsResult<Vec<(String, bool)>> {
-    fn walk(
-        dir: &Path,
-        rel: &str,
-        listed: &HashSet<String>,
-        out: &mut Vec<(String, bool)>,
-    ) -> FsResult<()> {
+pub(crate) fn copy_scan(folder: &Path, listed: &Listed) -> FsResult<Found> {
+    fn walk(dir: &Path, rel: &str, listed: &Listed, found: &mut Found) -> FsResult<()> {
         for entry in entries(dir)? {
             let rel_path = join_rel(rel, &entry.file_name().to_string_lossy());
             let is_dir = entry
                 .file_type()
                 .is_ok_and(|t| t.is_dir() && !t.is_symlink());
-            if !listed.contains(&rel_path.to_lowercase()) {
-                out.push((rel_path, is_dir));
-            } else if is_dir {
-                walk(&entry.path(), &rel_path, listed, out)?;
+            match listed.get(&rel_path.to_lowercase()) {
+                None => found.top.push((rel_path, is_dir)),
+                Some(_) if is_dir => walk(&entry.path(), &rel_path, listed, found)?,
+                Some(Some(was)) => {
+                    let meta = entry
+                        .metadata()
+                        .map_err(|e| FsError::new(&entry.path(), e))?;
+                    if stamp(&meta) != *was {
+                        found.changed.push(rel_path);
+                    }
+                }
+                Some(None) => {}
             }
         }
         Ok(())
     }
-    let mut out = Vec::new();
+    let mut found = Found::default();
     if !listed.is_empty() && present(folder)? {
-        walk(folder, "", listed, &mut out)?;
+        walk(folder, "", listed, &mut found)?;
     }
+    found.top.sort();
+    found.changed.sort();
+    Ok(found)
+}
+
+/// The lines of a copy's list: every path in `folder`, relative and folded; a file's with its
+/// length and modification time, tab-separated.
+pub(crate) fn list_lines(folder: &Path) -> Vec<String> {
+    fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            let rel_path = join_rel(rel, &entry.file_name().to_string_lossy());
+            let folded = rel_path.to_lowercase();
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => {
+                    out.push(folded);
+                    walk(&entry.path(), &rel_path, out);
+                }
+                Ok(meta) => {
+                    let (len, modified) = stamp(&meta);
+                    out.push(format!("{folded}\t{len}\t{modified}"));
+                }
+                Err(_) => out.push(folded),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(folder, "", &mut out);
     out.sort();
-    Ok(out)
+    out
+}
+
+/// A copy's list, as [`list_lines`] wrote it.
+pub(crate) fn parse_list(text: &str) -> Listed {
+    text.lines()
+        .filter(|l| !l.is_empty())
+        .map(|line| {
+            let mut parts = line.split('\t');
+            let path = parts.next().unwrap_or_default().to_owned();
+            let stamp = match (parts.next(), parts.next()) {
+                (Some(len), Some(modified)) => len.parse().ok().zip(modified.parse().ok()),
+                _ => None,
+            };
+            (path, stamp)
+        })
+        .collect()
 }
 
 /// `path`, or `path (2)`, `path (3)`… for the first that isn't there; an extension stays last.

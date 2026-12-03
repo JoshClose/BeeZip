@@ -43,7 +43,7 @@ impl Command for FolderList {
         let folders = Folders::user()?;
         Ok(FolderListOutput {
             folders: folders.list(input.added.unwrap_or(false))?,
-            root: folders.root().to_path_buf(),
+            root: folders.shown_root(),
         })
     }
 
