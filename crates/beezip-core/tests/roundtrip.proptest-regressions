@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc bc44154740d2d773d4b98899d4ee961dbeaf7ddfb787d969de40af855e32fd65 # shrinks to tree = []
 cc d6c2e4b8a81e179e6d8fe094c3abc87e184c70de127115e9146a7a068d09029a # shrinks to tree = []
+cc 2b894f49c55449e181c7c543c7806315bd2c772c1a7866712f3258ca94c71b1c # a file named `coN .a`, the device CON, which the name filter let through
