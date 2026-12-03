@@ -10,6 +10,7 @@ import type {
   ArchiveCreateOutput,
   ArchiveExtractOutput,
   ArchiveProtectOutput,
+  ArchiveRecoveryDataOutput,
   ArchiveRepairOutput,
   ArchiveSignOutput,
   ArchiveTestOutput,
@@ -26,6 +27,7 @@ import { cn } from "../../lib/cn";
 import { baseName, formatRate, formatSize } from "../../lib/format";
 import { type JobRecord, orderedJobs, useJobs, withoutSecrets } from "../../lib/jobs";
 import { JOBS_ABOVE_MIN, JOBS_HEADER, JOBS_MIN, tallestJobs, usePanes } from "../../lib/panes";
+import { damageLine, mendsLine, repairSummary } from "../../lib/recovery";
 import { useSize } from "../../lib/size";
 import { toastInfo } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
@@ -91,7 +93,9 @@ export function outputSummary(command: string, out: unknown): string {
     case "archive.test": {
       const o = out as ArchiveTestOutput;
       const ok = o.entries === 1 ? "The 1 entry is OK" : `All ${plural(o.entries, "entry", "entries")} are OK`;
-      return `${ok} (${formatSize(o.bytes)} read)${o.note ? `. ${o.note}` : ""}`;
+      // A .bhive's recovery data can find damage the entries' checksums don't (docs/M17.md §5).
+      const damage = o.recovery_data?.damaged ? `. ${damageLine(o.recovery_data)}` : "";
+      return `${ok} (${formatSize(o.bytes)} read)${o.note ? `. ${o.note}` : ""}${damage}`;
     }
     case "archive.add":
     case "archive.remove":
@@ -106,10 +110,11 @@ export function outputSummary(command: string, out: unknown): string {
       const o = out as ArchiveCompactOutput;
       return `Compacted ${baseName(o.archive)}, keeping ${plural(o.versions, "version")}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
     }
-    case "archive.repair": {
-      const o = out as ArchiveRepairOutput;
-      if (o.bytes_after === o.bytes_before) return `${baseName(o.archive)} needed no repair`;
-      return `Cut ${baseName(o.archive)} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
+    case "archive.repair":
+      return repairSummary(out as ArchiveRepairOutput);
+    case "archive.recovery_data": {
+      const o = out as ArchiveRecoveryDataOutput;
+      return `Added recovery data to ${baseName(o.archive)}: it ${mendsLine(o.recovery_data)}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`;
     }
     case "archive.convert": {
       const o = out as ArchiveConvertOutput;

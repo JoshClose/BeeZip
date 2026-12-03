@@ -133,6 +133,11 @@ Options:
       --comment <COMMENT>
           The archive's comment. `.bhive` only
 
+      --recovery-data <AMOUNT>
+          Recovery data, so that `repair` can rebuild damaged parts of the archive byte for byte: a
+          percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off]. `.bhive`
+          only
+
       --dry-run[=<DRY_RUN>]
           Show what would be added without writing anything
           

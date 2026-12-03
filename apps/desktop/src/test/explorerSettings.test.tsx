@@ -17,6 +17,7 @@ const settings: Config = {
   edit: { overwrite: "ask" },
   names: { encoding: "auto" },
   create: { threads: 0 },
+  bhive: { recovery_data: "off" },
   levels: {},
   stream: { codec: "zstd" },
   limits: { max_ratio: 10000, max_entries: 10000000, decoder_memory_mib: 1024, max_total_bytes: null },

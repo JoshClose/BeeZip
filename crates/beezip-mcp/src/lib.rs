@@ -198,7 +198,9 @@ impl BeeZipServer {
              (always, never, rename or newer). Clients that support elicitation ask the user \
              instead.\n\
              - Errors come back with isError set and structured content `{{code, message, \
-             details}}`. The `code` is stable.",
+             details}}`. The `code` is stable. A damaged .bhive that has recovery data fails \
+             as Corrupt saying so: archive_test says whether it can mend the damage, and \
+             archive_repair mends it into a new file beside the archive.",
             writes = self.sandbox.describe(),
             read_kib = MAX_READ_BYTES / 1024,
         )

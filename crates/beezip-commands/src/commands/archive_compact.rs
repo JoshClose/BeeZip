@@ -36,6 +36,11 @@ pub struct ArchiveCompactInput {
     #[arg(long)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<u32>,
+    /// The recovery data the compacted archive gets: a percentage (`3%`), a size (`50MiB`), or
+    /// `off` [default: the archive's own].
+    #[arg(long, value_name = "AMOUNT")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_data: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -85,6 +90,7 @@ impl Command for ArchiveCompact {
             open: open_options(None, cx),
             keep_versions: input.keep_versions.unwrap_or(0),
             threads,
+            recovery_data: super::archive_recovery_data::setting(input.recovery_data.as_deref())?,
         };
         let result = bhive::compact(&path, &opts, cx);
         if let Some(cache) = cx.cache() {

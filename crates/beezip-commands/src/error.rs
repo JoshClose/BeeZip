@@ -67,7 +67,9 @@ pub struct CmdError {
     pub message: String,
     /// Structured extras: the extract report for `Unsafe`, per-entry errors for `Corrupt`
     /// from `archive.test`, `{ limit, value }` for `LimitExceeded`, `{ param }` for
-    /// `PasswordRequired`.
+    /// `PasswordRequired`. A `Corrupt` `.bhive` that has recovery data adds what it found
+    /// (`recovery_data`, from `archive.test`, `archive.repair` and `archive.recovery_data`), or
+    /// only that it has some (`recovery_data_info`, from the other commands).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub details: Option<serde_json::Value>,

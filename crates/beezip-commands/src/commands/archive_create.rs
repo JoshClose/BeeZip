@@ -142,6 +142,12 @@ pub struct ArchiveCreateInput {
     #[arg(long)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// Recovery data, so that `repair` can rebuild damaged parts of the archive byte for byte:
+    /// a percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off].
+    /// `.bhive` only.
+    #[arg(long, value_name = "AMOUNT")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_data: Option<String>,
     /// Show what would be added without writing anything.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -280,6 +286,10 @@ impl ArchiveCreate {
             encrypt_headers: input.encrypt_headers,
             solid: input.solid,
             comment: input.comment.clone(),
+            recovery_data: super::archive_recovery_data::for_new(
+                input.recovery_data.as_deref(),
+                input.volume_size.is_some(),
+            )?,
             ..SpecArgs::default()
         };
         spec_for(kind, &args, cx.config()?)

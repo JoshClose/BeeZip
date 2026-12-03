@@ -13,7 +13,8 @@ archives.
   released version. Encryption (§12) and signatures (§13) are drafts until BeeZip 0.9.0 is
   released, and part of version 1 from then. Writing in place (§3.3) and index sections 4, 6
   and 7 are drafts until BeeZip 1.0.0 is released; every earlier reader of version 1 reads such
-  files, skipping the sections.
+  files, skipping the sections. So is recovery data (§14), which every earlier reader of
+  version 1 reads past.
 - **Why it is built this way** is in [`M13.md`](M13.md), with the measurements behind it.
 - **Words:** "must" binds writers; a reader refuses a file that breaks a "must" where §9 says so.
 
@@ -28,6 +29,8 @@ archives.
 - **The index** comes last and lists every cell and every entry. A footer at the end of the file
   says where it is. A writer never seeks, so an archive can be written to a pipe; a reader
   starts from the end.
+- **Recovery data,** when a writer adds it, is a block before the index that rebuilds damaged
+  parts of the file byte for byte (§14). Nothing else in the file points at it.
 - **Records.** Each cell is preceded by a record with its lengths and checksum, and the entries
   that were completed in it. If the index is lost (a download cut short), the cells before the
   cut can still be listed and extracted from the records alone (§8).
@@ -52,12 +55,14 @@ archives.
 header                16 bytes
 cell block            a record, then the cell's data     ┐ any number,
   ...                                                    ┘ cells numbered from 0
+recovery block        optional (§14)
 index block           a head, then the index
 footer                16 bytes
 ```
 
 Nothing else is in the file: each part starts where the one before ends, and the footer ends
-the file.
+the file. A *recovery block* (§14) may come right before an index block; a reader that doesn't
+use recovery data never reads it, since nothing in the index points at it.
 
 **A file may be added to in place** by writing more cell blocks after the footer, then a new
 index block and footer (§3.3). A reader must read such files: it finds the last index from the
@@ -325,10 +330,11 @@ order. In a file added to in place (§3.3), each append's journals list the entr
 order; the entries it kept are in the journals of the cells they were written with, under the
 paths they had then.
 
-## 8. Recovery
+## 8. Recovery from the records
 
 When the footer or the index is missing or damaged, a reader may rebuild what it can from the
-records. It must tell the user that the archive is incomplete. A file whose last edit in place
+records. (Recovery data, §14, mends the file itself when it has some; this is for when it
+doesn't, or the damage is past what it mends.) It must tell the user that the archive is incomplete. A file whose last edit in place
 was cut short has a complete earlier version, which a reader should read first (§3.3).
 
 1. Start at offset 16, after the header, with cell number 0.
@@ -339,8 +345,9 @@ was cut short has a complete earlier version, which a reader should read first (
 3. At a `BHIX` tag, read the index head; if the block and a footer after it are within the file,
    skip them and go on (the file was added to in place, §3). An index block that passes its
    checksum may be used for everything before it.
-4. Anything else ends the scan: the end of the file, a tag that is neither, a record that fails
-   a check.
+4. At a `BHRC` tag whose head checks out (§14.2), skip the recovery block and go on. A reader
+   older than §14 ends its scan there, after every cell of that part.
+5. Anything else ends the scan: the end of the file, another tag, a record that fails a check.
 
 Every entry found this way is complete: its bytes are in cells before the cut. A file that was
 being written across several cells when the archive was cut is not listed. In a file added to
@@ -1047,3 +1054,142 @@ seeds are in `vectors.json` (`signed_example`), with the manifest, the message, 
 the signature and the fingerprint above. ML-DSA-65 is signed deterministically there so the
 bytes can be made again; BeeZip signs with fresh randomness, as FIPS 204 recommends. Any reader
 of version 1 reads it as it reads `spec-small.bhive`.
+
+## 14. Recovery data
+
+Recovery data is Reed–Solomon blocks that rebuild damaged parts of a file byte for byte. It is
+optional, and nothing else in the file points at it: a reader that doesn't use it reads the
+file as if it weren't there, and adding it changes no index, so an encrypted archive takes it
+without its key and a signed one keeps its signatures. Why it is built this way is in
+[`M17.md`](M17.md).
+
+### 14.1 Parts
+
+- **A recovery block lies right before an index block,** between the last cell block before
+  that index and the index block itself.
+- **It covers its part:** the file's bytes from the part's *start* to its *end*, less the
+  block. *End* is the end of the footer after the index block the recovery block precedes.
+  *Start* is 0 when the block covers everything before it, or the end of an earlier footer when
+  it covers only what an edit in place appended (§3.3).
+- **A file may have several:** an archive written at once has one; each edit in place that keeps
+  recovery data adds one for its own part; recovery data added to an archive later is a block,
+  a copy of the current index block and a footer, appended, its part the whole file. The copy
+  is the index block byte for byte: an index names no offset of its own (§12.7, §13.1), so the
+  archive, its signatures and its versions read as before, and the index block it copies is
+  then bytes no version uses.
+- **Bytes no block covers** (an edit by a writer without recovery data) are just not covered.
+
+### 14.2 The block
+
+| Part | Size |
+|---|---|
+| head | 64 |
+| checksums | 8 × (n + k): the checksum of each data block, then of each recovery block |
+| recovery blocks | k × B |
+| checksums, again | 8 × (n + k) |
+| head, again | 64 |
+
+The head:
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | tag: `42 48 52 43` (`BHRC`) |
+| 4 | 1 | code: `1` (§14.3). A reader doesn't use a block with a code it doesn't know |
+| 5 | 1 | reserved |
+| 6 | 2 | amount: what the writer was asked for, in hundredths of a percent of the part; `0` when it was a size. For people, and for edits that keep it |
+| 8 | 4 | B, the block size: a multiple of 64, at least 64 |
+| 12 | 4 | n, the data blocks: at least 1 |
+| 16 | 4 | k, the recovery blocks: at least 1; n + k is at most 65,536 |
+| 20 | 4 | reserved |
+| 24 | 8 | start of the part |
+| 32 | 8 | end of the part |
+| 40 | 8 | offset: where this block starts |
+| 48 | 8 | the checksum of the checksums, as one copy holds them |
+| 56 | 8 | the checksum of head bytes 0 to 55 |
+
+- **The block's length** is 128 + 16 × (n + k) + k × B. It ends where the index block starts,
+  and start ≤ offset < end, with the block's end at most end.
+- **The part's data** is its bytes from start to offset, then from the block's end to end, laid
+  end to end and cut into n blocks of B bytes, the last padded with zeros; n is the smallest
+  that holds them, and they are at least one byte.
+- **A head checks out** when its checksum, tag, code and the rules above hold, and its offset
+  puts it where it lies: the first head at the offset, the second 64 bytes before the block's
+  end. Both heads are the same 64 bytes.
+- **A block of the part is damaged** when it can't be read whole (a cut, or a sector that won't
+  read), or its checksum is in neither copy of the checksums. So damage to one copy costs at most
+  the blocks whose entries it hit, and only when the other copy's entries are damaged too.
+- **A copy of the checksums is whole** when it hashes to the head's checksum of the checksums.
+  A copy that isn't, and a head that isn't the 64 bytes of the head that checked out, are
+  damaged too: mending writes them again.
+
+**Finding the blocks.** The head before the last index block (the 64 bytes before it) is the
+last part's when its end is the file's length and its block ends at that index. Its start,
+when it isn't 0, is the end of a footer: that footer's index block has the part before's block
+before it, if it has one, and so on back to start 0. When that chain doesn't reach the start
+of the file (a part without a block, or damage at the end), a reader walks the blocks from
+the first, by the lengths their heads give, as §8 does, and takes each recovery block whose
+first head checks out; and when the walk doesn't reach the end of the file, it scans the rest
+for `BHRC` heads that check out, either copy. Of the blocks found, the parts are chosen from
+the end: the block that ends last, then the one that ends last at or before its start, and so
+on. A block inside a part another block covers (recovery data added again, over the whole
+file) is that part's data, and the bytes between chosen parts are uncovered.
+
+### 14.3 Code 1: Reed–Solomon over GF(2^16), Cauchy matrix
+
+- **The field** is GF(2^16) with the polynomial x^16 + x^12 + x^3 + x + 1 (`0x1100B`), in which
+  2 generates every nonzero element.
+- **Symbols:** each 64 bytes of a block are 32 symbols. Symbol s, from 0, is byte s plus 256
+  times byte 32 + s.
+- **Recovery block i**, from 0 to k − 1, is, symbol by symbol, the sum over the data blocks j,
+  from 0 to n − 1, of d_j × 1 / (x_i + y_j), where x_i = 65,535 − i and y_j = j, and adding is
+  XOR. x_i and y_j never meet while n + k ≤ 65,536.
+- **Mending:** with e damaged data blocks and at least e good recovery blocks, take the good
+  data blocks' terms out of e of those recovery blocks, and solve the e × e system their
+  coefficients make. Every square part of a Cauchy matrix can be inverted, so any e good
+  recovery blocks will do. More damaged data blocks than good recovery blocks can't be mended.
+- **Afterwards,** a reader that writes the mended file writes the recovery block again too:
+  the damaged recovery blocks computed from the mended data, both copies of the checksums and
+  both heads, so the file is the one that was written.
+- **It writes nothing it can't check:** the checksums of every block of the part, mended or not,
+  must hash to the head's checksum of the checksums. A part whose mended blocks don't is left as
+  it is.
+
+### 14.4 What BeeZip writes
+
+Not needed to read or mend a file.
+
+- **At most 128 recovery blocks a part,** each B the smallest multiple of 64 that makes k × B
+  at least the amount, and large enough that n + k ≤ 65,536. The amount is at least 64 KiB, or
+  the whole part when it is smaller, and never more than the part.
+- **Before the index,** computed from the part as written, read back, and the index block and
+  footer still to come; then the block, the index block, a flush, the footer and a flush
+  (§3.3). An archive split into volumes, or written to a stream, gets none.
+- **Edits in place** write a block for their part when the part before has one (the head before
+  the index the edit follows), at its amount: the percentage its head records, or, for a part
+  written with a size, the share of its part its recovery blocks are, rounded up to a hundredth
+  of a percent, at most 50 %. A rename or a remove appends only an index, which the 64 KiB floor
+  copies whole.
+- **Edits that write the file anew** keep the last part's amount, as edits in place do, and
+  compacting does unless told another amount or none; either writes one block for the whole
+  new file, before its last index.
+- **Adding recovery data** appends a block, a copy of the current index block and a footer, and
+  needs no key. A file that doesn't end in a complete version, or whose recovery data finds
+  damage, is refused: the new block would keep the damage.
+- **Mending** writes the mended file beside the damaged one (`name (repaired).bhive`) unless
+  told to write over it, and copies what it doesn't mend as it is. It rebuilds or computes
+  again at most 4,096 blocks a part, and doesn't mend a part that reaches past twice the file's
+  length, which no file cut short needs. Encoding and mending work on a window of each block at
+  a time, so memory stays bounded whatever the part's size.
+
+### 14.5 Example
+
+`tests/fixtures/bhive-m17/` holds archives with recovery data, and `manifest.json`, which says
+where each one's parts are: `plain.bhive` (one part), `sealed.bhive` (encrypted with the
+password `honey`), `uncovered.bhive` (a version appended without a block), `signed.bhive` and
+`added.bhive` (recovery data added to an archive that had none, which keeps its signature and
+its five versions), and `versions.bhive` (edited in place three times, four parts end to end).
+`vectors.json` gives the field's first powers of 2 and a few inverses, one chunk's symbols, a
+part of 300 bytes in blocks of 128 with its two recovery blocks and every checksum, and a mend
+of two data blocks: what is left of the recovery blocks used, the inverse, and the blocks
+rebuilt. BeeZip's tests and `bhive_reader.py` are checked against them, and damage each
+archive, mend it, and compare the result with the file.

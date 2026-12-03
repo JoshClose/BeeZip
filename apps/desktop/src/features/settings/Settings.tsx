@@ -10,6 +10,7 @@ import { Dialog } from "../../components/ui/dialog";
 import type { CodecName, FormatsListOutput, LevelRange, MarkOfTheWeb, OverwritePolicy, SettingsGetOutput } from "../../gen/commands";
 import { NAME_ENCODINGS } from "../../lib/encodings";
 import { useFormats } from "../../lib/formats";
+import { amountOptions, configuredRecoveryData } from "../../lib/recovery";
 import { chooseTheme, errorMessage, loadSettings, saveSettings, THEMES, useTheme } from "../../lib/settings";
 import { startup } from "../../lib/startup";
 import { toastError } from "../../lib/toasts";
@@ -156,6 +157,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const s = data?.settings;
   const codecs = (formats?.codecs.map((c) => c.id) ?? [s?.stream.codec ?? "zstd"]) as CodecName[];
   const levels = formats ? levelTargets(formats) : [];
+  // `[bhive] recovery_data`, when the engine has it (docs/M17.md §5).
+  const recovery = configuredRecoveryData(s);
   const path = data?.path ?? undefined;
 
   return (
@@ -246,6 +249,21 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <Setting label="Threads" htmlFor="create-threads" hint="0 is one per core." error={errors["create.threads"]}>
               <NumberSetting id="create-threads" value={s.create.threads} placeholder="0" onCommit={(v) => save("create.threads", v)} />
             </Setting>
+            {recovery !== undefined && (
+              <Setting
+                label="Recovery data"
+                htmlFor="bhive-recovery"
+                hint="For new .bhive archives, from New archive and the command line: lets Repair rebuild damaged parts byte for byte."
+                error={errors["bhive.recovery_data"]}
+              >
+                <ChoiceSetting
+                  id="bhive-recovery"
+                  value={recovery}
+                  options={amountOptions(recovery)}
+                  onCommit={(v) => save("bhive.recovery_data", v === "off" ? null : v)}
+                />
+              </Setting>
+            )}
             <Setting
               label="Single-file codec"
               htmlFor="stream-codec"

@@ -26,7 +26,11 @@ export type DialogState =
   | { kind: "protection"; tab: string }
   /** Sign a .bhive, or remove its signatures (docs/M14.md §11). After an edit that dropped them,
    * `sign` are your keys that had signed it, ticked, and `note` says why it opened. */
-  | { kind: "sign"; tab: string; sign?: string[]; note?: string };
+  | { kind: "sign"; tab: string; sign?: string[]; note?: string }
+  /** Mend a .bhive from its recovery data (docs/M17.md §5). */
+  | { kind: "repair"; tab: string }
+  /** Add recovery data to a .bhive, or more of it. */
+  | { kind: "recovery-data"; tab: string };
 
 type UiState = {
   dialog?: DialogState;

@@ -11,6 +11,7 @@ mod archive_info;
 mod archive_list;
 mod archive_protect;
 mod archive_protection;
+mod archive_recovery_data;
 mod archive_remove;
 mod archive_rename;
 mod archive_repair;
@@ -59,6 +60,11 @@ pub use archive_info::{
 pub use archive_list::{ArchiveList, ArchiveListInput, ArchiveListOutput};
 pub use archive_protect::{ArchiveProtect, ArchiveProtectInput, ArchiveProtectOutput};
 pub use archive_protection::{ArchiveProtection, ArchiveProtectionInput, ArchiveProtectionOutput};
+pub(crate) use archive_recovery_data::hint as recovery_hint;
+pub use archive_recovery_data::{
+    ArchiveRecoveryData, ArchiveRecoveryDataInput, ArchiveRecoveryDataOutput, MendOutput,
+    RecoveryDataCheck, RecoveryDataInfo,
+};
 pub use archive_remove::{ArchiveRemove, ArchiveRemoveInput};
 pub use archive_rename::{ArchiveRename, ArchiveRenameInput};
 pub use archive_repair::{ArchiveRepair, ArchiveRepairInput, ArchiveRepairOutput};
@@ -149,5 +155,7 @@ pub fn register_all(registry: &mut Registry) {
         .register::<ArchiveUpdate>()
         .register::<ArchiveVersions>()
         .register::<ArchiveCompact>()
-        .register::<ArchiveRepair>();
+        .register::<ArchiveRepair>()
+        // M17 (docs/M17.md §7).
+        .register::<ArchiveRecoveryData>();
 }

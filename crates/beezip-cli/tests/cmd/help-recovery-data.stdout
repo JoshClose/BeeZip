@@ -1,0 +1,42 @@
+Add recovery data to a `.bhive`, or more of it: blocks that let `repair` rebuild damaged
+parts of the archive byte for byte (docs/bhive.md §14). It is appended with a copy of the
+archive's index, so it needs no password, keeps the signatures and adds no version; blocks
+added before stay until the archive is compacted. To remove it, compact with
+`recovery_data: off`. Test the archive first: recovery data added to a damaged archive can
+only bring the damage back, so an archive whose recovery data finds damage is refused.
+
+Usage: beezip recovery-data [OPTIONS] <ARCHIVE> <AMOUNT>
+
+Arguments:
+  <ARCHIVE>
+          The archive
+
+  <AMOUNT>
+          How much: a percentage of the archive (`3%`, up to 50%) or a size (`50MiB`)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+Global options:
+      --output <FORMAT>
+          How to print results; ndjson streams every job event
+
+          Possible values:
+          - human:  Text for people
+          - json:   One JSON document on stdout: the output, or `{"error": {...}}`
+          - ndjson: Every job event as a JSON line on stdout, ending with `Finished`, `Failed` or
+            `Cancelled`
+          
+          [default: human]
+
+  -i, --identity <FILE>
+          A key file that opens encrypted .bhive archives (age identities, PEM and PKCS #8 keys,
+          .pfx files on Windows and macOS); repeatable
+
+      --password-stdin
+          Read the password or recovery key from the first line of stdin, where other programs can't
+          see it as they can the command line
+
+  -q, --quiet
+          No progress bars or info messages; warnings still print

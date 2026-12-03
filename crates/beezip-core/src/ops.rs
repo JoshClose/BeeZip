@@ -421,7 +421,13 @@ pub fn create(
     };
 
     let spec = with_size_hint(spec, total);
-    let mut writer = create_writer(&spec, out, output)?;
+    // A .bhive in one file reads itself back for its recovery data (docs/bhive.md §14.4).
+    let mut writer: Box<dyn ArchiveWriter> = match (&target, &spec) {
+        (Target::Single(tmp), WriteSpec::Bhive(o)) => {
+            Box::new(BhiveWriter::to_file(tmp.try_clone()?, o)?)
+        }
+        _ => create_writer(&spec, out, output)?,
+    };
     let expected: Vec<NewEntry> = planned
         .iter()
         .map(|p| p.entry.clone())

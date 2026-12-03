@@ -149,6 +149,12 @@ pub struct ArchiveConvertInput {
     #[arg(long, value_name = "SIGNER")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign: Option<Vec<String>>,
+    /// Recovery data, so that `repair` can rebuild damaged parts of the new archive byte for
+    /// byte: a percentage of it (`3%`, at most 50%), a size (`50MiB`), or `off` [default: off].
+    /// `.bhive` only.
+    #[arg(long, value_name = "AMOUNT")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_data: Option<String>,
     /// Show what would be written without writing anything.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -265,6 +271,10 @@ impl Command for ArchiveConvert {
             encryption: input.encryption,
             encrypt_headers: input.encrypt_headers,
             solid: input.solid,
+            recovery_data: super::archive_recovery_data::for_new(
+                input.recovery_data.as_deref(),
+                input.volume_size.is_some(),
+            )?,
             ..SpecArgs::default()
         };
         let config = cx.config()?.clone();

@@ -164,7 +164,8 @@ function describe(lines) {
 const GROUPS = [
   ["Looking inside", ["info", "list", "read", "test", "detect", "formats"]],
   ["Extracting and opening", ["extract", "open"]],
-  ["Creating and changing archives", ["create", "add", "remove", "rename", "convert"]],
+  ["Creating and changing archives", ["create", "add", "remove", "rename", "update", "convert"]],
+  [".bhive versions and recovery data", ["versions", "compact", "repair", "recovery-data"]],
   ["Encryption, keys and signatures", ["protection", "protect", "keys list", "keys create", "keys import", "keys export", "keys delete", "certificates list", "sign", "verify"]],
   ["Single files", ["compress", "decompress"]],
   ["Settings and Explorer's menu", ["settings get", "settings set", "shell status", "shell install", "shell uninstall", "shell plan"]],

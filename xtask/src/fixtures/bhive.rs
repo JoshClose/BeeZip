@@ -8,6 +8,8 @@
 //!   keep every rule and still mean harm.
 //! - **`tests/fixtures/bhive-m15/`:** M15's index sections 4 and 6, a SHA-256 of every file and a
 //!   comment (docs/bhive.md §6.1, §6.2), with a `manifest.json` of their own.
+//! - **`tests/fixtures/bhive-m17/`:** M17's recovery data (docs/bhive.md §14), with a
+//!   `manifest.json` of its own and `vectors.json`.
 
 use std::{
     io::{self, Cursor, Seek, SeekFrom, Write},
@@ -23,6 +25,7 @@ use beezip_core::{
         crypt::{Labelled, Protection, Recipient, Strength, prim, recovery},
         hashes::SECTION_FILE_HASHES,
         layout::{self, Cell, Coder, Extent, ItemRef, Kind, Record, checksum},
+        parity::{self, Amount, ReadAt, code},
     },
     time::from_unix,
 };
@@ -217,6 +220,13 @@ impl Seek for Shared {
     }
 }
 
+/// The writer reads what it wrote back for its recovery data (docs/bhive.md §14.4).
+impl ReadAt for Shared {
+    fn read_exact_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+        self.0.read_exact_at(offset, buf)
+    }
+}
+
 /// `entries` through BeeZip's writer.
 fn written(entries: &[Planted], level: Level, cell_size: Option<u32>) -> anyhow::Result<Vec<u8>> {
     written_with(entries, level, cell_size, None)
@@ -247,7 +257,12 @@ fn written_with(
 fn written_as(entries: &[Planted], opts: &BhiveWriteOptions) -> anyhow::Result<Vec<u8>> {
     let out = Shared::default();
     let mut cx = SimpleCtx::new();
-    let mut w: Box<dyn ArchiveWriter> = Box::new(BhiveWriter::new(Box::new(out.clone()), opts)?);
+    let back = Box::new(out.clone());
+    let mut w: Box<dyn ArchiveWriter> = Box::new(BhiveWriter::new_with(
+        Box::new(out.clone()),
+        Some(back),
+        opts,
+    )?);
     let time = |t: Option<Stamp>| t.and_then(|(s, n)| from_unix(s, n));
     for e in entries {
         let entry = NewEntry {
@@ -1014,6 +1029,277 @@ pub fn m15_fixtures() -> anyhow::Result<Vec<(String, Vec<u8>)>> {
         .into_iter()
         .map(|f| (f.file.to_owned(), f.bytes))
         .collect();
+    let mut text = serde_json::to_string_pretty(&manifest)?;
+    text.push('\n');
+    out.push(("manifest.json".to_owned(), text.into_bytes()));
+    Ok(out)
+}
+
+/// M17's, relative to the workspace root.
+pub const M17_DIR: &str = "tests/fixtures/bhive-m17";
+
+/// What a fixture's recovery data must be found as: each part, and what no part covers.
+fn recovery_record(bytes: &[u8]) -> anyhow::Result<Value> {
+    let info = parity::find_in(&bytes, bytes.len() as u64, &mut SimpleCtx::new())?
+        .context("a fixture without recovery data")?;
+    let parts: Vec<Value> = info
+        .parts
+        .iter()
+        .map(|p| {
+            json!({
+                "start": p.start,
+                "end": p.end,
+                "offset": p.offset,
+                "length": p.len,
+                "amount": match p.amount {
+                    Some(Amount::Percent(h)) => h,
+                    _ => 0,
+                },
+                "block_size": p.shape.block_size,
+                "data_blocks": p.shape.data_blocks,
+                "recovery_blocks": p.shape.recovery_blocks,
+            })
+        })
+        .collect();
+    let uncovered: Vec<Value> = info
+        .uncovered
+        .iter()
+        .map(|r| json!([r.start, r.end]))
+        .collect();
+    Ok(json!({ "parts": parts, "uncovered": uncovered }))
+}
+
+/// M17's tree: M15's, and noise enough that the part is a few hundred KB.
+fn m17_tree() -> Vec<Planted> {
+    let mut tree = m15_tree();
+    tree.push(file("honey/more noise.bin", noise(150_000, 23)));
+    tree
+}
+
+/// A small part's blocks and a mend, worked through with the code (docs/bhive.md §14.3), for
+/// readers to check theirs against.
+fn m17_vectors() -> Value {
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    // The field, by shift and add: no tables to trust.
+    let mul = |mut a: u32, mut b: u32| {
+        let mut p = 0u32;
+        while b != 0 {
+            if b & 1 != 0 {
+                p ^= a;
+            }
+            a <<= 1;
+            if a & 0x1_0000 != 0 {
+                a ^= code::POLY;
+            }
+            b >>= 1;
+        }
+        p
+    };
+    let powers: Vec<u32> = std::iter::successors(Some(1u32), |&x| Some(mul(x, 2)))
+        .take(20)
+        .collect();
+    // a^(2^16 - 2) is a's inverse.
+    let inv = |a: u32| (0..65_534).fold(1u32, |p, _| mul(p, a));
+    let inverses: Vec<Value> = [1u32, 2, 3, 0x100B, 0x8000, 0xFFFF]
+        .iter()
+        .map(|&a| json!([a, inv(a)]))
+        .collect();
+    // One chunk's symbols: byte s and byte 32 + s.
+    let chunk: Vec<u8> = (0..64u8)
+        .map(|i| i.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    let symbols: Vec<u16> = (0..32)
+        .map(|s| u16::from(chunk[s]) | (u16::from(chunk[32 + s]) << 8))
+        .collect();
+    // A part of 300 bytes in blocks of 128: three data blocks, the last padded; two recovery
+    // blocks.
+    let (b, k) = (128usize, 2u32);
+    let mut part = noise(300, 31);
+    part.resize(3 * b, 0);
+    let data: Vec<(u32, &[u8])> = part
+        .chunks(b)
+        .enumerate()
+        .map(|(j, d)| (j as u32, d))
+        .collect();
+    let mut rec = vec![0u8; k as usize * b];
+    {
+        let mut outs: Vec<&mut [u8]> = rec.chunks_mut(b).collect();
+        code::encode(&(0..k).collect::<Vec<_>>(), &data, &mut outs);
+    }
+    let coefficients: Vec<Vec<u16>> = (0..k)
+        .map(|i| (0..3).map(|j| code::coef(i, j)).collect())
+        .collect();
+    let sums: Vec<String> = part
+        .chunks(b)
+        .chain(rec.chunks(b))
+        .map(|blk| format!("{:016x}", checksum(blk)))
+        .collect();
+    // Data blocks 0 and 2 damaged, mended from recovery blocks 1 and 0: data block 1 taken out
+    // of them first, then the inverse applied.
+    let (rows, cols) = ([1u32, 0], [0u32, 2]);
+    let mut left: Vec<u8> = rows
+        .iter()
+        .flat_map(|&i| rec[i as usize * b..][..b].to_vec())
+        .collect();
+    {
+        let mut outs: Vec<&mut [u8]> = left.chunks_mut(b).collect();
+        code::encode(&rows, &[(1, &part[b..2 * b])], &mut outs);
+    }
+    let m = code::invert(&rows, &cols).expect("a Cauchy matrix inverts");
+    let mut rebuilt = vec![0u8; 2 * b];
+    {
+        let inputs: Vec<&[u8]> = left.chunks(b).collect();
+        let mut outs: Vec<&mut [u8]> = rebuilt.chunks_mut(b).collect();
+        code::apply(&m, &inputs, &mut outs);
+    }
+    assert!(rebuilt[..b] == part[..b] && rebuilt[b..] == part[2 * b..]);
+    json!({
+        "note": "docs/bhive.md §14.3. Written by `cargo xtask gen-fixtures` \
+                 (xtask/src/fixtures/bhive.rs). Numbers are decimal, bytes and checksums hex.",
+        "field": {
+            "polynomial": 0x1_100B,
+            "powers_of_2": powers,
+            "inverses": inverses,
+        },
+        "chunk": { "bytes": hex(&chunk), "symbols": symbols },
+        "part": {
+            "covered": hex(&part[..300]),
+            "block_size": b,
+            "data_blocks": part.chunks(b).map(hex).collect::<Vec<_>>(),
+            "recovery_blocks": rec.chunks(b).map(hex).collect::<Vec<_>>(),
+            "coefficients": coefficients,
+            "checksums": sums,
+        },
+        "mend": {
+            "damaged_data_blocks": cols,
+            "recovery_blocks_used": rows,
+            "left": left.chunks(b).map(hex).collect::<Vec<_>>(),
+            "inverse": m,
+            "rebuilt": rebuilt.chunks(b).map(hex).collect::<Vec<_>>(),
+        },
+    })
+}
+
+/// Every fixture of `tests/fixtures/bhive-m17/` (docs/M17.md; docs/bhive.md §14) that comes out
+/// the same each time, `vectors.json`, and `manifest.json` last: what each holds, and its parts.
+/// `versions.bhive`, edited in place, is written once by a test (its README).
+pub fn m17_fixtures() -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+    let tree = m17_tree();
+    let three = Some(Amount::Percent(300));
+    let plain = written_as(
+        &tree,
+        &BhiveWriteOptions {
+            level: Level::Balanced,
+            threads: 1,
+            recovery_data: three,
+            ..BhiveWriteOptions::default()
+        },
+    )?;
+    let sealed = {
+        let mut seed = [0u8; 32];
+        seed.copy_from_slice(&Sha256::digest("bhive fixture m17 sealed"));
+        let ways = vec![Labelled {
+            recipient: Recipient::password(
+                SEALED_PASSWORD,
+                Strength::Cost {
+                    memory_kib: 256,
+                    passes: 2,
+                    lanes: 4,
+                },
+            ),
+            label: Some("Password".into()),
+        }];
+        let opts = BhiveWriteOptions {
+            level: Level::Fast,
+            threads: 1,
+            protection: Some(Protection::New(ways)),
+            recovery_data: three,
+            ..BhiveWriteOptions::default()
+        };
+        prim::seeded(seed, || written_as(&tree, &opts))?
+    };
+    let root = super::workspace_root();
+    let added = |from: &str, amount: Amount| -> anyhow::Result<Vec<u8>> {
+        let bytes = std::fs::read(root.join(from)).with_context(|| format!("reading {from}"))?;
+        Ok(parity::add_bytes(&bytes, amount, &mut SimpleCtx::new())?)
+    };
+    let signed = added(
+        "tests/fixtures/bhive-m14/spec-signed.bhive",
+        Amount::Percent(500),
+    )?;
+    let versions = added(
+        "tests/fixtures/bhive-m15/versions-plain.bhive",
+        Amount::Percent(300),
+    )?;
+    // A version a writer without recovery data appended: a copy of the index block and a footer.
+    let mut uncovered = plain.clone();
+    let index = u64::from_le_bytes(plain[plain.len() - 16..plain.len() - 8].try_into()?);
+    uncovered.extend_from_slice(&plain[index as usize..plain.len() - 16]);
+    uncovered.extend_from_slice(&layout::footer(plain.len() as u64));
+
+    let mut all = Vec::new();
+    for (file, what, bytes, extra) in [
+        (
+            "plain.bhive",
+            "M17's tree at Balanced with 3 % recovery data: one part, the whole file",
+            plain,
+            json!({ "level": "balanced" }),
+        ),
+        (
+            "sealed.bhive",
+            "the same tree at Fast, encrypted with the password `honey`, 3 % recovery data",
+            sealed,
+            json!({ "level": "fast", "passwords": [SEALED_PASSWORD] }),
+        ),
+        (
+            "uncovered.bhive",
+            "plain.bhive with a version appended by a writer without recovery data (a copy of \
+             its index block and a footer): those bytes are uncovered",
+            uncovered,
+            json!({ "level": "balanced" }),
+        ),
+    ] {
+        let record = recovery_record(&bytes)?;
+        let mut f = fixture(file, what, bytes, &tree).with("recovery", record);
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            f = f.with(k, v.clone());
+        }
+        all.push(f);
+    }
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut records: Vec<Value> = all.iter().map(|f| f.record.clone()).collect();
+    for (file, what, bytes) in [
+        (
+            "signed.bhive",
+            "bhive-m14/spec-signed.bhive with 5 % recovery data added: its signature still \
+             checks",
+            signed,
+        ),
+        (
+            "added.bhive",
+            "bhive-m15/versions-plain.bhive with 3 % recovery data added: five versions, as \
+             before",
+            versions,
+        ),
+    ] {
+        records.push(json!({
+            "file": file,
+            "what": what,
+            "recovery": recovery_record(&bytes)?,
+        }));
+        out.push((file.to_owned(), bytes));
+    }
+    out.extend(all.into_iter().map(|f| (f.file.to_owned(), f.bytes)));
+    let mut text = serde_json::to_string_pretty(&m17_vectors())?;
+    text.push('\n');
+    out.push(("vectors.json".to_owned(), text.into_bytes()));
+    let manifest = json!({
+        "note": "Written by `cargo xtask gen-fixtures` (xtask/src/fixtures/bhive.rs). Each \
+                 record says what its archive holds (when it is M17's tree) and its recovery \
+                 data: every part, first first, and the ranges no part covers. BeeZip's tests \
+                 and docs/bhive_reader.py are both checked against it.",
+        "fixtures": records,
+    });
     let mut text = serde_json::to_string_pretty(&manifest)?;
     text.push('\n');
     out.push(("manifest.json".to_owned(), text.into_bytes()));

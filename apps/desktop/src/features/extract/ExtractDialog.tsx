@@ -1,5 +1,6 @@
 // The extract dialog (docs/M3.md §5.3). A .bhive that changed after it was signed asks before
-// it extracts (docs/M14.md decision 26).
+// it extracts (docs/M14.md decision 26); one that turns out damaged offers Repair in its tab
+// when it has recovery data (docs/M17.md §5).
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { FolderOutput, ListTree } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -11,6 +12,7 @@ import type { ArchiveExtractInput, ArchiveExtractOutput, NameEncoding, Overwrite
 import type { Tab } from "../../lib/archives";
 import { describeError, parentDir } from "../../lib/format";
 import { useJobs } from "../../lib/jobs";
+import { noteDamage, withoutHint } from "../../lib/recovery";
 import { loadSettings } from "../../lib/settings";
 import { changedSinceSigned } from "../../lib/signatures";
 import { toastError } from "../../lib/toasts";
@@ -93,9 +95,12 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
 
   const extract = () => {
     track("archive.extract", args, { title: `Extracting ${tab.name}`, tab: tab.id }).catch((e) => {
+      // A damaged .bhive with recovery data: the tab offers Repair (docs/M17.md §5), so the
+      // error needn't point to `beezip repair`.
+      const damaged = noteDamage(tab, e);
       // Unsafe and Corrupt get their details in the jobs panel; others also show here.
       const { code } = describeError(e);
-      if (code !== "Unsafe") toastError(e, `Extracting ${tab.name}`);
+      if (code !== "Unsafe") toastError(damaged ? withoutHint(e) : e, `Extracting ${tab.name}`);
     });
     onClose();
   };
