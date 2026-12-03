@@ -20,10 +20,10 @@ use windows_sys::Win32::{
     },
     Security::SECURITY_ATTRIBUTES,
     Storage::FileSystem::{
-        CreateFileW, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW,
-        GetFileAttributesW, GetFinalPathNameByHandleW, INVALID_FILE_ATTRIBUTES, OPEN_EXISTING,
-        SetFileAttributesW,
+        CreateFileW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        GetDiskFreeSpaceExW, GetFileAttributesW, GetFinalPathNameByHandleW,
+        INVALID_FILE_ATTRIBUTES, OPEN_EXISTING, SetFileAttributesW,
     },
     System::{
         Pipes::CreatePipe,
@@ -282,6 +282,18 @@ pub(crate) fn free_space(path: &Path) -> u64 {
         )
     };
     if ok == 0 { 0 } else { free }
+}
+
+/// Hides `path`, as the folder root's `.state` is.
+pub(crate) fn mark_hidden(path: &Path) {
+    let w = wide(path);
+    // SAFETY: a NUL-terminated path.
+    unsafe {
+        let attrs = GetFileAttributesW(w.as_ptr());
+        if attrs != INVALID_FILE_ATTRIBUTES && attrs & FILE_ATTRIBUTE_HIDDEN == 0 {
+            SetFileAttributesW(w.as_ptr(), attrs | FILE_ATTRIBUTE_HIDDEN);
+        }
+    }
 }
 
 /// Marks `path` not to be indexed (§3.1).
