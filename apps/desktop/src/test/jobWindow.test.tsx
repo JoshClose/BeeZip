@@ -1,9 +1,21 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { argsFor, isClean, JobWindow, revealTarget, type RunStep, signedArchive, withKept } from "../features/job/JobWindow";
-import type { ArchiveExtractOutput, JobEvent, Step } from "../gen/commands";
+import {
+  argsFor,
+  isClean,
+  JobWindow,
+  partlyMended,
+  repairFailure,
+  revealTarget,
+  type RunStep,
+  signedArchive,
+  stepArchive,
+  stepDamage,
+  withKept,
+} from "../features/job/JobWindow";
+import type { ArchiveExtractOutput, ArchiveRepairOutput, ArchiveTestOutput, CmdError, JobEvent, RecoveryDataCheck, RecoveryDataInfo, Step } from "../gen/commands";
 import { cancel } from "../lib/engine";
 import { useJobs } from "../lib/jobs";
 import { fake } from "./fakeEngine";
@@ -52,6 +64,31 @@ const create: RunStep = {
   existing: { path: String.raw`C:\w\work.zip`, keep_both: String.raw`C:\w\work (1).zip`, can_add: false },
 };
 
+const testing = (name: string): RunStep => ({ kind: "run", title: `Testing ${name}`, command: "archive.test", args: { archive: `C:\\dl\\${name}` } });
+
+const BHIVE = String.raw`C:\dl\backup.bhive`;
+const REPAIRED = String.raw`C:\dl\backup (repaired).bhive`;
+const KiB = 1024;
+const MiB = 1024 * KiB;
+const recovery = (patch: Partial<RecoveryDataInfo> = {}): RecoveryDataInfo => ({ amount: "3%", bytes: 3 * MiB, places: 128, run: 3 * MiB, parts: 1, uncovered: 0, ...patch });
+const check = (patch: Partial<RecoveryDataCheck> = {}): RecoveryDataCheck => ({
+  info: recovery(),
+  damaged: true,
+  mendable: true,
+  blocks: 2,
+  bytes: 480 * KiB,
+  unmendable_parts: 0,
+  ...patch,
+});
+const tested = (patch: Partial<ArchiveTestOutput> = {}): ArchiveTestOutput => ({ archive: BHIVE, entries: 3, bytes: 10, note: null, recovery_data: check(), ...patch }) as ArchiveTestOutput;
+const mended = (patch: Partial<NonNullable<ArchiveRepairOutput["mended"]>> = {}): ArchiveRepairOutput => ({
+  archive: BHIVE,
+  bytes_before: 5 * MiB,
+  bytes_after: 5 * MiB,
+  version: 1,
+  mended: { out: REPAIRED, blocks: 12, bytes: 768 * KiB, recovery_blocks: 0, unmendable_parts: 0, ...patch },
+});
+
 function deferred<T>() {
   let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
@@ -97,6 +134,43 @@ describe("the job window's helpers", () => {
     expect(isClean(extract("a.zip"), extracted({ skipped_total: 1 }))).toBe(false);
     expect(isClean(extract("a.zip"), extracted({ renamed_total: 2 }))).toBe(false);
     expect(isClean(create, {})).toBe(true);
+    // A test that found damage keeps the window open, for Repair.
+    expect(isClean(testing("backup.bhive"), tested())).toBe(false);
+    expect(isClean(testing("backup.bhive"), tested({ recovery_data: check({ damaged: false, blocks: 0, bytes: 0 }) }))).toBe(true);
+    expect(isClean(testing("a.zip"), tested({ recovery_data: undefined }))).toBe(true);
+  });
+
+  it("says what the recovery data can do with the damage a step met (docs/M17.md §5)", () => {
+    const step = testing("backup.bhive");
+    // A test that passed says it in its result: only Repair is added.
+    expect(stepDamage(step, { status: "done", output: tested() })).toEqual({ repair: true });
+    expect(stepDamage(step, { status: "done", output: tested({ recovery_data: check({ mendable: false }) }) })).toEqual({ repair: false });
+    expect(stepDamage(step, { status: "done", output: tested({ recovery_data: check({ damaged: false }) }) })).toBeUndefined();
+    // A Corrupt test carries what the recovery data found.
+    const corrupt: CmdError = { code: "Corrupt", message: "1 damaged entry", details: { recovery_data: check() } };
+    expect(stepDamage(step, { status: "failed", error: corrupt })).toEqual({ line: "Damaged in 2 places (480 KiB); the recovery data can mend it.", repair: true });
+    // Any other command's, that the archive has some.
+    const info: CmdError = { code: "Corrupt", message: "a.txt: checksum mismatch", details: { recovery_data_info: recovery() } };
+    expect(stepDamage(extract("backup.bhive"), { status: "failed", error: info })).toEqual({ line: "It has recovery data, which may mend it.", repair: true });
+    // Nothing to say without recovery data, for an error that isn't damage, or a step planned to fail.
+    expect(stepDamage(step, { status: "failed", error: { code: "Corrupt", message: "x" } })).toBeUndefined();
+    expect(stepDamage(step, { status: "failed", error: { ...info, code: "WrongPassword" } })).toBeUndefined();
+    expect(stepDamage({ kind: "failed", title: "x", error: info }, { status: "failed", error: info })).toBeUndefined();
+    // The archive Repair mends: the step's, or the one added to.
+    expect(stepArchive(step)).toBe(BHIVE);
+    expect(stepArchive({ ...create, existing: { ...create.existing!, can_add: true } }, "archive.add")).toBe(String.raw`C:\w\work.zip`);
+    expect(stepArchive(create)).toBeUndefined();
+  });
+
+  it("says what a repair that failed did, in the main window's words", () => {
+    const past: CmdError = { code: "Corrupt", message: "backup.bhive is damaged…", details: { recovery_data: check({ mendable: false, blocks: 200, bytes: 50 * MiB, unmendable_parts: 1 }) } };
+    expect(repairFailure(past)).toBe(
+      "Damaged in 200 places (50 MiB): more than the recovery data mends (up to 128 places, or 3.0 MiB in a row). Nothing was written. What it can't mend is lost; extracting still takes out every file the damage doesn't reach.",
+    );
+    expect(partlyMended(BHIVE, past)).toBeUndefined();
+    expect(repairFailure({ code: "Io", message: "the disk is full" })).toBe("Io: the disk is full");
+    const partly: CmdError = { ...past, details: { recovery_data: check(), mended: mended({ unmendable_parts: 1 }).mended! } };
+    expect(partlyMended(BHIVE, partly)?.mended).toMatchObject({ out: REPAIRED, unmendable_parts: 1 });
   });
 });
 
@@ -287,6 +361,122 @@ describe("the job window", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: "Skip" }));
     expect(await screen.findByText(/^Skipped/)).toBeInTheDocument();
     expect(fake.calls).toHaveLength(0);
+  });
+
+  it("offers Repair when a test finds damage the recovery data can mend, and mends it beside the archive", async () => {
+    fake.handlers.set("archive.test", () => tested());
+    const repaired = deferred<ArchiveRepairOutput>();
+    fake.handlers.set("archive.repair", () => repaired.promise);
+    show([testing("backup.bhive")]);
+    expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
+    expect(screen.getByText("All 3 entries are OK (10 B read). Damaged in 2 places (480 KiB); the recovery data can mend it.")).toBeInTheDocument();
+    // Damage keeps the window open.
+    expect(screen.queryByText("Closing…")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Repair" }));
+
+    // It runs as the window's job: its title, its progress and Cancel.
+    expect(await screen.findByRole("heading", { name: "Repairing backup.bhive" })).toBeInTheDocument();
+    await waitFor(() => expect(win.setTitle).toHaveBeenLastCalledWith("Repairing backup.bhive"));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
+    expect(fake.calls.at(-1)).toEqual({ name: "archive.repair", args: { archive: BHIVE } });
+
+    repaired.resolve(mended());
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent("Repairing backup.bhive");
+    expect(result).toHaveTextContent("Rebuilt 12 damaged places (768 KiB), byte for byte.");
+    expect(result).toHaveTextContent(`The mended archive: ${REPAIRED}`);
+    expect(screen.getByRole("heading", { name: "Done" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
+    // The window grows for the result, and Open folder shows the mended archive.
+    await waitFor(() => expect(win.setSize).toHaveBeenCalledWith(expect.objectContaining({ width: 640, height: 360 })));
+    await user.click(within(result.closest("li")!).getByRole("button", { name: /Open folder/ }));
+    expect(revealItemInDir).toHaveBeenCalledWith(REPAIRED);
+    await new Promise((r) => setTimeout(r, 2200));
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  it("offers Repair after an extraction fails on a .bhive with recovery data, and says what is lost when it can't mend it", async () => {
+    fake.handlers.set("archive.info", () => ({ format: "bhive", encryption: "none", signatures: [] }));
+    fake.handlers.set("archive.extract", () => {
+      throw {
+        code: "Corrupt",
+        message: `a.txt: checksum mismatch. The archive has recovery data, which may mend it: \`beezip repair "${BHIVE}"\``,
+        details: { recovery_data_info: recovery() },
+      };
+    });
+    fake.handlers.set("archive.repair", () => {
+      throw {
+        code: "Corrupt",
+        message: `${BHIVE} is damaged in 200 places (50.0 MiB): that's more than the recovery data mends`,
+        details: { recovery_data: check({ mendable: false, blocks: 200, bytes: 50 * MiB, unmendable_parts: 1 }) },
+      };
+    });
+    show([extract("backup.bhive")]);
+    expect(await screen.findByRole("heading", { name: "Extracting backup.bhive failed" })).toBeInTheDocument();
+    // The window's own Repair stands for the pointer to the command line.
+    expect(screen.getByText("Corrupt: a.txt: checksum mismatch")).toBeInTheDocument();
+    expect(screen.getByText("It has recovery data, which may mend it.")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Repair" }));
+
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent(
+      "Damaged in 200 places (50 MiB): more than the recovery data mends (up to 128 places, or 3.0 MiB in a row). Nothing was written. What it can't mend is lost",
+    );
+    expect(within(result.closest("li")!).queryByRole("button")).toBeNull();
+    expect(document.querySelector(".comb-mark")).toHaveAttribute("data-state", "failed");
+    // The same again finds the same: Repair isn't offered twice.
+    expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
+  });
+
+  it("shows what a repair mended before it met damage past what it mends", async () => {
+    fake.handlers.set("archive.test", () => {
+      throw { code: "Corrupt", message: "1 damaged entry (a.txt). It is damaged in 2 places (480 KiB), and the recovery data can mend it", details: { recovery_data: check() } };
+    });
+    fake.handlers.set("archive.repair", () => {
+      throw {
+        code: "Corrupt",
+        message: "Mended what the recovery data could, but 1 part has more damage than its recovery data mends",
+        details: { recovery_data: check(), mended: mended({ unmendable_parts: 1 }).mended },
+      };
+    });
+    show([testing("backup.bhive")]);
+    expect(await screen.findByText("Corrupt: 1 damaged entry (a.txt)")).toBeInTheDocument();
+    expect(screen.getByText("Damaged in 2 places (480 KiB); the recovery data can mend it.")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Repair" }));
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent("Rebuilt 12 damaged places (768 KiB), byte for byte.");
+    expect(result).toHaveTextContent("1 part had more damage than the recovery data mends, and was left as it was: the files with bytes there can't be read.");
+    await user.click(within(result.closest("li")!).getByRole("button", { name: /Open folder/ }));
+    expect(revealItemInDir).toHaveBeenCalledWith(REPAIRED);
+  });
+
+  it("offers Repair again after a repair is cancelled, and never for damage it can't mend", async () => {
+    fake.handlers.set("archive.test", () => tested());
+    const running = deferred<unknown>();
+    fake.handlers.set("archive.repair", () => running.promise);
+    vi.mocked(cancel).mockImplementation(async () => {
+      running.reject({ code: "Cancelled", message: "cancelled" });
+      return true;
+    });
+    const { unmount } = show([testing("backup.bhive")]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Repair" }));
+    await screen.findByRole("heading", { name: "Repairing backup.bhive" });
+    await waitFor(() => expect(Object.values(useJobs.getState().jobs).some((j) => j.command === "archive.repair")).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(/^Cancelled\. Files it had started writing were removed\./)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Repair" })).toBeInTheDocument();
+    unmount();
+
+    fake.handlers.set("archive.test", () => tested({ recovery_data: check({ mendable: false, unmendable_parts: 1 }) }));
+    useJobs.setState({ jobs: {}, order: [] });
+    show([testing("backup.bhive")]);
+    expect(await screen.findByText(/more than the recovery data mends/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
   });
 
   it("shows failures, planned or not, and the report of an unsafe archive", async () => {

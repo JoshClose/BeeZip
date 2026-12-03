@@ -54,6 +54,7 @@
   <li><strong>Cancel</strong> stops the job, removes any files it had started writing, and skips the archives left.</li>
   <li><strong>When it ends:</strong> each archive's result, such as “Extracted 214 files, 18 MiB, to C:\Users\you\Downloads\photos” or “All 214 entries are OK (18 MiB read)”, or its error. <strong>Open folder</strong> shows what was written in Explorer: the new folder or archive, or the archive itself when its files went beside it. A job that skipped unsafe entries has <strong>Show report</strong>, as in the <a href="app.html#extract-safety">desktop app</a>. <strong>Close</strong> closes the window.</li>
   <li><strong>Missing files:</strong> an item that has gone since you right-clicked fails on a line of its own, and the rest still run.</li>
+  <li><strong>Damage a .bhive's <a href="app.html#recovery-data">recovery data</a> can mend:</strong> when a test or an extraction finds it, the archive's line says so, with <strong>Repair</strong>. Repair writes the mended archive beside the damaged one, as <code>photos (repaired).bhive</code>, and says what it rebuilt and where, with <strong>Open folder</strong>. What the recovery data can't mend is lost, and Repair says so.</li>
 </ul>
 <p>Closing a job window while its job runs asks first: <strong>Cancel and close</strong>, or <strong>Keep working</strong>.</p>
 
@@ -76,7 +77,7 @@
 </ul>
 
 <h3 id="closing-when-done">Closing when done</h3>
-<p>After a success where nothing was skipped or renamed, the job window says <strong>Closing…</strong> and closes itself two seconds later. After anything else, such as an error, a cancel, or files skipped or renamed, it stays until you close it, so you can read what happened.</p>
+<p>After a success where nothing was skipped or renamed, the job window says <strong>Closing…</strong> and closes itself two seconds later. After anything else, such as an error, a cancel, files skipped or renamed, or a test that found damage, it stays until you close it, so you can read what happened.</p>
 <p>To keep every job window open, turn off <strong>Close the window after a success where nothing was skipped or renamed</strong> in Settings → Job windows, or set it in <code>config.toml</code>:</p>
 <pre><code>[jobs]
 close_when_done = false</code></pre>

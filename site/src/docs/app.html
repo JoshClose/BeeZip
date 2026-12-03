@@ -1,4 +1,4 @@
-<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit and convert archives in BeeZip's desktop app, with recovery data and Repair, its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
+<!-- {"title": "The desktop app", "description": "How to open, browse, extract, create, edit, update and convert archives in BeeZip's desktop app, with a .bhive's versions, recovery data and Repair, its jobs panel, command palette, settings and keyboard shortcuts.", "layout": "docs"} -->
 <h1>The desktop app</h1>
 <p class="lede">BeeZip's window opens archives in tabs, where you browse, preview, extract and edit them, and it packs files into new archives. This page goes through the window from top to bottom: opening and browsing, every dialog and its fields, the jobs panel, the command palette, settings and updates, and the keys that do each thing.</p>
 
@@ -42,7 +42,7 @@
 <p>Going to another folder, or sorting again, clears the selection.</p>
 
 <h3 id="preview">The preview</h3>
-<p>Select one file and the preview pane shows it, with its size, method and date at the top. Selecting a folder clears the pane; selecting several entries leaves it as it was.</p>
+<p>Select one file and the preview pane shows it, with its size, method and date at the top. A file in a .bhive has its SHA-256 there too, with <strong>Copy</strong>, to compare with a published hash without extracting the file; files kept from an archive made before BeeZip 1.0 have none. Selecting a folder clears the pane; selecting several entries leaves it as it was.</p>
 <ul>
   <li><strong>Text</strong> shows the first 64 KiB, with <strong>Load more</strong> for the next 64 KiB. Bytes that aren't UTF-8 show as �, and the pane says so.</li>
   <li><strong>Images</strong> (PNG, JPEG, GIF, WebP, BMP, ICO and SVG) show up to 16 MiB. A larger image says to extract it instead.</li>
@@ -56,7 +56,7 @@
 <p>BeeZip keeps the sizes for every tab, and for the next time you start it. The <a href="#jobs-panel">jobs panel</a> has an edge of its own.</p>
 
 <h3 id="status-line">The status line</h3>
-<p>The line under the entries counts the items in the folder and the ones selected, says why the archive can't be edited when it can't, and gives the archive's format, its unpacked and packed sizes, and whether it's encrypted or solid.</p>
+<p>The line under the entries counts the items in the folder and the ones selected, says why the archive can't be edited when it can't, and gives the archive's format, its unpacked and packed sizes, and whether it's encrypted or solid. On an earlier <a href="#versions">version</a> of a .bhive it says which (“Version 3 of 5, read-only”), and after an <a href="#cut-short">edit cut short</a> it says so in red.</p>
 
 <h2 id="extracting">Extracting</h2>
 <p>The toolbar's first button says what it extracts: <strong>Extract all</strong> with nothing selected, or <strong>Extract 1 item</strong>, <strong>Extract 12 items</strong> and so on. It opens the Extract dialog for the selection, and so do <kbd>Ctrl</kbd>+<kbd>E</kbd> and <strong>Extract a.zip…</strong> in the command palette.</p>
@@ -155,13 +155,14 @@
 <ul>
   <li><strong>Info</strong> shows how much there is and what it mends: “3% · mends up to 128 damaged places, or 31 MiB in a row”. When an edit by an older BeeZip added bytes it doesn't cover, Info says the last edit isn't covered.</li>
   <li><strong>Add recovery data…</strong>, in Info when the archive has none or misses the last edit, and in the command palette, adds 1, 3, 5 or 10 % of it. It needs no password, keeps the signatures and adds no version.</li>
-  <li><strong>Taking it out:</strong> <strong>Remove…</strong> in Info writes the archive again without it. An archive with earlier versions has <strong>Compact…</strong> there instead, whose <strong>Recovery data</strong> keeps the archive's own unless you choose Off or another amount.</li>
+  <li><strong>Taking it out:</strong> <strong>Remove…</strong> in Info writes the archive again without it. An archive with earlier versions has <a href="#compact">Compact…</a> there instead, whose <strong>Recovery data</strong> keeps the archive's own unless you choose Off or another amount.</li>
   <li><strong>Damage:</strong> when <a href="#test">Test</a> finds damage, or extracting or opening a .bhive with recovery data runs into it, a red line at the top of the tab says what the recovery data can do: mend it, with <strong>Repair…</strong>, or not, and what is lost.</li>
+  <li><strong>From Explorer's menu:</strong> when <strong>Test archive</strong> or an extraction in a <a href="explorer.html#job-windows">job window</a> finds damage the recovery data can mend, the window offers <strong>Repair</strong>. It writes the mended archive beside the damaged one, then says what it rebuilt and where, with <strong>Open folder</strong>, or what it couldn't mend.</li>
   <li><strong>Repair…</strong> writes the mended archive beside the damaged one, as <code>photos (repaired).bhive</code>, and leaves the damaged one alone. <strong>To another file</strong> writes it where you choose, which is safer when the disk is failing; <strong>Over photos.bhive, in place</strong> mends it where it is. Afterwards it says what it rebuilt and where, with <strong>Open it</strong> and <strong>Show in folder</strong>. When an edit had been cut short, the mended archive is cut back to its last complete version too. Damage past what the recovery data mends fails, and nothing is written.</li>
 </ul>
 
 <h2 id="editing">Editing an archive</h2>
-<p>You can add to, delete from and rename entries in zip, .bhive, 7z, tar, cpio and ar archives, tar and cpio compressed or not. Each edit runs as a job, and when it ends the tab lists the same folder again, with the same entries selected.</p>
+<p>You can add to, delete from and rename entries in zip, .bhive, 7z, tar, cpio and ar archives, tar and cpio compressed or not, and update them from a folder. Each edit runs as a job, and when it ends the tab lists the same folder again, with the same entries selected.</p>
 
 <h3 id="adding">Adding files</h3>
 <p><strong>Add files…</strong> and <strong>Add folder…</strong> in the toolbar pick what to add, then open the add dialog. Dropping files on the entries opens it too, with the dropped files: the dialog is the confirmation, so a stray drop changes nothing. While you drag over the window, it says what a drop there will do.</p>
@@ -180,8 +181,24 @@
 </table>
 <p><strong>Add</strong> starts the job.</p>
 
+<h3 id="updating">Updating from a folder</h3>
+<p><strong>Update from folder…</strong> in the toolbar, beside the add buttons, brings the archive up to date with a folder on disk: new files go in, changed ones are replaced, and the rest of the archive isn't touched. It asks for the folder, or opens on the one you updated this archive from last. <strong>Update a.zip from a folder…</strong> in the command palette does the same.</p>
+<table>
+  <thead>
+    <tr><th>Field</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Folder</strong></td><td>The folder on disk. Its files are in the archive under the folder's own name, as Add folder stores them. <strong>Browse…</strong> picks another.</td></tr>
+    <tr><td><strong>Into the folder</strong></td><td>The folder inside the archive it was added to; empty for the top.</td></tr>
+    <tr><td><strong>Changes</strong></td><td>A file has changed when its size or modified time has. <strong>Compare contents (slower)</strong> compares the bytes instead, and <strong>Take out files that are gone</strong> also removes the entries whose files are no longer in the folder.</td></tr>
+    <tr><td><strong>Password</strong></td><td>zip and 7z: <strong>Encrypt the new files</strong>, for the new and changed ones, as in the <a href="#adding">add dialog</a>. An encrypted .bhive needs nothing: they're encrypted like the rest.</td></tr>
+    <tr><td><strong>Sign with</strong></td><td>.bhive only. Updating drops its signatures, and your own keys that signed it start here, to sign it again.</td></tr>
+  </tbody>
+</table>
+<p>As you fill it in, BeeZip checks what would change, writing nothing, and counts the files <strong>New</strong>, <strong>Changed</strong> and <strong>Unchanged</strong>, and <strong>Gone</strong> when they're taken out, with their paths below. <strong>Update</strong> starts the job, or says the archive already matches the folder.</p>
+
 <h3 id="deleting">Deleting entries</h3>
-<p><strong>Delete</strong> in the toolbar, or <kbd>Del</kbd>, deletes the selected entries. A folder takes everything in it. Windows' own dialog asks first (“Delete 3 items from a.zip?”), since it can't be undone. For a signed .bhive it also says the signatures are dropped, and afterwards BeeZip offers to sign it again with your own keys that signed it.</p>
+<p><strong>Delete</strong> in the toolbar, or <kbd>Del</kbd>, deletes the selected entries. A folder takes everything in it. Windows' own dialog asks first (“Delete 3 items from a.zip?”), since it can't be undone. For a signed .bhive it also says the signatures are dropped, and afterwards BeeZip offers to sign it again with your own keys that signed it. A .bhive's earlier <a href="#versions">versions</a> keep the files deleted from it, bytes and all, until you <a href="#compact">compact</a> it.</p>
 
 <h3 id="renaming">Renaming an entry</h3>
 <p><strong>Rename</strong> in the toolbar, or <kbd>F2</kbd>, turns the selected entry's name into a field, with the name before its extension selected. <kbd>Enter</kbd> saves and <kbd>Esc</kbd> cancels, as does clicking elsewhere. A name can't be empty or contain <code>/</code> or <code>\</code>. When the new name is taken, or the rename fails, the reason shows beside the field and you can try another. Renaming a folder renames everything in it. Renaming in a signed .bhive asks first, since its signatures are dropped, and offers to sign it again as deleting does.</p>
@@ -190,7 +207,22 @@
 <p>RAR archives, split and self-extracting archives, read-only files, and the formats BeeZip only reads (or writes but doesn't edit, such as CAB and the disk images) can't be edited. For those, the add, rename and delete buttons are disabled: hover one, or look at the status line, for the reason. Files dropped on such an archive's entries open New archive instead, saying why. <a href="#convert">Convert</a> turns a split or self-extracting archive into one you can edit.</p>
 
 <h3 id="how-edits-are-written">How an edit is written</h3>
-<p>BeeZip never writes into the archive. It writes a new one beside it and swaps it in, so an edit that fails, or that you cancel, leaves the archive as it was. Entries that stay are copied without being decoded: zip entries byte for byte, whole 7z blocks, .bhive cells, and tar, cpio and ar members. A solid 7z block that loses an entry is encoded again, and so are a .bhive cell that lost more than half its bytes and a compressed tar's or cpio's stream. A .bhive keeps the level it was made at unless you choose another, and an encrypted one keeps its key and its ways in, its cells copied still sealed. The archive keeps its downloaded mark, hidden attribute and creation time.</p>
+<p>A .bhive is edited in place. BeeZip adds the new files to its end, then a new list of what it holds, so adding a file to a big archive writes that file, not the archive; deleting and renaming write only the list. The version before the edit stays readable (see <a href="#versions">Versions</a>). An edit that fails, or that you cancel, is cut off at once, and while BeeZip edits a .bhive, no other program can write to it or delete it. An encrypted one keeps its key and its ways in, and the new files are sealed with the same key. Choosing another level, or changing <a href="#who-can-open">who can open it</a>, writes the archive anew, with only its current version.</p>
+<p>Other formats are never written into. BeeZip writes a new archive beside the old one and swaps it in, so an edit that fails, or that you cancel, leaves the archive as it was. Entries that stay are copied without being decoded: zip entries byte for byte, whole 7z blocks, and tar, cpio and ar members. A solid 7z block that loses an entry is encoded again, and so is a compressed tar's or cpio's stream. The archive keeps its downloaded mark, hidden attribute and creation time.</p>
+
+<h2 id="versions">Versions</h2>
+<p>Each edit of a .bhive keeps the version before it, so the archive holds its own history: after every add, delete, rename and update, the archive as it was can still be opened. Versions cost only the bytes the edits leave in the file anyway.</p>
+<ul>
+  <li><strong>Info</strong> says which version a tab shows (“3 of 5”) and lists them all under <strong>Versions</strong>, newest first: when each was written, its entries, its size and whether it's signed. A version keeps its signatures after later edits. Under the list, Info says how much of the file only the earlier versions use.</li>
+  <li><strong>Open</strong> shows a version in a tab of its own, named <code>photos.bhive (version 3)</code>, read-only: you can browse, preview, extract, test and convert it as it was, but not change it. <strong>Open the current version</strong> goes back.</li>
+  <li><strong>Deleting doesn't free space:</strong> a file deleted from a .bhive stays in the file for the versions that have it, until you compact it.</li>
+</ul>
+
+<h3 id="compact">Compact</h3>
+<p><strong>Compact…</strong>, in Info on the archive's own tab, writes the archive again without what only its earlier versions use, and asks first. <strong>Earlier versions to keep</strong> starts at 0, for the current version alone; a number keeps that many versions before it, each reading as it did. <strong>Recovery data</strong> keeps the archive's own unless you choose Off or another amount; see <a href="#recovery-data">Recovery data</a>. The versions it doesn't keep can't be opened afterwards. Nothing compacts on its own.</p>
+
+<h3 id="cut-short">An edit cut short</h3>
+<p>If BeeZip is closed, or the power goes, while it edits a .bhive, the archive opens at its last complete version, as it was before that edit, and the status line says in red that the last edit was cut short. Click it for Info, which says how much the edit left after it, with <strong>Repair…</strong>: once you agree, it cuts the file back to that version. What the cut-short edit wrote is lost.</p>
 
 <h2 id="opening-entries">Opening an entry</h2>
 <p>Double-click a file, or press <kbd>Enter</kbd> on it, and BeeZip extracts it to its temp folder and opens it:</p>
@@ -223,10 +255,10 @@
 <h2 id="more-tools">Test, Info, Convert and more</h2>
 
 <h3 id="test">Test</h3>
-<p><strong>Test</strong> in the toolbar reads every entry back and checks it against its CRC, without writing anything. When it passes, BeeZip says “a.zip is OK”, with how many entries and bytes it checked. A format that stores no checksums of its files, such as a CHM help file, says what was checked instead. A .bhive with recovery data is read against it as well, which finds damage in bytes no file uses too: see <a href="#recovery-data">Recovery data</a>.</p>
+<p><strong>Test</strong> in the toolbar reads every entry back and checks it against its CRC, and a .bhive's files against their SHA-256 too, without writing anything. When it passes, BeeZip says “a.zip is OK”, with how many entries and bytes it checked. A format that stores no checksums of its files, such as a CHM help file, says what was checked instead. A .bhive with recovery data is read against it as well, which finds damage in bytes no file uses too: see <a href="#recovery-data">Recovery data</a>.</p>
 
 <h3 id="info">Info</h3>
-<p><strong>Archive info</strong> (the <strong>i</strong> in the toolbar) shows the archive's format; the levels of a disk, such as <code>gpt › ntfs</code>, and a volume's label; how many entries, files, folders and links it holds; its size, packed size and ratio; the methods; whether it's encrypted (none, some entries or every entry, and whether the names are too); whether it's solid, and in how many blocks; and its volumes, comment and notes where it has them. The dialog also has the tab's <a href="#name-encoding">name encoding</a>.</p>
+<p><strong>Archive info</strong> (the <strong>i</strong> in the toolbar) shows the archive's format; the levels of a disk, such as <code>gpt › ntfs</code>, and a volume's label; how many entries, files, folders and links it holds; its size, packed size and ratio; the methods; whether it's encrypted (none, some entries or every entry, and whether the names are too); whether it's solid, and in how many blocks; and its volumes, comment and notes where it has them. A .bhive's Info also has its <a href="#recovery-data">recovery data</a> and, once it has been edited, its <a href="#versions">versions</a>. The dialog also has the tab's <a href="#name-encoding">name encoding</a>.</p>
 
 <h3 id="convert">Convert</h3>
 <p><strong>Convert…</strong> in the toolbar writes the archive again in another format, or with other options. The source stays as it was. The dialog is New archive's, with <strong>Source</strong> first instead of the files: the new archive starts beside the source with the same name and the new extension, as 7z for a zip and as zip otherwise. <strong>Leave out</strong> skips entries, and <strong>Split into volumes</strong> splits the result.</p>
@@ -297,12 +329,12 @@
 <h2 id="command-palette">The command palette</h2>
 <p><kbd>Ctrl</kbd>+<kbd>K</kbd>, or <strong>Commands</strong> in the tab strip, opens the command palette. Type to filter: every word you type must appear in an item. It lists two groups:</p>
 <ul>
-  <li><strong>BeeZip:</strong> the app's actions, named after the tab you're on: <strong>Open archive…</strong>, <strong>New archive…</strong>, <strong>Extract a.zip…</strong>, <strong>Test a.zip</strong>, <strong>Add files to a.zip…</strong>, <strong>Add a folder to a.zip…</strong>, <strong>Rename in a.zip</strong>, <strong>Delete selected from a.zip</strong>, <strong>Convert a.zip…</strong>, <strong>Info on a.zip</strong>, <strong>Name encoding for a.zip…</strong>, <strong>Close a.zip</strong>, <strong>Benchmark the codecs…</strong>, <strong>Settings…</strong>, <strong>Theme: System</strong>, <strong>Theme: Light</strong>, <strong>Theme: Dark</strong> and <strong>About BeeZip</strong>. An action that has a key shows it; one that can't run now is greyed, with the reason.</li>
+  <li><strong>BeeZip:</strong> the app's actions, named after the tab you're on: <strong>Open archive…</strong>, <strong>New archive…</strong>, <strong>Extract a.zip…</strong>, <strong>Test a.zip</strong>, <strong>Add files to a.zip…</strong>, <strong>Add a folder to a.zip…</strong>, <strong>Update a.zip from a folder…</strong>, <strong>Rename in a.zip</strong>, <strong>Delete selected from a.zip</strong>, <strong>Convert a.zip…</strong>, <strong>Info on a.zip</strong>, <strong>Name encoding for a.zip…</strong>; for a .bhive, <strong>Who can open a.bhive…</strong> (when it's encrypted), <strong>Sign a.bhive…</strong>, <strong>Add recovery data to a.bhive…</strong> and <strong>Repair a.bhive…</strong>; <strong>Close a.zip</strong>, <strong>Benchmark the codecs…</strong>, <strong>Settings…</strong>, <strong>Theme: System</strong>, <strong>Theme: Light</strong>, <strong>Theme: Dark</strong> and <strong>About BeeZip</strong>. An action that has a key shows it; one that can't run now is greyed, with the reason.</li>
   <li><strong>Commands:</strong> every BeeZip command, as the <a href="cli.html">command line</a> has them. A command with a dialog of its own opens it, and one that takes only an archive runs on the tab you're on. Any other gets a form built from its options, with <strong>Run</strong>.</li>
 </ul>
 
 <h3 id="copy-as-cli">Copy as CLI</h3>
-<p>The Extract, New archive, Convert, add and Benchmark dialogs, and the palette's forms, have <strong>Copy as CLI</strong>. It shows the <code>beezip</code> command that does the same as the dialog, filled in as it is now, and copies it to the clipboard. A password is left out, and the line says so: the command asks for it when you run it. See <a href="cli.html">The command line</a>.</p>
+<p>The Extract, New archive, Convert, add, Update, Add recovery data, Repair and Benchmark dialogs, and the palette's forms, have <strong>Copy as CLI</strong>. It shows the <code>beezip</code> command that does the same as the dialog, filled in as it is now, and copies it to the clipboard. A password is left out, and the line says so: the command asks for it when you run it. See <a href="cli.html">The command line</a>.</p>
 
 <h2 id="settings">Settings</h2>
 <p><strong>Settings</strong> opens from the welcome screen, from <strong>Settings…</strong> in the command palette, or with <kbd>Ctrl</kbd>+<kbd>,</kbd>. Its sections are Appearance, Extracting, Editing, Creating, Limits, Your keys, Contacts, Certificates, Job windows, Updates, Explorer menu and MCP server.</p>
