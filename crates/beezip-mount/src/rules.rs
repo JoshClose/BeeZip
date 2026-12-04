@@ -1,8 +1,9 @@
-//! What a folder lets people change (docs/M18.md §3.6, §3.8): the archive's files and folders
-//! can't be written, deleted, renamed or hard-linked, but new files and folders can't be
-//! refused (ProjFS reports them only after they exist, S5), so they are the person's own, kept
-//! apart, and free to change. Deletes from antimalware-protected processes are let through, so
-//! Defender can remove what it finds.
+//! What a folder lets people change (docs/M18.md §3.6, §3.8). The archive never changes, but
+//! saving works: a file of the archive written to, replaced, or renamed aside so another can
+//! take its name, is the person's from then on, kept apart and asked about at Close, as new
+//! files and folders are (ProjFS can't refuse those anyway, S5). Deleting the archive's files
+//! and folders, renaming its folders and hard-linking its files are refused. Deletes from
+//! antimalware-protected processes are let through, so Defender can remove what it finds.
 
 use std::collections::BTreeMap;
 
@@ -16,19 +17,31 @@ pub enum Change {
     Hardlink,
 }
 
-/// Whether to let `change` happen to an item, which is one of the archive's (`archive_item`)
-/// or one the person added, asked by an antimalware-protected process (`antimalware`), with
-/// the destination of a rename already one of the archive's items (`onto_archive_item`).
-pub fn allowed(
-    change: Change,
-    archive_item: bool,
-    antimalware: bool,
-    onto_archive_item: bool,
-) -> bool {
+/// What a change is asked about: whether it is one of the archive's items (not one the person
+/// added, changed or renamed), and whether it is a folder.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Item {
+    pub archive: bool,
+    pub dir: bool,
+}
+
+/// Whether to let `change` happen to `item`, asked by an antimalware-protected process
+/// (`antimalware`). For a rename, `onto` is where it goes: `None` out of the folder, else the
+/// item it would replace there (the default when there is none).
+pub fn allowed(change: Change, item: Item, antimalware: bool, onto: Option<Item>) -> bool {
     match change {
-        Change::Delete if archive_item => antimalware,
-        Change::Rename => !archive_item && !onto_archive_item,
-        _ => !archive_item,
+        // Saving in place: the file becomes a full one, the person's (§3.6).
+        Change::Write => true,
+        Change::Delete if item.archive => antimalware,
+        // Saving by renaming (Office, ReplaceFile, editors' safe saves): the archive's file
+        // moved aside, or another put in its place, is the person's. Its folders stay; ProjFS
+        // can't rename them anyway (S5). Moved out of the folder, the archive's file is copied
+        // instead, and stays (S5).
+        Change::Rename => match onto {
+            None => !item.archive,
+            Some(onto) => !(item.archive && item.dir) && !(onto.archive && onto.dir),
+        },
+        Change::Delete | Change::Hardlink => !item.archive,
     }
 }
 
@@ -143,9 +156,8 @@ impl AddedSet {
     }
 }
 
-/// The archive's files the person replaced or wrote over (§3.6), by path relative to the
-/// folder. Windows reports an overwrite only once it has happened (S5): the file's content is
-/// the person's now, and it counts as theirs, as an added file does.
+/// The archive's files the person wrote to or replaced (§3.6), by path relative to the folder:
+/// their content is the person's now, and they count as theirs, as added files do.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChangedSet {
     /// Folded path → path as the archive names it.
@@ -157,7 +169,7 @@ impl ChangedSet {
         self.items.is_empty()
     }
 
-    /// The archive's file at `path` was overwritten.
+    /// The archive's file at `path` was written to or replaced.
     pub fn changed(&mut self, path: &str) {
         let k = key(path);
         if !k.is_empty() {
@@ -186,26 +198,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_archive_s_items_are_refused_and_antimalware_deletes_let_through() {
-        for change in [
-            Change::Write,
-            Change::Delete,
-            Change::Rename,
-            Change::Hardlink,
-        ] {
-            assert!(!allowed(change, true, false, false), "{change:?}");
-            assert!(
-                allowed(change, false, false, false),
-                "{change:?} of an added item"
-            );
-        }
-        assert!(allowed(Change::Delete, true, true, false));
-        assert!(!allowed(Change::Write, true, true, false));
-        assert!(!allowed(Change::Rename, true, true, false));
+    fn saving_is_let_through_and_the_rest_of_the_archive_is_refused() {
+        let file = Item {
+            archive: true,
+            dir: false,
+        };
+        let folder = Item {
+            archive: true,
+            dir: true,
+        };
+        let theirs = Item::default();
+        let here = Some(Item::default());
+        // Writing and renaming the archive's files in the folder: saving.
+        assert!(allowed(Change::Write, file, false, None));
+        assert!(allowed(Change::Rename, file, false, here));
         assert!(
-            !allowed(Change::Rename, false, false, true),
-            "onto the archive's"
+            allowed(Change::Rename, theirs, false, Some(file)),
+            "onto the archive's file"
         );
+        // Deleting or linking them, moving them out, and renaming its folders, aren't.
+        assert!(!allowed(Change::Delete, file, false, None));
+        assert!(!allowed(Change::Delete, folder, false, None));
+        assert!(!allowed(Change::Hardlink, file, false, None));
+        assert!(
+            !allowed(Change::Rename, file, false, None),
+            "out of the folder"
+        );
+        assert!(!allowed(Change::Rename, folder, false, here));
+        assert!(
+            !allowed(Change::Rename, theirs, false, Some(folder)),
+            "onto the archive's folder"
+        );
+        // Antimalware may delete, nothing more.
+        assert!(allowed(Change::Delete, file, true, None));
+        assert!(!allowed(Change::Hardlink, file, true, None));
+        // The person's own items are free to change, and to go.
+        let their_folder = Item {
+            archive: false,
+            dir: true,
+        };
+        for change in [Change::Write, Change::Delete, Change::Hardlink] {
+            assert!(allowed(change, theirs, false, None), "{change:?}");
+            assert!(allowed(change, their_folder, false, None), "{change:?}");
+        }
+        for onto in [None, here] {
+            assert!(allowed(Change::Rename, theirs, false, onto));
+            assert!(allowed(Change::Rename, their_folder, false, onto));
+        }
     }
 
     #[test]

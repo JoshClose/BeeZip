@@ -139,9 +139,9 @@ fn mount_command() -> clap::Command {
         .long_about(
             "Show an archive as a folder any program can use, until Ctrl+C (Windows).\n\n\
              The folder is %LOCALAPPDATA%\\BeeZip\\Open\\<name>, through Windows' Projected \
-             File System: each file is decoded when a program first reads it. The archive's \
-             files can't be changed there; files added to the folder are kept apart and, when \
-             it closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
+             File System: each file is decoded when a program first reads it. The archive \
+             never changes: files saved or added in the folder are kept apart and, when it \
+             closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
         )
         .arg(
             Arg::new("archive")

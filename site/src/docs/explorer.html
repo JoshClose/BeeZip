@@ -47,12 +47,12 @@
 </ul>
 
 <h3 id="open-as-folder">Archives open as folders</h3>
-<p><strong>Open as folder</strong> shows an archive as an ordinary folder, <code>%LOCALAPPDATA%\BeeZip\Open\a</code> for <code>a.zip</code>, and opens it in Explorer. Any program can use its files: Explorer browses it, Paint opens a picture from it, and a copy comes out as from any folder. Each file is decoded only when something reads it. What the archive holds can't be changed there.</p>
+<p><strong>Open as folder</strong> shows an archive as an ordinary folder, <code>%LOCALAPPDATA%\BeeZip\Open\a</code> for <code>a.zip</code>, and opens it in Explorer. Any program can use its files: Explorer browses it, Paint opens a picture from it, and a copy comes out as from any folder. Each file is decoded only when something reads it. The archive itself never changes: a file you edit and save there is yours, kept apart like a file you add.</p>
 <ul>
   <li><strong>The first time,</strong> the job window asks to turn on Windows' Projected File System, an optional feature that does this (Windows asks for permission). Without it, BeeZip extracts a copy into the folder instead, and says so.</li>
   <li><strong>An encrypted archive</strong> asks for its password, or its way in, once, when the folder opens.</li>
   <li><strong>An archive that's already open</strong> opens its folder again.</li>
-  <li><strong>Close</strong>, on the folder in <code>Open</code> or on the empty space inside it, removes the folder. Files you added to it are yours: the job window asks first whether to move them to a folder you pick, delete them, or keep them beside it in <code>a (added files)</code>.</li>
+  <li><strong>Close</strong>, on the folder in <code>Open</code> or on the empty space inside it, removes the folder. Files you added or saved there are yours: the job window asks first whether to move them to a folder you pick, delete them, or keep them beside it in <code>a (added files)</code>.</li>
   <li><strong>The Microsoft Store copy</strong> may find Windows keeping the folder in its package's own folder, <code>%LOCALAPPDATA%\Packages\…\LocalCache\Local\BeeZip\Open</code>. BeeZip opens it there, and <strong>Close</strong> is there too.</li>
 </ul>
 
