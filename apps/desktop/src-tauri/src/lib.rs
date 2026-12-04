@@ -1,6 +1,7 @@
 //! The BeeZip desktop app: a Tauri shell over the shared command engine.
 
 mod drag;
+mod folders;
 mod ipc;
 mod job;
 mod open;
@@ -107,6 +108,9 @@ pub fn run() {
                 job::sweep(&job::jobs_dir(), SystemTime::now(), job::MAX_REQUEST_AGE);
                 drag::sweep(&drag::drag_dir(), SystemTime::now(), drag::MAX_FOLDER_AGE);
             });
+            // Folders a crash, a sign-out or a restart left go when BeeZip starts, a job
+            // window's process too (docs/M18.md §3.2); the page hears what went.
+            folders::clean_up(app.handle());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             let launch = open::parse_args(&args, Path::new(&cwd));
@@ -120,6 +124,7 @@ pub fn run() {
             ipc::cmd_list,
             ipc::cmd_launched,
             ipc::cmd_lock,
+            folders::cmd_show_folder,
             reveal::cmd_ready,
             save::cmd_save_text,
             drag::cmd_drag_out,

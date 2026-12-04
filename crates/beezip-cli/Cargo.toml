@@ -20,6 +20,8 @@ dialoguer.workspace = true
 indicatif.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The way in `beezip mount --background` reads from stdin, wiped once handed over.
+zeroize.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

@@ -15,13 +15,16 @@ import { run } from "../../lib/engine";
 import { describeError } from "../../lib/format";
 import { CheckSetting, Section, Setting } from "./fields";
 
-/** The menu's items in menu order, titled as Explorer shows them for `a.zip`. */
+/** The menu's items in menu order, titled as Explorer shows them for `a.zip`, and "Close" as
+ * it shows on a folder an archive is open as (docs/M18.md §4). */
 export const MENU_ITEMS: { id: MenuItem; label: string }[] = [
   { id: "open", label: "Open with BeeZip" },
+  { id: "open-folder", label: "Open as folder" },
   { id: "extract-here", label: "Extract here" },
   { id: "extract-folder", label: 'Extract to "a\\"' },
   { id: "extract-to", label: "Extract to…" },
   { id: "test", label: "Test archive" },
+  { id: "close-folder", label: "Close (on an open folder)" },
   { id: "add-zip", label: 'Add to "a.zip"' },
   { id: "add-bhive", label: 'Add to "a.bhive"' },
   { id: "add-7z", label: 'Add to "a.7z"' },

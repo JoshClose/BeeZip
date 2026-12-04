@@ -393,6 +393,7 @@ dependencies = [
  "tokio",
  "trycmd",
  "walkdir",
+ "zeroize",
 ]
 
 [[package]]
@@ -403,6 +404,7 @@ dependencies = [
  "beezip-core",
  "beezip-keys",
  "beezip-menu",
+ "beezip-mount",
  "block2",
  "clap",
  "dirs",
@@ -562,6 +564,27 @@ dependencies = [
  "serde",
  "serde_json",
  "ts-rs",
+]
+
+[[package]]
+name = "beezip-mount"
+version = "0.9.0"
+dependencies = [
+ "base64 0.23.1",
+ "beezip-core",
+ "beezip-menu",
+ "dirs",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ts-rs",
+ "url",
+ "uuid",
+ "windows",
+ "windows-registry",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

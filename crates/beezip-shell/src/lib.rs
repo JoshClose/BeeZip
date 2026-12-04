@@ -3,8 +3,9 @@
 //! `explorer.exe`; the Windows 11 menu, from a sparse package, into `DllHost.exe`.
 //!
 //! - **One class factory serves every CLSID** in [`beezip_menu::clsid`] and tells the context
-//!   from it: the classic root, the modern root, or an item on its own (the classic menu without
-//!   the cascade).
+//!   from it: the classic root, the modern root, the Store root, or an item on its own (the
+//!   classic menu without the cascade, and "Close" on an open folder's background in all three
+//!   menus, docs/M18.md §4).
 //! - **Explorer stays safe:** every COM method runs in [`guard::guard`], which turns a panic into
 //!   `E_UNEXPECTED`; nothing builds the menu from the disk; settings come from one registry key.
 //! - **A click** writes a job request and starts `BeeZip.exe --job <file>` ([`invoke`]).
@@ -37,7 +38,12 @@ use crate::guard::{Live, guard, guard_hr};
 #[derive(Debug, Clone, Copy)]
 enum Class {
     Root(Context),
+    /// One item at the top level: a classic verb without the cascade, or "Close" on an open
+    /// folder's background in the classic menu and the sparse package.
     Item(Item),
+    /// "Close" on an open folder's background in the Store package's menu: as
+    /// `Item(CloseFolder)`, with what the Store root takes.
+    StoreClose,
 }
 
 impl Class {
@@ -46,8 +52,14 @@ impl Class {
             clsid::CLASSIC_ROOT => Some(Self::Root(Context::Classic)),
             clsid::MODERN_ROOT => Some(Self::Root(Context::Modern)),
             clsid::STORE_ROOT => Some(Self::Root(Context::Store)),
+            clsid::STORE_CLOSE => Some(Self::StoreClose),
             _ => Item::from_clsid(clsid).map(Self::Item),
         }
+    }
+
+    /// The Store package's: the app beside the DLL, and the package's folders too.
+    fn store(self) -> bool {
+        matches!(self, Self::Root(Context::Store) | Self::StoreClose)
     }
 }
 
@@ -74,16 +86,19 @@ impl IClassFactory_Impl for Factory_Impl {
                 return Err(CLASS_E_NOAGGREGATION.into());
             }
             let mut settings = settings::read();
-            if let Class::Root(Context::Store) = self.class {
+            let store = self.class.store();
+            if store {
                 // The Store package's own app, beside this DLL in its install folder. An `App`
                 // in the settings is an installed copy's: the package sees the real HKCU too
                 // (docs/M12.md §3.2).
                 settings.app = invoke::beside_dll();
             }
-            log::line(|| format!("CreateInstance {:?}", self.class));
+            settings.open_roots = settings::open_roots(store);
+            log::line(|| format!("CreateInstance {:?} {:?}", self.class, settings.open_roots));
             let command: IExplorerCommand = match self.class {
                 Class::Root(context) => Root::new(context, settings).into(),
                 Class::Item(item) => ItemCommand::top_level(item, settings).into(),
+                Class::StoreClose => ItemCommand::top_level(Item::CloseFolder, settings).into(),
             };
             // SAFETY: `iid` and `out` were checked above; `query` writes `out` only on success.
             unsafe { command.query(iid, out) }.ok()

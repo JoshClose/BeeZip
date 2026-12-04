@@ -4,7 +4,14 @@
 //! Software\Classes\CLSID\{classic root}\InprocServer32   (default) = <dll>, ThreadingModel = Apartment
 //! Software\Classes\*\shell\BeeZip                         ExplorerCommandHandler = {classic root}
 //! Software\Classes\Directory\shell\BeeZip                 ExplorerCommandHandler = {classic root}
+//! Software\Classes\Directory\Background\shell\BeeZip.07-close-folder
+//!                                                         ExplorerCommandHandler = {close-folder}
+//! Software\Classes\CLSID\{close-folder}\InprocServer32    as the root's
 //! ```
+//!
+//! The background's verb is "Close" on a folder an archive is open as (docs/M18.md §4), at the
+//! top level either way, since it is the only item there. It is always registered: the DLL hides
+//! it on every other folder, and when `close-folder` is off.
 //!
 //! Without the cascade each visible item gets a verb of its own, `BeeZip.<nn>-<id>`, with its own
 //! CLSID. Explorer orders static verbs by key name (checked on Windows 10), so `<nn>`, the item's
@@ -26,6 +33,8 @@ use crate::CmdError;
 
 /// The file types the menu is on: every file, and folders.
 const TYPES: [&str; 2] = ["*", "Directory"];
+/// A folder's background, where the menu has "Close" alone.
+const BACKGROUND: &str = r"Directory\Background";
 const ROOT_VERB: &str = "BeeZip";
 
 /// An item's top-level verb when the menu isn't cascaded.
@@ -77,6 +86,11 @@ fn clsid_key(hive: &Hive, clsid: u128) -> String {
     hive.key(&format!(r"Classes\CLSID\{}", clsid::braced(clsid)))
 }
 
+/// Every type that gets verbs: the files' and folders', then the background's.
+fn all_types() -> impl Iterator<Item = &'static str> {
+    TYPES.into_iter().chain([BACKGROUND])
+}
+
 /// What is registered now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keys {
@@ -84,7 +98,7 @@ pub struct Keys {
     pub dll: Option<PathBuf>,
     /// The root verb is there, rather than one verb per item.
     pub cascade: bool,
-    /// Each verb found, as `*\shell\BeeZip`.
+    /// Each verb found, as `*\shell\BeeZip`, the background's last.
     pub verbs: Vec<String>,
 }
 
@@ -93,7 +107,7 @@ pub fn read(hive: &Hive) -> Option<Keys> {
     let mut verbs = Vec::new();
     let mut cascade = false;
     let mut clsids = Vec::new();
-    for ty in TYPES {
+    for ty in all_types() {
         for (verb, id) in verbs_of(hive, ty) {
             cascade |= id == clsid::CLASSIC_ROOT;
             verbs.push(format!(r"{ty}\shell\{verb}"));
@@ -136,8 +150,8 @@ pub fn register(
             .and_then(|()| key.set_string("ThreadingModel", "Apartment"))
             .map_err(|e| reg_error("registering BeeZip's menu", &e))
     };
-    let verb = |verb: &str, id: u128| -> Result<(), CmdError> {
-        for ty in TYPES {
+    let verb_on = |types: &[&str], verb: &str, id: u128| -> Result<(), CmdError> {
+        for ty in types {
             let key = CURRENT_USER
                 .create(verb_key(hive, ty, verb))
                 .map_err(|e| reg_error("adding BeeZip's menu", &e))?;
@@ -146,6 +160,11 @@ pub fn register(
         }
         Ok(())
     };
+    let verb = |verb: &str, id: u128| verb_on(&TYPES, verb, id);
+    // "Close" on an open folder's background, in either form.
+    let close = Item::CloseFolder;
+    server(close.clsid())?;
+    verb_on(&[BACKGROUND], &flat_verb(close), close.clsid())?;
     if cascade {
         server(clsid::CLASSIC_ROOT)?;
         verb(ROOT_VERB, clsid::CLASSIC_ROOT)?;
@@ -172,7 +191,7 @@ pub fn register(
 /// Removes every verb and CLSID key the classic menu can have. Returns what it removed.
 pub fn unregister(hive: &Hive) -> Result<Vec<String>, CmdError> {
     let mut removed = Vec::new();
-    for ty in TYPES {
+    for ty in all_types() {
         for (verb, _) in verbs_of(hive, ty) {
             if remove_tree(&verb_key(hive, ty, &verb))? {
                 removed.push(format!(r"removed {ty}\shell\{verb}"));
@@ -182,8 +201,10 @@ pub fn unregister(hive: &Hive) -> Result<Vec<String>, CmdError> {
     for id in std::iter::once(clsid::CLASSIC_ROOT).chain(Item::ALL.into_iter().map(Item::clsid)) {
         remove_tree(&clsid_key(hive, id))?;
     }
-    // The parents, when only BeeZip's keys were in them: `*\shell`, `*`, `Directory\shell`…
-    for ty in TYPES {
+    // The parents, when only BeeZip's keys were in them: `Directory\Background\shell`,
+    // `Directory\Background`, `*\shell`, `*`, `Directory\shell`… The background's go first, so
+    // `Directory` can go too.
+    for ty in std::iter::once(BACKGROUND).chain(TYPES) {
         remove_if_empty(&hive.key(&format!(r"Classes\{ty}\shell")))?;
         remove_if_empty(&hive.key(&format!(r"Classes\{ty}")))?;
     }
@@ -233,7 +254,7 @@ mod tests {
         sorted.sort();
         assert_eq!(verbs, sorted);
         assert_eq!(verbs[0], "BeeZip.01-open");
-        assert_eq!(verbs[9], "BeeZip.10-compress-to");
+        assert_eq!(verbs[11], "BeeZip.12-compress-to");
         for item in Item::ALL {
             assert_eq!(flat_item(&flat_verb(item)), Some(item));
         }
@@ -277,13 +298,13 @@ mod tests {
 
         register(&hive, dll, false, &[]).unwrap();
         let keys = read(&hive).unwrap();
-        assert_eq!(keys.verbs.len(), 2 * Item::ALL.len());
+        assert_eq!(keys.verbs.len(), 2 * Item::ALL.len() + 1);
         for verb in older {
             assert!(!keys.verbs.iter().any(|v| v.ends_with(verb)), "{verb}");
         }
-        assert!(keys.verbs.contains(&r"*\shell\BeeZip.08-add-7z".to_owned()));
+        assert!(keys.verbs.contains(&r"*\shell\BeeZip.10-add-7z".to_owned()));
 
-        assert_eq!(unregister(&hive).unwrap().len(), 2 * Item::ALL.len());
+        assert_eq!(unregister(&hive).unwrap().len(), 2 * Item::ALL.len() + 1);
         assert_eq!(read(&hive), None);
         for ty in TYPES {
             assert!(
@@ -305,7 +326,26 @@ mod tests {
         let keys = read(&hive).unwrap();
         assert!(keys.cascade);
         assert_eq!(keys.dll.as_deref(), Some(dll));
-        assert_eq!(keys.verbs, [r"*\shell\BeeZip", r"Directory\shell\BeeZip"]);
+        assert_eq!(
+            keys.verbs,
+            [
+                r"*\shell\BeeZip",
+                r"Directory\shell\BeeZip",
+                r"Directory\Background\shell\BeeZip.07-close-folder"
+            ]
+        );
+        // "Close" on an open folder's background: its own class, from the same DLL.
+        let close = CURRENT_USER
+            .open(hive.key(r"Classes\Directory\Background\shell\BeeZip.07-close-folder"))
+            .unwrap();
+        assert_eq!(
+            close.get_string("ExplorerCommandHandler").unwrap(),
+            "{02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB}"
+        );
+        let server = CURRENT_USER
+            .open(hive.key(r"Classes\CLSID\{02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB}\InprocServer32"))
+            .unwrap();
+        assert_eq!(server.get_string("").unwrap(), dll.to_string_lossy());
         let root = CURRENT_USER
             .open(hive.key(r"Classes\*\shell\BeeZip"))
             .unwrap();
@@ -318,21 +358,31 @@ mod tests {
             .unwrap();
         assert_eq!(server.get_string("ThreadingModel").unwrap(), "Apartment");
 
-        // Switching to the flat form leaves no root verb behind.
-        register(&hive, dll, false, &[Item::Test]).unwrap();
+        // Switching to the flat form leaves no root verb behind. The background keeps its verb,
+        // even with "Close" off, which the DLL heeds.
+        register(&hive, dll, false, &[Item::Test, Item::CloseFolder]).unwrap();
         let keys = read(&hive).unwrap();
         assert!(!keys.cascade);
-        assert_eq!(keys.verbs.len(), 2 * 9);
+        assert_eq!(keys.verbs.len(), 2 * (Item::ALL.len() - 2) + 1);
         assert!(!keys.verbs.iter().any(|v| v.ends_with(r"\BeeZip")));
         assert!(!keys.verbs.iter().any(|v| v.ends_with("-test")));
+        assert_eq!(
+            keys.verbs.last().map(String::as_str),
+            Some(r"Directory\Background\shell\BeeZip.07-close-folder")
+        );
         assert_eq!(keys.dll.as_deref(), Some(dll));
 
         let removed = unregister(&hive).unwrap();
-        assert_eq!(removed.len(), 18);
+        assert_eq!(removed.len(), 2 * (Item::ALL.len() - 2) + 1);
         assert_eq!(read(&hive), None);
         // Nothing but the empty CLSID folder is left under Classes.
         assert!(CURRENT_USER.open(hive.key(r"Classes\*")).is_err());
         assert!(CURRENT_USER.open(hive.key(r"Classes\Directory")).is_err());
+        assert!(
+            CURRENT_USER
+                .open(hive.key(r"Classes\CLSID\{02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB}"))
+                .is_err()
+        );
         assert!(
             CURRENT_USER
                 .open(hive.key(r"Classes\CLSID\{EA0379CD-D0D3-4A69-A9D2-583104EED7DC}"))

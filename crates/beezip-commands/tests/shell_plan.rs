@@ -138,6 +138,40 @@ fn a_gap_or_a_missing_path_fails_only_its_step() {
     assert_eq!(steps[0]["kind"], "failed");
 }
 
+/// "Open as folder" and "Close" each go to a job window, a step per archive or folder
+/// (docs/M18.md §4).
+#[test]
+fn folders_open_and_close_in_a_job_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let parts: Vec<_> = ["a.7z.001", "a.7z.002"]
+        .iter()
+        .map(|n| touch(&dir.path().join(n)).to_path_buf())
+        .collect();
+    let zip = touch(&dir.path().join("photos.zip")).to_path_buf();
+    let gone = dir.path().join("gone.zip");
+    let steps = plan("open-folder", &[&parts[1], &zip, &gone, &parts[0]]).unwrap();
+    assert_eq!(
+        steps,
+        [
+            json!({ "kind": "open_folder", "title": "Opening a.7z as a folder", "archive": p(&parts[0]) }),
+            json!({ "kind": "open_folder", "title": "Opening photos.zip as a folder", "archive": p(&zip) }),
+            steps[2].clone(),
+        ]
+    );
+    assert_eq!(steps[2]["kind"], "failed");
+
+    let open = dir.path().join("Open");
+    let folder = open.join("photos");
+    std::fs::create_dir_all(&folder).unwrap();
+    let steps = plan("close-folder", &[&folder, &open.join("gone")]).unwrap();
+    assert_eq!(
+        steps[0],
+        json!({ "kind": "close_folder", "title": "Closing photos", "folder": p(&folder) })
+    );
+    assert_eq!(steps[1]["kind"], "failed");
+    assert_eq!(steps[1]["error"]["code"], "NotFound");
+}
+
 #[test]
 fn add_items_name_the_archive_as_the_menu_does() {
     let dir = tempfile::tempdir().unwrap();

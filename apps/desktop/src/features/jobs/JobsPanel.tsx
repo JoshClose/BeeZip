@@ -17,6 +17,11 @@ import type {
   ArchiveVersionsOutput,
   CertificatesListOutput,
   EditOutput,
+  FolderCloseOutput,
+  FolderEnableOutput,
+  FolderListOutput,
+  FolderOpenOutput,
+  FolderStatusOutput,
   JsonValue,
   KeyInfo,
   KeysDeleteOutput,
@@ -24,6 +29,7 @@ import type {
   StreamCompressOutput,
 } from "../../gen/commands";
 import { cn } from "../../lib/cn";
+import { closedLine, leftOutLine, openedLine } from "../../lib/folders";
 import { baseName, formatRate, formatSize } from "../../lib/format";
 import { type JobRecord, orderedJobs, useJobs, withoutSecrets } from "../../lib/jobs";
 import { JOBS_ABOVE_MIN, JOBS_HEADER, JOBS_MIN, tallestJobs, usePanes } from "../../lib/panes";
@@ -39,6 +45,13 @@ function plural(n: number, one: string, many = `${one}s`): string {
 /** One line saying what a finished job did. */
 export function summary(job: JobRecord): string {
   return outputSummary(job.command, job.output);
+}
+
+/** A job that finished without doing what its title says: turning ProjFS on when Windows wants
+ * a restart first, or permission was refused (docs/M18.md §3.3). Its line says why. */
+export function didNothing(job: Pick<JobRecord, "command" | "status" | "output">): boolean {
+  if (job.status !== "finished") return false;
+  return job.command === "folder.enable" && (job.output as FolderEnableOutput | undefined)?.outcome !== "on";
 }
 
 /** What a cancelled job's line says. */
@@ -140,6 +153,20 @@ export function outputSummary(command: string, out: unknown): string {
       const n = (out as ArchiveSignOutput).signatures.length;
       return n === 0 ? "No signatures now" : `${plural(n, "signature")} now`;
     }
+    // Archives open as folders (docs/M18.md).
+    case "folder.open": {
+      const o = out as FolderOpenOutput;
+      const left = leftOutLine(o.folder.left_out);
+      return left ? `${openedLine(o)}. ${left}` : openedLine(o);
+    }
+    case "folder.close":
+      return closedLine(out as FolderCloseOutput);
+    case "folder.list":
+      return `${plural((out as FolderListOutput).folders.length, "folder")} open`;
+    case "folder.status":
+      return `Windows' Projected File System: ${PROJFS[(out as FolderStatusOutput).projfs]}`;
+    case "folder.enable":
+      return ENABLED[(out as FolderEnableOutput).outcome];
     case "keys.create":
       return `Made ${(out as KeyInfo).name} (${(out as KeyInfo).fingerprint})`;
     case "keys.import":
@@ -158,6 +185,21 @@ export function outputSummary(command: string, out: unknown): string {
     }
   }
 }
+
+/** What `folder.status` says of ProjFS. */
+const PROJFS: Record<FolderStatusOutput["projfs"], string> = {
+  on: "on",
+  off: "off",
+  restart_needed: "on once Windows restarts",
+  unsupported: "not available here",
+};
+
+/** What `folder.enable` did. */
+const ENABLED: Record<FolderEnableOutput["outcome"], string> = {
+  on: "Turned on Windows' Projected File System",
+  restart_needed: "Turned on Windows' Projected File System: it works once Windows restarts",
+  declined: "Windows' Projected File System wasn't turned on: Windows didn't get permission",
+};
 
 export function Bar({ job }: { job: JobRecord }) {
   const p = job.progress;
@@ -227,12 +269,18 @@ function JobRow({ job }: { job: JobRecord }) {
         formatRate(job.rate),
       ].filter(Boolean)
     : [];
-  const icon = {
-    running: <LoaderCircle className="size-4 animate-spin text-amber" />,
-    finished: <CircleCheck className="size-4 text-ok" />,
-    failed: <CircleAlert className="size-4 text-danger" />,
-    cancelled: <CircleSlash className="size-4 text-muted" />,
-  }[job.status];
+  const icon = didNothing(job) ? (
+    <span role="img" aria-label="Not done" title="Not done">
+      <CircleSlash className="size-4 text-muted" />
+    </span>
+  ) : (
+    {
+      running: <LoaderCircle className="size-4 animate-spin text-amber" />,
+      finished: <CircleCheck className="size-4 text-ok" />,
+      failed: <CircleAlert className="size-4 text-danger" />,
+      cancelled: <CircleSlash className="size-4 text-muted" />,
+    }[job.status]
+  );
   const error = job.error;
   return (
     <li className="flex flex-col gap-1 border-b border-rule px-3 py-2 last:border-b-0">

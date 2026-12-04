@@ -1,10 +1,12 @@
 //! `beezip`: the BeeZip command-line tool.
 //!
 //! Most subcommands are generated from the command registry (`generated.rs`). The built-ins are
-//! the generic forms, `run`, `commands` and `schema`, plus `mcp`.
+//! the generic forms, `run`, `commands` and `schema`, plus `mcp` and `mount`, which run until
+//! stopped.
 
 mod generated;
 mod interact;
+mod mount;
 mod output;
 mod progress;
 
@@ -23,7 +25,7 @@ use beezip_commands::{
     partial, registry,
 };
 use beezip_mcp::{BeeZipServer, McpOptions};
-use clap::{Arg, ArgAction, ArgMatches, value_parser};
+use clap::{Arg, ArgAction, ArgGroup, ArgMatches, value_parser};
 use serde_json::Value;
 
 use crate::{
@@ -124,8 +126,76 @@ fn cli() -> clap::Command {
                         .conflicts_with_all(["root", "read-only"])
                         .help("Let commands write anywhere"),
                 ),
-        );
+        )
+        .subcommand(mount_command());
     generated::add_subcommands(root, registry())
+}
+
+/// `beezip mount` (docs/M18.md §3.2, §4): an archive as a folder, until Ctrl+C, and the open
+/// folders. Hidden until it is built.
+fn mount_command() -> clap::Command {
+    clap::Command::new("mount")
+        .about("Show an archive as a folder any program can use, until Ctrl+C (Windows)")
+        .long_about(
+            "Show an archive as a folder any program can use, until Ctrl+C (Windows).\n\n\
+             The folder is %LOCALAPPDATA%\\BeeZip\\Open\\<name>, through Windows' Projected \
+             File System: each file is decoded when a program first reads it. The archive's \
+             files can't be changed there; files added to the folder are kept apart and, when \
+             it closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
+        )
+        .arg(
+            Arg::new("archive")
+                .value_name("ARCHIVE")
+                .value_parser(value_parser!(PathBuf))
+                .help("The archive to show as a folder; the folder's path is printed"),
+        )
+        .arg(
+            Arg::new("open")
+                .long("open")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .help("Open the folder in Explorer too"),
+        )
+        .arg(
+            Arg::new("password")
+                .short('p')
+                .long("password")
+                .value_name("PASSWORD")
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .help("The password or recovery key, for an encrypted archive none of your keys opens"),
+        )
+        .arg(
+            Arg::new("list")
+                .long("list")
+                .action(ArgAction::SetTrue)
+                .help("List the folders archives are open as"),
+        )
+        .arg(
+            Arg::new("close")
+                .long("close")
+                .value_name("NAME|ARCHIVE")
+                .help("Close a folder: its name, its path, or its archive's path. Files added to it are moved to `<name> (added files)`"),
+        )
+        .arg(
+            Arg::new("cleanup")
+                .long("cleanup")
+                .action(ArgAction::SetTrue)
+                .help("Remove the folders a crash, a sign-out or a restart left"),
+        )
+        .arg(
+            Arg::new("background")
+                .long("background")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["list", "close", "cleanup"])
+                .conflicts_with("password")
+                .hide(true)
+                .help("Serve the folder for the app or Explorer's menu: the way in comes as one line on stdin, the folder or the error goes as one line to stdout"),
+        )
+        .group(
+            ArgGroup::new("what")
+                .args(["archive", "list", "close", "cleanup"])
+                .required(true),
+        )
 }
 
 fn main() -> ExitCode {
@@ -136,6 +206,13 @@ fn main() -> ExitCode {
         .unwrap_or_default();
     let quiet = matches.get_flag("quiet");
     let out = Output::new(mode, quiet, std::io::stderr().is_terminal());
+    // Folders a crash, a sign-out or a restart left go when BeeZip starts (docs/M18.md §3.2);
+    // not in a folder's own background process.
+    let background =
+        matches!(matches.subcommand(), Some(("mount", sub)) if sub.get_flag("background"));
+    if !background {
+        beezip_commands::mount::cleanup_at_start();
+    }
     match dispatch(&matches, &out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -174,6 +251,7 @@ fn dispatch(matches: &ArgMatches, out: &Output) -> Result<(), CmdError> {
             Ok(())
         }
         Some(("mcp", sub)) => mcp(sub, out),
+        Some(("mount", sub)) => mount::run(matches, sub, out),
         Some((subcommand, sub)) => {
             // `beezip settings get`: the group, then the command's own subcommand.
             let (group, name, sub) = match sub.subcommand() {
@@ -204,10 +282,14 @@ static PRESSES: AtomicU32 = AtomicU32::new(0);
 
 /// The first Ctrl+C cancels the job (it removes its partial file and exits 130). The second
 /// exits at once: `process::exit` runs no destructors, so it deletes every partial file first
-/// (docs/M3.md §3.7).
+/// (docs/M3.md §3.7). While `beezip mount` shows a folder, with no job running, Ctrl+C closes
+/// it instead ([`mount::ctrl_c`]).
 fn install_ctrl_c() {
     let _ = ctrlc::set_handler(|| {
         let token = CURRENT.lock().ok().and_then(|t| t.clone());
+        if token.is_none() && mount::ctrl_c() {
+            return;
+        }
         match (PRESSES.fetch_add(1, Ordering::SeqCst), token) {
             (0, Some(token)) => {
                 eprintln!("\ncancelling… (Ctrl+C again to quit at once)");
@@ -325,6 +407,18 @@ fn password_from_stdin(name: &str, args: &mut Value) -> Result<(), CmdError> {
 }
 
 fn run(name: &str, args: Value, identities: &[PathBuf], out: &Output) -> Result<(), CmdError> {
+    let output = invoke(name, args, identities, out)?;
+    out.result(registry().get(name), &output);
+    Ok(())
+}
+
+/// Runs a command as `run` does and gives its output, unprinted.
+fn invoke(
+    name: &str,
+    args: Value,
+    identities: &[PathBuf],
+    out: &Output,
+) -> Result<Value, CmdError> {
     // The config is read once, when the process starts (docs/M1.md §4.1).
     let loaded = config::load();
     for w in &loaded.warnings {
@@ -348,9 +442,11 @@ fn run(name: &str, args: Value, identities: &[PathBuf], out: &Output) -> Result<
     if let Ok(mut current) = CURRENT.lock() {
         *current = Some(job.cancel_token());
     }
-    let output = job.join()?;
-    out.result(registry().get(name), &output);
-    Ok(())
+    let output = job.join();
+    if let Ok(mut current) = CURRENT.lock() {
+        *current = None;
+    }
+    output
 }
 
 /// Reads `--json`: a literal, `@path`, or `-` for stdin. Absent means `{}`.
@@ -380,5 +476,28 @@ mod tests {
     #[test]
     fn cli_is_well_formed() {
         super::cli().debug_assert();
+    }
+
+    /// `beezip mount`'s shapes (docs/M18.md §4): one of an archive, `--list`, `--close` or
+    /// `--cleanup`.
+    #[test]
+    fn mount_takes_one_thing_to_do() {
+        let parses = |args: &[&str]| {
+            let mut line = vec!["beezip", "mount"];
+            line.extend(args);
+            super::cli().try_get_matches_from(line).is_ok()
+        };
+        assert!(parses(&["a.zip"]));
+        assert!(parses(&["a.zip", "--open", "-p", "pw"]));
+        assert!(parses(&["--background", "a.zip"]));
+        assert!(parses(&["--list"]));
+        assert!(parses(&["--close", "photos"]));
+        assert!(parses(&["--cleanup"]));
+        assert!(!parses(&[]));
+        assert!(!parses(&["--list", "a.zip"]));
+        assert!(!parses(&["--close", "a", "--cleanup"]));
+        assert!(!parses(&["--open", "--list"]));
+        assert!(!parses(&["--background"]));
+        assert!(!parses(&["--background", "a.zip", "-p", "pw"]));
     }
 }

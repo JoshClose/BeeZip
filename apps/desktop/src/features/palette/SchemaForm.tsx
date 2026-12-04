@@ -7,8 +7,9 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select, Textarea } from "../../components/ui/input";
-import type { CommandName } from "../../gen/commands";
+import type { CommandName, FolderCloseInput } from "../../gen/commands";
 import type { GuiCommand, JsonSchema } from "../../lib/engine";
+import { closeAndSay } from "../../lib/folders";
 import { useJobs } from "../../lib/jobs";
 import { toastError } from "../../lib/toasts";
 import { CopyAsCli } from "../cli/CopyAsCli";
@@ -126,7 +127,10 @@ export function FormDialog({ command, defaults, onClose }: { command: GuiCommand
   const set = (name: string, v: string | boolean) => setValues((s) => ({ ...s, [name]: v }));
 
   const runIt = () => {
-    track(command.name as CommandName, args as never, { title: command.name }).catch((e) => toastError(e, command.name));
+    // Closing a folder asks about the files the person added, as everywhere in the app
+    // (docs/M18.md §3.6), rather than failing with Conflict.
+    if (command.name === "folder.close") void closeAndSay(args as FolderCloseInput);
+    else track(command.name as CommandName, args as never, { title: command.name }).catch((e) => toastError(e, command.name));
     onClose();
   };
 

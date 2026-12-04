@@ -34,6 +34,9 @@ pub const TITLE_MAX: usize = 40;
 pub enum Item {
     /// "Open with BeeZip": each archive in a tab of the main window.
     Open,
+    /// "Open as folder": each archive as a folder any program can use, through a job window
+    /// (docs/M18.md).
+    OpenFolder,
     /// "Extract here": into the archive's folder, or into a folder named after it unless
     /// everything is under one top-level folder.
     ExtractHere,
@@ -43,6 +46,9 @@ pub enum Item {
     ExtractTo,
     /// "Test archive".
     Test,
+    /// "Close", on a folder an archive is open as, or its background: the folder goes, through
+    /// a job window (docs/M18.md).
+    CloseFolder,
     /// "Add to "a.zip"", beside the selection.
     AddZip,
     /// "Add to "a.bhive"": BeeZip's own format (docs/M13.md).
@@ -59,12 +65,14 @@ pub enum Item {
 
 impl Item {
     /// Every item, in menu order: the archive items, then the add items.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Open,
+        Self::OpenFolder,
         Self::ExtractHere,
         Self::ExtractFolder,
         Self::ExtractTo,
         Self::Test,
+        Self::CloseFolder,
         Self::AddZip,
         Self::AddBhive,
         Self::Add7z,
@@ -76,10 +84,12 @@ impl Item {
     pub const fn id(self) -> &'static str {
         match self {
             Self::Open => "open",
+            Self::OpenFolder => "open-folder",
             Self::ExtractHere => "extract-here",
             Self::ExtractFolder => "extract-folder",
             Self::ExtractTo => "extract-to",
             Self::Test => "test",
+            Self::CloseFolder => "close-folder",
             Self::AddZip => "add-zip",
             Self::AddBhive => "add-bhive",
             Self::Add7z => "add-7z",
@@ -92,12 +102,25 @@ impl Item {
         Self::ALL.into_iter().find(|i| i.id() == id)
     }
 
-    /// Offered only when every selected item is an archive. The others are offered for any
-    /// files and folders.
+    /// Offered only when every selected item is an archive. [`Item::CloseFolder`] is offered
+    /// only on open folders; the add items for any files and folders.
     pub const fn for_archives(self) -> bool {
         matches!(
             self,
-            Self::Open | Self::ExtractHere | Self::ExtractFolder | Self::ExtractTo | Self::Test
+            Self::Open
+                | Self::OpenFolder
+                | Self::ExtractHere
+                | Self::ExtractFolder
+                | Self::ExtractTo
+                | Self::Test
+        )
+    }
+
+    /// The add items: a new archive from the selection. A separator goes before the first.
+    pub const fn adds(self) -> bool {
+        matches!(
+            self,
+            Self::AddZip | Self::AddBhive | Self::Add7z | Self::AddTarZst | Self::CompressTo
         )
     }
 
@@ -143,6 +166,11 @@ impl Selected {
 pub struct Settings {
     /// Items left out of the menu.
     pub hidden: Vec<Item>,
+    /// Where archives open as folders: `%LOCALAPPDATA%\BeeZip\Open`, and for the Microsoft
+    /// Store copy also where Windows keeps that in the package's folder (docs/M18.md §3.1, S8).
+    /// A folder directly in one of them, but not its state folder or an added files folder, is
+    /// an open folder and gets [`Item::CloseFolder`]. Empty: nothing does.
+    pub open_roots: Vec<String>,
 }
 
 /// A visible menu entry.
@@ -161,9 +189,11 @@ struct Kind<'a> {
     archives: bool,
     /// How many archives, counting a volume set once.
     sets: usize,
+    /// Every item is an open folder.
+    open_folders: bool,
 }
 
-fn kind(selection: &[Selected]) -> Option<Kind<'_>> {
+fn kind<'a>(selection: &'a [Selected], open_roots: &[String]) -> Option<Kind<'a>> {
     let paths: Vec<&str> = selection
         .iter()
         .map(|s| s.path.as_deref())
@@ -183,23 +213,66 @@ fn kind(selection: &[Selected]) -> Option<Kind<'_>> {
     } else {
         0
     };
+    let open_folders = selection
+        .iter()
+        .zip(&paths)
+        .all(|(s, p)| s.folder && is_open_folder(p, open_roots));
     Some(Kind {
         paths,
         archives,
         sets,
+        open_folders,
     })
+}
+
+/// Whether `path` is an open folder: directly in one of `roots`, and neither the state folder
+/// (`.state`) nor an added files folder (`<name> (added files)`). By name only, ignoring case
+/// and either separator, as Windows does.
+pub fn is_open_folder(path: &str, roots: &[String]) -> bool {
+    let norm = |p: &str| p.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    let path = norm(path);
+    let Some((parent, name)) = path.rsplit_once('\\') else {
+        return false;
+    };
+    !name.is_empty()
+        && name != ".state"
+        && !name.ends_with(" (added files)")
+        && roots.iter().any(|r| !r.is_empty() && norm(r) == parent)
+}
+
+/// Where archives open as folders, under `%LOCALAPPDATA%` (docs/M18.md §3.1).
+pub const OPEN_DIR: &str = r"BeeZip\Open";
+
+/// The roots for [`Settings::open_roots`], given `%LOCALAPPDATA%`: `<local>\BeeZip\Open`, and
+/// with a `family`, where Windows keeps that folder for a package whose writes it redirects (the
+/// Microsoft Store copy, when `%LOCALAPPDATA%\BeeZip` didn't exist before it):
+/// `<local>\Packages\<family>\LocalCache\Local\BeeZip\Open` (docs/M18.md S8). None without a
+/// `local`.
+pub fn open_roots(local: &str, family: Option<&str>) -> Vec<String> {
+    let local = local.trim_end_matches(['\\', '/']);
+    if local.is_empty() {
+        return Vec::new();
+    }
+    let mut roots = vec![format!(r"{local}\{OPEN_DIR}")];
+    if let Some(family) = family.filter(|f| !f.is_empty()) {
+        roots.push(format!(
+            r"{local}\Packages\{family}\LocalCache\Local\{OPEN_DIR}"
+        ));
+    }
+    roots
 }
 
 /// The visible entries for a selection, in order. Empty when BeeZip has nothing to offer: an
 /// empty selection, or an item without a file-system path.
 pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {
-    let Some(kind) = kind(selection) else {
+    let Some(kind) = kind(selection, &settings.open_roots) else {
         return Vec::new();
     };
     let mut out: Vec<Entry> = Item::ALL
         .into_iter()
         .filter(|i| !settings.hidden.contains(i))
         .filter(|i| kind.archives || !i.for_archives())
+        .filter(|i| kind.open_folders || *i != Item::CloseFolder)
         // The extract dialog takes one archive.
         .filter(|i| *i != Item::ExtractTo || kind.sets == 1)
         .map(|item| Entry {
@@ -208,7 +281,7 @@ pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {
             separator_before: false,
         })
         .collect();
-    if let Some(first_add) = out.iter().position(|e| !e.item.for_archives())
+    if let Some(first_add) = out.iter().position(|e| e.item.adds())
         && first_add > 0
     {
         out[first_add].separator_before = true;
@@ -218,7 +291,7 @@ pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {
 
 /// The title an item shows for a selection, at most [`TITLE_MAX`] characters.
 pub fn title(item: Item, selection: &[Selected]) -> String {
-    match kind(selection) {
+    match kind(selection, &[]) {
         Some(kind) => title_for(item, selection, &kind),
         None => title_for(
             item,
@@ -227,6 +300,7 @@ pub fn title(item: Item, selection: &[Selected]) -> String {
                 paths: Vec::new(),
                 archives: false,
                 sets: 0,
+                open_folders: false,
             },
         ),
     }
@@ -235,6 +309,8 @@ pub fn title(item: Item, selection: &[Selected]) -> String {
 fn title_for(item: Item, selection: &[Selected], kind: &Kind<'_>) -> String {
     match item {
         Item::Open => "Open with BeeZip".into(),
+        Item::OpenFolder if kind.sets > 1 => "Open as folders".into(),
+        Item::OpenFolder => "Open as folder".into(),
         Item::ExtractHere => "Extract here".into(),
         Item::ExtractFolder => match kind.paths.as_slice() {
             [first, ..] if kind.sets == 1 => {
@@ -245,6 +321,7 @@ fn title_for(item: Item, selection: &[Selected], kind: &Kind<'_>) -> String {
         Item::ExtractTo => "Extract to…".into(),
         Item::Test if kind.sets > 1 => "Test archives".into(),
         Item::Test => "Test archive".into(),
+        Item::CloseFolder => "Close".into(),
         Item::AddZip | Item::AddBhive | Item::Add7z | Item::AddTarZst => {
             let ext = item.add_extension().unwrap_or_default();
             quoted("Add to \"", &add_name(selection), &format!("{ext}\""))

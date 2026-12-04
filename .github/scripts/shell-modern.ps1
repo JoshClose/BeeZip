@@ -4,6 +4,11 @@
 # signed package; the shell's own menu for a fixture zip (menu_dump) must list the packaged
 # "BeeZip >", served from the COM surrogate; a click on "Test archive" must start the app with the
 # package's identity; and the uninstaller must leave no package, key or file behind.
+# "Close" on a folder an archive is open as (docs/M18.md §4): the package must declare it on a
+# folder's background, served by the close-folder item's class. The shell's builder leaves out
+# packaged folder verbs (docs/M4.md §16, PR 4 item 7), so menu_dump's background of a folder in
+# %LOCALAPPDATA%\BeeZip\Open shows "Close" only if this Windows lists them there; it is tried,
+# and a warning says when it isn't listed.
 # The preview pane's handler too (docs/M16.md §4.1): once installed, Windows' own association
 # lookup (AssocQueryString) must find BeeZip's preview class for .zip, .7z and .bhive, whose
 # default apps are Windows' folders or BeeZip, and its DLL must be there; once uninstalled, no
@@ -113,6 +118,17 @@ if ($status.mode -ne 'modern') {
   & (Join-Path $dir 'uninstall.exe') /S
   exit 0
 }
+# The package's "Close" on an open folder's background: the item's class in the menu's surrogate,
+# and the background's one verb (beezip_menu's Item::CloseFolder.clsid()).
+$closeClass = '02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB'
+[xml]$sparse = Get-Content -Raw (Join-Path $dir 'sparse\AppxManifest.xml')
+$sparseExt = @($sparse.Package.Applications.Application.Extensions.Extension)
+$classes = @($sparseExt | Where-Object { $_.Category -eq 'windows.comServer' }).ComServer.SurrogateServer.Class
+if (-not ($classes | Where-Object { $_.Id -eq $closeClass -and $_.Path -like 'beezip_shell_*.dll' })) { Fail "the package's surrogate doesn't serve Close's class $closeClass" }
+$itemTypes = @(@($sparseExt | Where-Object { $_.Category -eq 'windows.fileExplorerContextMenus' }).FileExplorerContextMenus.ItemType)
+$background = @($itemTypes | Where-Object { $_.Type -eq 'Directory\Background' })
+if ($background.Count -ne 1 -or @($background[0].Verb).Count -ne 1 -or $background[0].Verb.Clsid -ne $closeClass) { Fail "the package's folder background has $($background.Verb.Clsid -join ', '), not Close's class alone" }
+Write-Host "the package has Close on a folder's background, class $closeClass"
 if ($status.package.development) { Fail 'the installer registered a development package, not the signed one' }
 if (-not $status.package.dll_exists) { Fail "the package's DLL isn't there: $($status.package.dll)" }
 if ($status.classic) { Fail 'the classic keys are there beside the package' }
@@ -152,7 +168,37 @@ if ($menu -notcontains 'BeeZip >') {
   }
   if ($seen.package -ne $status.package.full_name) { Fail "the app ran as '$($seen.package)', not as the package" }
   Write-Host "the click started the app as $($seen.package) with $($seen.request)"
+  Remove-Item $record.FullName
 }
+# A folder in the real folder root, where the surrogate's DLL looks (%LOCALAPPDATA%\BeeZip\Open).
+$open = Join-Path $dir 'Open'
+$openFolder = Join-Path $open 'photos'
+New-Item -ItemType Directory -Force $openFolder | Out-Null
+$log = Join-Path ([IO.Path]::GetTempPath()) 'BeeZip\shell.log'
+Remove-Item $log -ErrorAction SilentlyContinue
+$hkcu.CreateSubKey('Software\BeeZip\Shell').SetValue('Log', 1, 'DWord')
+$back = @(& $dump --background $openFolder)
+if ($LASTEXITCODE) { Fail "menu_dump --background failed: exit $LASTEXITCODE" }
+$hkcu.OpenSubKey('Software\BeeZip\Shell', $true).DeleteValue('Log')
+if (Test-Path $log) { Get-Content $log | Write-Host } else { Write-Host 'the DLL wrote no log: nothing asked it' }
+if ($back -notcontains 'Close') {
+  $back | Write-Host
+  Write-Host "::warning::menu_dump doesn't list the package's verbs on a folder's background, so Close there is checked by hand"
+} else {
+  & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+  if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
+  $record = $null
+  foreach ($i in 1..20) {
+    $record = Get-ChildItem (Split-Path $stub) -Filter 'stub_app-*.json' | Select-Object -First 1
+    if ($record) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not $record) { Fail 'Close on the background didn''t start the app' }
+  $request = (Get-Content $record.FullName -Raw | ConvertFrom-Json).request | ConvertFrom-Json
+  if ($request.item -ne 'close-folder' -or $request.paths[0] -ne $openFolder) { Fail "Close on the background sent $($request | ConvertTo-Json -Compress)" }
+  Write-Host "Close on the open folder's background, from the package, sent $($request | ConvertTo-Json -Compress)"
+}
+Remove-Item -Recurse -Force $open
 # The stub and its records aren't the installer's, so they go first; the uninstaller then has
 # the folder to itself.
 Get-ChildItem $dir -Filter 'stub_app*' | Remove-Item -Force
@@ -167,7 +213,7 @@ foreach ($i in 1..60) { if (-not (Test-Path $beezip)) { break }; Start-Sleep -Mi
 $saved = $env:PSModulePath; $env:PSModulePath = $null
 try { $left = powershell.exe -NoProfile -Command '(Get-AppxPackage -Name BeeZip).PackageFullName' } finally { $env:PSModulePath = $saved }
 if ($left) { Fail "the uninstaller left the package $left" }
-foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\BeeZip\Shell', $capsKey, 'Software\BeeZip', "Software\Classes\CLSID\$preview") + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
+foreach ($key in @('Software\Classes\*\shell\BeeZip', 'Software\Classes\Directory\shell\BeeZip', 'Software\Classes\Directory\Background\shell\BeeZip.07-close-folder', 'Software\BeeZip\Shell', $capsKey, 'Software\BeeZip', "Software\Classes\CLSID\$preview", "Software\Classes\CLSID\{$closeClass}") + ($types | ForEach-Object { "Software\Classes\BeeZip.$_" })) {
   if ($hkcu.OpenSubKey($key)) { Fail "the uninstaller left HKCU\$key" }
 }
 $registered = $hkcu.OpenSubKey('Software\RegisteredApplications')

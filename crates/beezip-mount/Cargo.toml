@@ -1,0 +1,57 @@
+[package]
+name = "beezip-mount"
+description = "BeeZip's open-as-folder: an archive shown as a folder through Windows' Projected File System"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Windows only in 1.0 (docs/M18.md §8.13). Elsewhere it builds, and everything but the paths, the
+# state files and the hand-over format fails with `UnsupportedOperation`.
+[dependencies]
+base64.workspace = true
+beezip-core.workspace = true
+# The folder's name: the archive's, without its archive and codec extensions.
+beezip-menu.workspace = true
+# %LOCALAPPDATA%, for the folder root.
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# A folder's random id: its close event's name and its ProjFS instance's.
+uuid.workspace = true
+zeroize.workspace = true
+# The `wire` feature: what beezip-commands needs to put these types in its outputs.
+schemars = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
+
+# ProjFS's structs and constants, and the Win32 calls around it. ProjectedFSLib.dll's own
+# functions are never called through these imports: they are loaded at run time (win/prj.rs),
+# so a program using this crate starts where ProjFS is off (docs/M18.md S2). The sign-in
+# cleanup's RunOnce value goes through windows-registry, as the shell commands' keys do.
+[target.'cfg(windows)'.dependencies]
+# Explorer's windows on a folder about to go, sent to the archive's folder: IShellWindows and
+# IWebBrowser2, which windows-sys doesn't have. The same windows the shell DLL and app build.
+url.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
+    "Win32_UI_Shell",
+] }
+windows-registry.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_Storage_ProjectedFileSystem", "Win32_System_LibraryLoader", "Win32_System_Pipes",
+    "Win32_System_Registry", "Win32_System_Services",
+    "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+wire = ["dep:schemars", "dep:ts-rs"]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

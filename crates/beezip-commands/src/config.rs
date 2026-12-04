@@ -258,6 +258,8 @@ impl Default for ShellConfig {
 pub struct ShellItems {
     /// "Open with BeeZip".
     pub open: bool,
+    /// "Open as folder" (docs/M18.md).
+    pub open_folder: bool,
     /// "Extract here".
     pub extract_here: bool,
     /// "Extract to "a\"".
@@ -266,6 +268,8 @@ pub struct ShellItems {
     pub extract_to: bool,
     /// "Test archive".
     pub test: bool,
+    /// "Close", on a folder an archive is open as (docs/M18.md).
+    pub close_folder: bool,
     /// "Add to "a.zip"".
     pub add_zip: bool,
     /// "Add to "a.bhive"".
@@ -284,10 +288,12 @@ impl ShellItems {
         use beezip_menu::Item;
         match item {
             Item::Open => self.open,
+            Item::OpenFolder => self.open_folder,
             Item::ExtractHere => self.extract_here,
             Item::ExtractFolder => self.extract_folder,
             Item::ExtractTo => self.extract_to,
             Item::Test => self.test,
+            Item::CloseFolder => self.close_folder,
             Item::AddZip => self.add_zip,
             Item::AddBhive => self.add_bhive,
             Item::Add7z => self.add_7z,
@@ -309,10 +315,12 @@ impl Default for ShellItems {
     fn default() -> Self {
         Self {
             open: true,
+            open_folder: true,
             extract_here: true,
             extract_folder: true,
             extract_to: true,
             test: true,
+            close_folder: true,
             add_zip: true,
             add_bhive: true,
             add_7z: true,

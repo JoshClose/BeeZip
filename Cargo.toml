@@ -3,13 +3,13 @@ resolver = "3"
 members = [
     "crates/beezip-core", "crates/beezip-unrar", "crates/beezip-menu", "crates/beezip-commands",
     "crates/beezip-mcp", "crates/beezip-cli", "crates/beezip-shell", "crates/beezip-keys",
-    "crates/beezip-preview", "apps/desktop/src-tauri", "xtask",
+    "crates/beezip-preview", "crates/beezip-mount", "apps/desktop/src-tauri", "xtask",
 ]
 # A plain `cargo build`/`cargo test` skips the Tauri app (~450 extra crates). CI and the checklist pass --workspace.
 default-members = [
     "crates/beezip-core", "crates/beezip-unrar", "crates/beezip-menu", "crates/beezip-commands",
     "crates/beezip-mcp", "crates/beezip-cli", "crates/beezip-shell", "crates/beezip-keys",
-    "crates/beezip-preview", "xtask",
+    "crates/beezip-preview", "crates/beezip-mount", "xtask",
 ]
 # cargo-fuzz needs nightly, so fuzz/ is its own workspace (docs/M1.md §7). The vendored
 # hadris-iso and fstool are patched copies of published crates, not members.
@@ -28,6 +28,7 @@ beezip-commands = { path = "crates/beezip-commands" }
 beezip-keys     = { path = "crates/beezip-keys" }
 beezip-mcp      = { path = "crates/beezip-mcp" }
 beezip-menu     = { path = "crates/beezip-menu" }
+beezip-mount    = { path = "crates/beezip-mount" }
 beezip-unrar    = { path = "crates/beezip-unrar" }
 
 # Stable APIs: caret at today's version; Cargo.lock pins the build.

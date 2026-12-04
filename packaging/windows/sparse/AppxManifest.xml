@@ -5,13 +5,16 @@
   has no files of its own beyond this manifest and its logos.
 
   `cargo xtask dist` and `cargo xtask shell` fill in {{VERSION}} (four parts), {{PUBLISHER}},
-  {{DLL}} (the DLL's file name in the external location) and {{CLSID}} (the modern root's).
+  {{DLL}} (the DLL's file name in the external location), {{CLSID}} (the modern root's) and
+  {{CLOSE_CLSID}} ("Close"'s, the close-folder item's own).
   - The publisher must match the signing certificate's subject; `CN=BeeZip Dev` until M6.
   - Write virtualization is off: BeeZip.exe started from the menu inherits the package's
     identity, and its config.toml, partial files and WebView2 data must land where an
     ordinary launch puts them (docs/M4.md §16, item 8).
   - One verb for files and one for folders, both the same class: Windows 11 shows one entry per
     package (§16, item 5), the "BeeZip" cascade.
+  - A folder's background has "Close" alone, from the same DLL: the one item there, on a folder
+    an archive is open as (docs/M18.md §4), so it is the only entry the background gets.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -51,6 +54,7 @@
           <com:ComServer>
             <com:SurrogateServer DisplayName="BeeZip's Explorer menu">
               <com:Class Id="{{CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
+              <com:Class Id="{{CLOSE_CLSID}}" Path="{{DLL}}" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -61,6 +65,9 @@
             </desktop5:ItemType>
             <desktop5:ItemType Type="Directory">
               <desktop5:Verb Id="BeeZip" Clsid="{{CLSID}}" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="BeeZipClose" Clsid="{{CLOSE_CLSID}}" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>

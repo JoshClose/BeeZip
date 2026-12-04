@@ -45,6 +45,17 @@ describe("a job as text", () => {
 });
 
 describe("the jobs panel", () => {
+  it("doesn't call turning ProjFS on done when Windows wants a restart, or permission was refused", () => {
+    const enable = (id: number, outcome: string) =>
+      job(id, { status: "finished", command: "folder.enable", title: "Turning on Windows' Projected File System", output: { outcome } as never });
+    show(enable(1, "declined"), enable(2, "restart_needed"), enable(3, "on"));
+    const row = (text: string) => screen.getAllByRole("listitem").find((li) => li.textContent?.includes(text))!;
+    expect(within(row("didn't get permission")).getByLabelText("Not done")).toBeInTheDocument();
+    expect(within(row("it works once Windows restarts")).getByLabelText("Not done")).toBeInTheDocument();
+    const on = screen.getAllByRole("listitem").find((li) => li.querySelector("p")?.textContent === "Turned on Windows' Projected File System")!;
+    expect(within(on).queryByLabelText("Not done")).toBeNull();
+  });
+
   it("shows a log in the list itself, its first lines when it's very long", () => {
     show(job(1, { status: "failed", error: { code: "Corrupt", message: "bad CRC" }, logs: warnings(LOG_SHOWN + 500) }));
     fireEvent.click(screen.getByRole("button", { name: `Log (${LOG_SHOWN + 500})` }));

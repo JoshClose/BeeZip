@@ -4,7 +4,10 @@
 //! - the **modern root**, declared by the sparse package for the Windows 11 menu;
 //! - the **Store root**, declared by the Microsoft Store package for its menu on Windows 10 and 11
 //!   (docs/M12.md §2.1): served as the modern root is, but never by the installed copy's app;
-//! - **one per item**, used only when the classic menu isn't cascaded (`[shell] cascade = false`).
+//! - **one per item**, used when the classic menu isn't cascaded (`[shell] cascade = false`), and
+//!   for "Close" on an open folder's background, a verb of its own in the classic menu and the
+//!   sparse package (docs/M18.md §4);
+//! - the **Store close**, "Close" on an open folder's background in the Store package's menu.
 //!
 //! The preview handler's two classes live here too (docs/M16.md), though another DLL serves them.
 //!
@@ -20,6 +23,10 @@ pub const MODERN_ROOT: u128 = 0x03CB0FA0_5D6C_4547_9B65_956DE58D1AF2;
 /// The root of the Microsoft Store package's menu, served from that package's COM surrogate. Its
 /// own class, so the Store package and the sparse package never declare the same one.
 pub const STORE_ROOT: u128 = 0xE6ACE5B2_5C8B_4F4B_AB86_8A29BE5AAB16;
+/// The Microsoft Store package's "Close" on an open folder's background (docs/M18.md §4): the
+/// [`Item::CloseFolder`] command at the top level, served as the Store root is. Its own class, so
+/// the Store package never declares the one the sparse package declares for it.
+pub const STORE_CLOSE: u128 = 0xC26CBB3F_C744_4B2A_A246_EDAF7C71D0AB;
 
 /// The preview handler (docs/M16.md §3), in `beezip_preview_<version>.dll`, not the menu's DLL:
 /// registered under `HKCU\Software\Classes\CLSID` by `shell install` and run by Windows' preview
@@ -36,10 +43,12 @@ impl Item {
     pub const fn clsid(self) -> u128 {
         match self {
             Self::Open => 0xEA0379CD_D0D3_4A69_A9D2_583104EED7DC,
+            Self::OpenFolder => 0xA90BF78C_6E8E_446A_B9E3_46D0D67DBACD,
             Self::ExtractHere => 0x1F265446_4A9F_4104_8065_D1E18E5A0916,
             Self::ExtractFolder => 0x216EF4F2_4845_43D5_9689_D42749C642AA,
             Self::ExtractTo => 0xDC32BBAF_BE4F_4D27_AE56_9D12A74D127B,
             Self::Test => 0xCB0400CB_D815_4866_8B34_408E8A24E878,
+            Self::CloseFolder => 0x02077C5F_E3A8_4DE6_8FA4_D701E88BE1CB,
             Self::AddZip => 0x58BEA0CF_36C1_4B73_9B1C_2B4D4DC3D889,
             Self::AddBhive => 0x40BADEF3_362E_48B9_8DC5_E2AE24CFC316,
             Self::Add7z => 0xC664F93E_D79E_4D21_8819_7DE8E4E0DBD5,
@@ -86,6 +95,7 @@ mod tests {
             CLASSIC_ROOT,
             MODERN_ROOT,
             STORE_ROOT,
+            STORE_CLOSE,
             PREVIEW,
             STORE_PREVIEW,
         ]);
@@ -100,6 +110,7 @@ mod tests {
             CLASSIC_ROOT,
             MODERN_ROOT,
             STORE_ROOT,
+            STORE_CLOSE,
             PREVIEW,
             STORE_PREVIEW,
         ] {

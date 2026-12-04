@@ -68,6 +68,12 @@ export function listCommands(): Promise<GuiCommand[]> {
   return invoke<GuiCommand[]>("cmd_list");
 }
 
+/** Opens Explorer on a folder an archive is open as (docs/M18.md §4): its name, its path or
+ * its archive's path. Rust opens only a folder that is open; anything else is `NotFound`. */
+export function showFolder(folder: string): Promise<void> {
+  return invoke<void>("cmd_show_folder", { folder });
+}
+
 /** Locks the archive at `path` again: what unlocked it for this window's jobs is wiped from
  * memory, so the next job on it asks again (docs/M14.md §8). Resolves with how many ways in
  * were forgotten. */

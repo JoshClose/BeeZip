@@ -58,6 +58,11 @@ impl Output {
         }
     }
 
+    /// Text for people, rather than JSON.
+    pub fn is_human(&self) -> bool {
+        self.mode == Mode::Human
+    }
+
     pub fn bars(&self) -> Arc<Bars> {
         Arc::clone(&self.bars)
     }

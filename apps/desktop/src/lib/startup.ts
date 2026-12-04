@@ -66,8 +66,14 @@ export function ready(): void {
   }).observe({ type: "paint", buffered: true });
 }
 
-/** Archives and a dialog forwarded before the main window listened (src-tauri/src/open.rs). */
-export type Launched = { paths: string[]; dialog: OpenDialog | null };
+/** What the cleanup when BeeZip started did to the folders archives are open as
+ * (src-tauri/src/folders.rs, docs/M18.md §3.2): the folders removed, by name, where files the
+ * person had added to them went, and what couldn't be removed. */
+export type FoldersCleaned = { removed: string[]; added_to: string[]; failed: string[] };
+
+/** Archives and a dialog forwarded before the main window listened (src-tauri/src/open.rs), and
+ * what the cleanup at start did, if it finished first. */
+export type Launched = { paths: string[]; dialog: OpenDialog | null; cleaned?: FoldersCleaned };
 
 /**
  * Tells Rust the page now listens for `open-paths` and `open-dialog`, and takes what a second

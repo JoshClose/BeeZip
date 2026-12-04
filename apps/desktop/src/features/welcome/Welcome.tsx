@@ -1,8 +1,11 @@
 // Shown with no archive open: open one, start a new one, or drop files. An installed copy asks
-// here, once, whether it should open archives (DefaultAppCard).
-import { FilePlus2, FolderOpen, Settings } from "lucide-react";
+// here, once, whether it should open archives (DefaultAppCard). On Windows, an archive opens as
+// a folder too, and the archives open as folders are listed with Open and Close (docs/M18.md
+// §4).
+import { FilePlus2, FolderOpen, FolderSymlink, Settings } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
+import { OpenFolders } from "../folders/Folders";
 import { DefaultAppCard } from "./DefaultAppCard";
 
 /** A honeycomb cell, the drop target's outline. */
@@ -27,17 +30,21 @@ export function Welcome({
   onOpen,
   onNew,
   onSettings,
+  onOpenAsFolder,
 }: {
   dragging: boolean;
   onOpen: () => void;
   onNew: () => void;
   onSettings: () => void;
+  /** "Open as folder…", where archives open as folders: Windows only. */
+  onOpenAsFolder?: () => void;
 }) {
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
+    // Centred by its margins, so a long list of open folders scrolls rather than going off the top.
+    <div className="flex min-h-0 flex-1 overflow-auto p-8">
       <div
         className={cn(
-          "flex w-full max-w-[34rem] flex-col items-start gap-5 rounded-[10px] border p-8 transition-colors",
+          "m-auto flex w-full max-w-[34rem] flex-col items-start gap-5 rounded-[10px] border p-8 transition-colors",
           dragging ? "border-amber-fill bg-amber-wash/40" : "border-transparent",
         )}
       >
@@ -49,10 +56,15 @@ export function Welcome({
             and compressed files, split archives included.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={onOpen}>
             <FolderOpen /> Open archive…
           </Button>
+          {onOpenAsFolder && (
+            <Button onClick={onOpenAsFolder} title="Show an archive as a folder any program can use">
+              <FolderSymlink /> Open as folder…
+            </Button>
+          )}
           <Button onClick={onNew}>
             <FilePlus2 /> New archive…
           </Button>
@@ -62,6 +74,7 @@ export function Welcome({
         </div>
         <p className="text-[12px] text-muted">Ctrl+K lists every command.</p>
         <DefaultAppCard />
+        {onOpenAsFolder && <OpenFolders />}
       </div>
     </div>
   );
