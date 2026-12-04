@@ -166,6 +166,8 @@ mod tests {
     fn the_family_is_the_names() {
         assert!(FAMILY.starts_with(&format!("{NAME}_")));
         assert_eq!(hash(), "x5m1y1n6e4ce4");
+        // Open folders tell the Store copy by it too, for its sign-in cleanup.
+        assert_eq!(beezip_mount::STORE_FAMILY, FAMILY);
     }
 
     /// Windows' paths: elsewhere `\` doesn't separate them, and nothing is redirected anyway.

@@ -25,7 +25,7 @@ use windows_sys::Win32::{
         GetDiskFreeSpaceExW, GetFileAttributesW, GetFinalPathNameByHandleW,
         INVALID_FILE_ATTRIBUTES, OPEN_EXISTING, SetFileAttributesW,
     },
-    Storage::Packaging::Appx::GetCurrentPackageFullName,
+    Storage::Packaging::Appx::GetCurrentPackageFamilyName,
     System::{
         Pipes::CreatePipe,
         Services::{
@@ -54,7 +54,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{EnableOutcome, RUN_ONCE_VALUE, close_event};
+use crate::{EnableOutcome, RUN_ONCE_VALUE, STORE_FAMILY, close_event};
 
 /// NUL-terminated UTF-16.
 pub(crate) fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -577,26 +577,41 @@ pub(crate) fn spawn_background(
 
 const RUN_ONCE: &str = r"Software\Microsoft\Windows\CurrentVersion\RunOnce";
 
-/// Whether this process runs with a package's identity: the Microsoft Store copy, or a
-/// development package of its layout.
-pub(crate) fn packaged() -> bool {
+/// Whether this process is the Microsoft Store copy, or a development package of its layout:
+/// its package identity is the Store family's. Any other identity isn't: `BeeZip.exe` started
+/// from the installer copy's Windows 11 menu runs with the sparse package's, and it is still the
+/// installer copy, with its app to run at sign-in and the real HKCU to write (found 2026-12-04:
+/// a folder opened from that menu named the Store's alias, which wasn't there, and stayed after a
+/// restart).
+pub(crate) fn store_copy() -> bool {
     let mut len = 0u32;
     // SAFETY: asks for the name's length only; APPMODEL_ERROR_NO_PACKAGE (15700) without one.
-    let e = unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) };
-    e != APPMODEL_ERROR_NO_PACKAGE
+    let e = unsafe { GetCurrentPackageFamilyName(&mut len, std::ptr::null_mut()) };
+    if e == APPMODEL_ERROR_NO_PACKAGE || len == 0 {
+        return false;
+    }
+    let mut name = vec![0u16; len as usize];
+    // SAFETY: a buffer of the length asked for; `len` gets the length written, NUL included.
+    if unsafe { GetCurrentPackageFamilyName(&mut len, name.as_mut_ptr()) } != 0 {
+        return false;
+    }
+    name.truncate((len as usize).saturating_sub(1));
+    String::from_utf16_lossy(&name).eq_ignore_ascii_case(STORE_FAMILY)
 }
 
 /// The command line the sign-in cleanup runs (§3.2).
 /// - The installer's and the portable copy's: the app, `"<dir>\BeeZip.exe"
 ///   --cleanup-open-folders`, a windowed program, so no console opens at sign-in; it cleans
-///   up and exits before any window. A development build's is `beezip-desktop.exe`.
+///   up and exits before any window. A development build's is `beezip-desktop.exe`. Started
+///   from the installer copy's Windows 11 menu, with the sparse package's identity, it is the
+///   same.
 /// - The Microsoft Store copy's: the alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`, `beezip.exe
 ///   mount --cleanup`, which opens a console for a moment. The package's own programs can't be
 ///   started from outside it, and only the alias is declared; through it the cleanup sees the
 ///   package's view of AppData (S8).
 /// - Otherwise this `beezip.exe`, `mount --cleanup`.
-pub(crate) fn run_once_command(packaged: bool) -> Option<String> {
-    if packaged {
+pub(crate) fn run_once_command(store: bool) -> Option<String> {
+    if store {
         let alias = dirs::data_local_dir()?
             .join("Microsoft")
             .join("WindowsApps")
@@ -626,9 +641,10 @@ pub(crate) fn app_beside(exe: &Path) -> Option<PathBuf> {
     candidates.into_iter().flatten().find(|p| p.is_file())
 }
 
-/// `%SystemRoot%\System32\reg.exe` with `args`, hidden. A packaged process's own HKCU writes go
-/// to the package's private hive, which Windows never runs at sign-in; reg.exe from System32,
-/// started by it, writes the real key (found by the manual checks, 2026-12-03).
+/// `%SystemRoot%\System32\reg.exe` with `args`, hidden. The Store copy's own HKCU writes go to
+/// the package's private hive, which Windows never runs at sign-in; reg.exe from System32,
+/// started by it, writes the real key (found by the manual checks, 2026-12-03). The sparse
+/// package turns that redirection off, so its processes write the key themselves.
 fn reg(args: &[&str]) {
     let windows =
         std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
@@ -643,11 +659,11 @@ fn reg(args: &[&str]) {
 
 /// Sets the RunOnce value (§3.2), with [`run_once_command`]'s command line.
 pub(crate) fn set_run_once() {
-    let packaged = packaged();
-    let Some(command) = run_once_command(packaged) else {
+    let store = store_copy();
+    let Some(command) = run_once_command(store) else {
         return;
     };
-    if packaged {
+    if store {
         let key = format!(r"HKCU\{RUN_ONCE}");
         reg(&[
             "add",
@@ -667,7 +683,7 @@ pub(crate) fn set_run_once() {
 
 /// Removes the RunOnce value, once no folder is open.
 pub(crate) fn remove_run_once() {
-    if packaged() {
+    if store_copy() {
         let key = format!(r"HKCU\{RUN_ONCE}");
         reg(&["delete", &key, "/v", RUN_ONCE_VALUE, "/f"]);
     } else if let Ok(key) = windows_registry::CURRENT_USER.create(RUN_ONCE) {
@@ -811,6 +827,17 @@ mod tests {
         assert_eq!(line(&[r"C:\a b\"]), r#""C:\a b\\""#);
         assert_eq!(line(&[r#"say "hi""#]), r#""say \"hi\"""#);
         assert_eq!(line(&[""]), r#""""#);
+    }
+
+    /// The tests' process has no package identity: it isn't the Store copy, so the sign-in
+    /// cleanup runs a program beside this one, never the Store's alias.
+    #[test]
+    fn without_the_stores_identity_the_cleanup_isnt_the_alias() {
+        assert!(!store_copy());
+        let store = run_once_command(true).unwrap();
+        assert!(store.ends_with(r#"\Microsoft\WindowsApps\beezip.exe" mount --cleanup"#));
+        let ours = run_once_command(false).unwrap();
+        assert!(!ours.contains("WindowsApps"), "{ours}");
     }
 
     #[test]
