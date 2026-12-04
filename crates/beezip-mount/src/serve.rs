@@ -28,8 +28,8 @@ pub struct Serve {
 /// folder, starts ProjFS on it, and calls `ready` once programs can use it (the command line
 /// prints the folder; `--background` writes its [`crate::Report`]).
 ///
-/// It refuses writes, deletes and renames of the archive's files (deletes from antimalware
-/// let through, §3.8), lets the person add files of their own, decodes a solid archive once
+/// It refuses deletes of the archive's files (antimalware's let through, §3.8), lets the person
+/// save them (theirs from then on) and add files of their own (§3.6), decodes a solid archive once
 /// into its spool, and keeps the files read within the disk budget (§3.5).
 ///
 /// When it returns, ProjFS has stopped and the folder is still there: whoever closes it

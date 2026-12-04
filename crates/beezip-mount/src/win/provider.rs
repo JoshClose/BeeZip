@@ -52,7 +52,7 @@ use crate::{
     budget::{self, Budget},
     folders::summary,
     remove::Found,
-    rules::{self, AddedSet, Change, ChangedSet},
+    rules::{self, AddedSet, Change, ChangedSet, Item},
     spool::Spool,
     tree::{Node, Tree},
 };
@@ -175,9 +175,12 @@ pub(crate) struct Provider {
     evicting: Mutex<HashSet<usize>>,
     eviction_running: AtomicBool,
     added: Mutex<AddedSet>,
-    /// The archive's files the person replaced or wrote over: theirs now (§3.6).
+    /// The archive's files the person wrote to or replaced: theirs now (§3.6).
     changed: Mutex<ChangedSet>,
     added_changed: AtomicBool,
+    /// The archive's files the person renamed, still placeholders, to be made full files by
+    /// [`make_full`]: only those are theirs to keep when ProjFS has stopped.
+    to_full: Mutex<Vec<String>>,
 }
 
 /// The provider behind a callback's InstanceContext, which holds one count of its `Arc`.
@@ -269,6 +272,16 @@ impl Provider {
             return None;
         }
         self.tree.lookup_str(path)
+    }
+
+    /// `path` as the rules see it: one of the archive's items or not, a folder or not.
+    fn item(&self, path: &str) -> Item {
+        self.archive_item(path)
+            .map(|n| Item {
+                archive: true,
+                dir: self.tree.nodes[n].dir,
+            })
+            .unwrap_or_default()
     }
 
     /// The archive's file at `path` was overwritten, or written to: the person's from now on,
@@ -655,7 +668,8 @@ unsafe extern "system" fn get_file_data(
                 d.VersionInfo,
             )
         };
-        // By the path; else by the node number the placeholder carries.
+        // By the node number the placeholder carries, which follows it when it is renamed (a
+        // file of the archive moved aside to save another in its place); else by the path.
         let by_version = (!version.is_null())
             .then(|| {
                 // SAFETY: non-null, ProjFS's.
@@ -667,11 +681,9 @@ unsafe extern "system" fn get_file_data(
                 })
             })
             .flatten();
-        let Some(n) = p
-            .tree
-            .lookup(path)
-            .or(by_version)
+        let Some(n) = by_version
             .filter(|&n| n < p.tree.nodes.len())
+            .or_else(|| p.tree.lookup(path))
         else {
             return hr(ERROR_FILE_NOT_FOUND);
         };
@@ -811,44 +823,54 @@ unsafe extern "system" fn notification(
                 }
                 let allowed = rules::allowed(
                     Change::Delete,
-                    item.is_some(),
+                    p.item(&path),
                     item.is_some() && sys::is_antimalware(pid),
-                    false,
+                    None,
                 );
                 verdict(allowed)
             }
-            PRJ_NOTIFICATION_PRE_RENAME => {
-                let onto = !dest.is_empty() && p.archive_item(&dest).is_some();
-                verdict(rules::allowed(
-                    Change::Rename,
-                    p.archive_item(&path).is_some(),
-                    false,
-                    onto,
-                ))
+            // An empty destination is out of the folder.
+            PRJ_NOTIFICATION_PRE_RENAME => verdict(rules::allowed(
+                Change::Rename,
+                p.item(&path),
+                false,
+                (!dest.is_empty()).then(|| p.item(&dest)),
+            )),
+            PRJ_NOTIFICATION_PRE_SET_HARDLINK => {
+                verdict(rules::allowed(Change::Hardlink, p.item(&path), false, None))
             }
-            PRJ_NOTIFICATION_PRE_SET_HARDLINK => verdict(rules::allowed(
-                Change::Hardlink,
-                p.archive_item(&path).is_some(),
-                false,
-                false,
-            )),
-            PRJ_NOTIFICATION_FILE_PRE_CONVERT_TO_FULL => verdict(rules::allowed(
-                Change::Write,
-                p.archive_item(&path).is_some(),
-                false,
-                false,
-            )),
+            // Saving in place: the person's from now on (§3.6).
+            PRJ_NOTIFICATION_FILE_PRE_CONVERT_TO_FULL => {
+                let allowed = rules::allowed(Change::Write, p.item(&path), false, None);
+                if allowed && !is_dir {
+                    p.mark_changed(&path);
+                }
+                verdict(allowed)
+            }
             // Made by the person, or made again after antimalware deleted the archive's: theirs.
             PRJ_NOTIFICATION_NEW_FILE_CREATED => {
                 lock(&p.added).created(&path, is_dir);
                 p.added_changed.store(true, Ordering::Release);
                 S_OK
             }
-            // A changed file renamed is the person's file under its new name; the archive's
-            // name stays empty until Close.
+            // A file renamed is the person's under its new name, the archive's or a changed
+            // one, and so is one put in place of the archive's; the archive's name stays empty
+            // until Close, or until something takes it. Neither goes back to a placeholder.
             PRJ_NOTIFICATION_FILE_RENAMED => {
+                let from = p.archive_item(&path);
+                if let Some(n) = from {
+                    lock(&p.budget).forget(n);
+                }
+                if !dest.is_empty()
+                    && let Some(n) = p.archive_item(&dest)
+                {
+                    lock(&p.budget).forget(n);
+                }
                 lock(&p.changed).forget(&path);
                 lock(&p.added).renamed(&path, &dest, is_dir);
+                if from.is_some() && !is_dir && !dest.is_empty() {
+                    lock(&p.to_full).push(dest);
+                }
                 p.added_changed.store(true, Ordering::Release);
                 S_OK
             }
@@ -914,6 +936,24 @@ fn new_id() -> String {
 fn guid(id: &str) -> GUID {
     let v = u128::from_str_radix(id, 16).unwrap_or(0);
     GUID::from_u128(v)
+}
+
+/// Makes the archive's files the person renamed full files, outside ProjFS's callbacks: opened
+/// for writing, nothing written, ProjFS fills one from the archive and turns it into a full
+/// file, theirs to keep at Close (§3.6). One gone already (a safe save's old copy, deleted) is
+/// skipped; one held without write sharing is tried again next time.
+fn make_full(p: &Provider, folder: &Path) {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let paths = std::mem::take(&mut *lock(&p.to_full));
+    for rel in paths {
+        if let Err(e) = std::fs::OpenOptions::new()
+            .write(true)
+            .open(folder.join(&rel))
+            && e.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
+        {
+            lock(&p.to_full).push(rel);
+        }
+    }
 }
 
 /// What the person added and changed, as the notifications said.
@@ -1064,6 +1104,7 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
         added: Mutex::new(AddedSet::default()),
         changed: Mutex::new(ChangedSet::default()),
         added_changed: AtomicBool::new(false),
+        to_full: Mutex::new(Vec::new()),
     });
     let callbacks = PRJ_CALLBACKS {
         StartDirectoryEnumerationCallback: Some(start_enum),
@@ -1133,9 +1174,12 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
         sys::open_explorer(&state.folder);
     }
 
-    // Until closed: keep the state's added files current, at most once a second.
+    // Until closed: keep the state's added files current, at most once a second, and make the
+    // files renamed meanwhile full ones, the last of them before ProjFS stops.
     loop {
-        if event.wait(Some(Duration::from_secs(1))) {
+        let closing = event.wait(Some(Duration::from_secs(1)));
+        make_full(&provider, &folder);
+        if closing {
             break;
         }
         if provider.added_changed.swap(false, Ordering::AcqRel) {

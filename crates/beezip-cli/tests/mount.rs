@@ -242,20 +242,17 @@ fn mount_and_check(place: &Place, archive: &Path, password: Option<&str>) {
     assert_eq!(again["already_open"], true);
     assert_eq!(again["folder"]["name"], name.as_str());
 
-    // The archive's files can't be changed, deleted, renamed or linked.
+    // The archive's files can't be deleted or linked, nor its folders renamed or deleted.
+    // (Saving is let through: `saving_a_file_of_the_archive_makes_it_the_persons`.)
     let a = path.join("src").join("a.txt");
-    assert!(
-        std::fs::OpenOptions::new().append(true).open(&a).is_err(),
-        "write"
-    );
     assert!(std::fs::remove_file(&a).is_err(), "delete");
-    assert!(
-        std::fs::rename(&a, path.join("src").join("moved.txt")).is_err(),
-        "rename"
-    );
     assert!(
         std::fs::hard_link(&a, path.join("src").join("link.txt")).is_err(),
         "hard link"
+    );
+    assert!(
+        std::fs::rename(path.join("src").join("sub"), path.join("src").join("sub2")).is_err(),
+        "folder rename"
     );
     assert!(std::fs::remove_dir_all(path.join("src").join("sub")).is_err());
     assert_eq!(std::fs::read(&a).unwrap(), b"hello\n");
@@ -620,6 +617,101 @@ fn an_archive_file_written_over_is_the_persons() {
     assert_eq!(closed["added"]["changed"], json!(["src\\a.txt"]));
     assert_eq!(closed["added_to"], Value::Null);
     assert!(!path.exists());
+}
+
+/// Saving works in every program (docs/M18.md §3.6): written in place as Notepad does, saved
+/// aside and renamed over as Office and ReplaceFile do, or renamed, a file of the archive is
+/// the person's from then on, listed, asked about at Close, and kept as they left it. The
+/// archive never changes.
+#[test]
+fn saving_a_file_of_the_archive_makes_it_the_persons() {
+    let place = Place::new();
+    if !projfs_on(&place) {
+        return;
+    }
+    let src_dir = source(place.path());
+    let src_hashes = hashes(&src_dir);
+    let archive = create(&place, "s.zip", None);
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+    let src = path.join("src");
+
+    // In place, never read before: opened to write, written, cut to length.
+    {
+        use std::io::Write as _;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .open(src.join("a.txt"))
+            .unwrap();
+        f.write_all(b"edited").unwrap();
+        f.set_len(6).unwrap();
+    }
+    // Office's safe save: the new copy written aside, the archive's moved aside and deleted.
+    std::fs::read(src.join("big.bin")).unwrap();
+    std::fs::write(src.join("~WRL0001.tmp"), b"saved").unwrap();
+    std::fs::rename(src.join("big.bin"), src.join("~WRL0002.tmp")).unwrap();
+    std::fs::rename(src.join("~WRL0001.tmp"), src.join("big.bin")).unwrap();
+    std::fs::remove_file(src.join("~WRL0002.tmp")).unwrap();
+    // Renamed over a file never read (MoveFileEx, replacing).
+    let b = src.join("sub").join("b.txt");
+    std::fs::write(src.join("sub").join("b.tmp"), b"moved over").unwrap();
+    std::fs::rename(src.join("sub").join("b.tmp"), &b).unwrap();
+    // Renamed, never read; and moved into a folder of the person's.
+    std::fs::rename(src.join("zero.bin"), src.join("nothing.bin")).unwrap();
+    std::fs::create_dir(path.join("mine")).unwrap();
+    let unicode = src.join("sub").join("deeper").join("ünïcödé.txt");
+    std::fs::rename(&unicode, path.join("mine").join("ünïcödé.txt")).unwrap();
+
+    assert_eq!(std::fs::read(src.join("a.txt")).unwrap(), b"edited");
+    assert_eq!(std::fs::read(src.join("big.bin")).unwrap(), b"saved");
+    assert_eq!(std::fs::read(&b).unwrap(), b"moved over");
+    assert_eq!(std::fs::read(src.join("nothing.bin")).unwrap(), b"");
+    assert_eq!(
+        std::fs::read_to_string(path.join("mine").join("ünïcödé.txt")).unwrap(),
+        "∑ names\n"
+    );
+    assert!(!src.join("zero.bin").exists() && !unicode.exists());
+
+    let expected = json!({
+        "changed": ["src\\a.txt"],
+        "files": 5,
+        "items": ["mine", "src\\big.bin", "src\\nothing.bin", "src\\sub\\b.txt"],
+    });
+    let mut added = Value::Null;
+    eventually("the state file lists what was saved", || {
+        let list = place.ok("folder.list", json!({ "added": true }));
+        added = list["folders"][0]["added"].clone();
+        added == expected
+    });
+    let (code, err) = place.command("folder.close", &json!({ "folder": name }), None);
+    assert_eq!(code, 10, "{err}");
+    let closed = place.ok("folder.close", json!({ "folder": name, "added": "keep" }));
+    assert_eq!(closed["added"], expected);
+    let kept = PathBuf::from(closed["added_to"].as_str().unwrap());
+    let read =
+        |rel: &[&str]| std::fs::read(rel.iter().fold(kept.clone(), |p, r| p.join(r))).unwrap();
+    assert_eq!(read(&["src", "a.txt"]), b"edited");
+    assert_eq!(read(&["src", "big.bin"]), b"saved");
+    assert_eq!(read(&["src", "sub", "b.txt"]), b"moved over");
+    assert_eq!(read(&["src", "nothing.bin"]), b"");
+    assert_eq!(read(&["mine", "ünïcödé.txt"]), "∑ names\n".as_bytes());
+    assert!(!path.exists());
+    // The archive is as it was.
+    let check = place.path().join("check");
+    let (code, err) = place.run(
+        &[
+            "--output",
+            "json",
+            "extract",
+            archive.to_str().unwrap(),
+            "-o",
+            check.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(hashes(&check.join("src")), src_hashes);
 }
 
 /// `beezip mount ARCHIVE` shows the folder until Ctrl+C, and ends when the folder is closed

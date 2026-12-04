@@ -2031,8 +2031,8 @@ export type FolderMode = "projfs" | "extracted";
  * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
  * Windows' Projected File System shows every file, and each is decoded only when something
  * reads it, by a background process that runs until the folder is closed (`folder.close`). The
- * archive's files can't be changed, deleted or renamed there; files added to the folder are
- * kept apart and never go into the archive. An archive that is open already gives its folder
+ * archive never changes: a file of it saved there, and files added to the folder, are the
+ * person's, kept apart, and never go into the archive; deleting its files there is refused. An archive that is open already gives its folder
  * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
  * `folder.enable`), unless `extract` asks for a copy. Windows only.
  */
@@ -3508,8 +3508,8 @@ export type CommandMap = {
    * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
    * Windows' Projected File System shows every file, and each is decoded only when something
    * reads it, by a background process that runs until the folder is closed (`folder.close`). The
-   * archive's files can't be changed, deleted or renamed there; files added to the folder are
-   * kept apart and never go into the archive. An archive that is open already gives its folder
+   * archive never changes: a file of it saved there, and files added to the folder, are the
+   * person's, kept apart, and never go into the archive; deleting its files there is refused. An archive that is open already gives its folder
    * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
    * `folder.enable`), unless `extract` asks for a copy. Windows only.
    */
