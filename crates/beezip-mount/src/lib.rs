@@ -56,6 +56,11 @@ pub const ADDED_SUFFIX: &str = " (added files)";
 /// folder is open (§3.2). Only the real root sets it.
 pub const RUN_ONCE_VALUE: &str = "BeeZip open folders";
 
+/// The Microsoft Store package's family: a process with this package identity is the Store
+/// copy, whose sign-in cleanup runs its alias. `beezip_commands::shell::store::FAMILY`, which a
+/// test there keeps the same; this crate can't use that one.
+pub const STORE_FAMILY: &str = "CloseConsultingInc.BeeZip_x5m1y1n6e4ce4";
+
 /// The named event that asks a folder's background process to close: `Local\BeeZip-close-<id>`,
 /// `id` being [`State::id`]. It exists while the process runs, so it also says whether it does.
 pub fn close_event(id: &str) -> String {
