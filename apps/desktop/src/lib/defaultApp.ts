@@ -4,7 +4,7 @@
 // state, not a setting for config.toml.
 import type { AssociationsStatusOutput, TypeOpener } from "../gen/commands";
 import { run } from "./engine";
-import { t } from "./i18n";
+import { phrase, sentences, t } from "./i18n";
 import { toastError, useToasts } from "./toasts";
 
 const KEY = "beezip.default-app-asked";
@@ -44,7 +44,7 @@ export function chooseLine(platform: string, s: AssociationsStatusOutput): strin
 export async function chooseBeeZip(): Promise<void> {
   try {
     const out = await run("associations.choose", {});
-    if (out.problems.length > 0) useToasts.getState().push({ tone: "error", title: t("default-app-choosing"), body: out.problems.join(" ") });
+    if (out.problems.length > 0) useToasts.getState().push({ tone: "error", title: t("default-app-choosing"), body: sentences(out.problems) });
   } catch (e) {
     toastError(e, t("default-app-choosing"));
   }
@@ -67,7 +67,8 @@ export function groupTypes(types: TypeOpener[]): OpenerGroups {
     if (type.opener === "beezip") groups.beezip.push(ext);
     else if (type.opener === "asks") groups.asks.push(ext);
     else {
-      const app = type.app ?? t("default-app-another");
+      // A name BeeZip gave it (another copy of BeeZip) in the language shown; the system's as it is.
+      const app = type.app_text ? phrase(type.app_text) : (type.app ?? t("default-app-another"));
       const other = groups.others.find((o) => o.app === app);
       if (other) other.exts.push(ext);
       else groups.others.push({ app, exts: [ext] });

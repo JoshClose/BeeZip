@@ -55,6 +55,7 @@ const extracted = (patch: Partial<ArchiveExtractOutput> = {}): ArchiveExtractOut
 const extract = (name: string): RunStep => ({
   kind: "run",
   title: `Extracting ${name}`,
+  title_text: { id: "job-extracting", args: { name } },
   command: "archive.extract",
   args: { archive: `C:\\dl\\${name}`, dest: String.raw`C:\dl`, smart: true },
 });
@@ -62,12 +63,19 @@ const extract = (name: string): RunStep => ({
 const create: RunStep = {
   kind: "run",
   title: "Creating work.zip",
+  title_text: { id: "job-creating", args: { name: "work.zip" } },
   command: "archive.create",
   args: { output: String.raw`C:\w\work.zip`, inputs: [String.raw`C:\w\a.txt`] },
   existing: { path: String.raw`C:\w\work.zip`, keep_both: String.raw`C:\w\work (1).zip`, can_add: false },
 };
 
-const testing = (name: string): RunStep => ({ kind: "run", title: `Testing ${name}`, command: "archive.test", args: { archive: `C:\\dl\\${name}` } });
+const testing = (name: string): RunStep => ({
+  kind: "run",
+  title: `Testing ${name}`,
+  title_text: { id: "job-testing", args: { name } },
+  command: "archive.test",
+  args: { archive: `C:\\dl\\${name}` },
+});
 
 const BHIVE = String.raw`C:\dl\backup.bhive`;
 const REPAIRED = String.raw`C:\dl\backup (repaired).bhive`;
@@ -482,13 +490,13 @@ describe("the job window", () => {
     expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
   });
 
-  it("leaves no English in the pseudo-language but the steps' titles, which come from Rust", async () => {
+  it("leaves no English in the pseudo-language, the steps' titles included", async () => {
     await inPseudo();
     fake.handlers.set("archive.extract", () => {
       throw { code: "Unsafe", message: "1 entry refused", details: { skipped: [{ path: "../x", reason: "traversal", refused: true }], skipped_total: 1 } };
     });
     fake.handlers.set("archive.test", () => tested({ recovery_data: check({ mendable: false, blocks: 9 }) }));
-    const data = ["gone.zip", "Extracting bad.zip", "Testing backup.bhive", "Creating work.zip", "work.zip", "BeeZip", /\.(zip|bhive)$/, /^C:\\/];
+    const data = ["gone.zip", "work.zip", "BeeZip", /\.(zip|bhive)$/, /^C:\\/];
     // A step that stops to ask about the archive that's there.
     const { unmount } = show([create], false);
     expect(await screen.findByText(t("job-window-already-there", { name: "work.zip" }))).toBeInTheDocument();
@@ -520,8 +528,18 @@ describe("the job window", () => {
 
 describe("the job window's folder steps (docs/M18.md §4)", () => {
   const ROOT = String.raw`C:\Users\me\AppData\Local\BeeZip\Open`;
-  const openFolder = (name: string): Step => ({ kind: "open_folder", title: `Opening ${name} as a folder`, archive: `C:\\dl\\${name}` });
-  const closeFolder = (name: string): Step => ({ kind: "close_folder", title: `Closing ${name}`, folder: `${ROOT}\\${name}` });
+  const openFolder = (name: string): Step => ({
+    kind: "open_folder",
+    title: `Opening ${name} as a folder`,
+    title_text: { id: "folders-opening-as", args: { name } },
+    archive: `C:\\dl\\${name}`,
+  });
+  const closeFolder = (name: string): Step => ({
+    kind: "close_folder",
+    title: `Closing ${name}`,
+    title_text: { id: "folders-closing", args: { name } },
+    folder: `${ROOT}\\${name}`,
+  });
   const folder = (name: string, patch: Partial<OpenFolder> = {}): OpenFolder => ({
     name,
     path: `${ROOT}\\${name}`,

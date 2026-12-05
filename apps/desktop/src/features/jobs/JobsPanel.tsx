@@ -56,9 +56,14 @@ export function cancelledText(): string {
   return t("job-cancelled-line");
 }
 
+/** `s` with its first letter capitalized, as a line starts. */
+function capitalized(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /** A line with a note after it: "Extracted 3 files (1 skipped)". */
 function withNotes(text: string, notes: string[]): string {
-  return notes.length ? t("summary-notes", { text, notes: notes.join(", ") }) : text;
+  return notes.length ? t("summary-notes", { text, notes: notes.join(t("list-separator")) }) : text;
 }
 
 /** A line with the sizes before and after: "…; 1.2 MiB → 1.4 MiB". */
@@ -81,8 +86,11 @@ export function editSummary(o: EditOutput): string {
   let s = "";
   if (parts.length === 0) s = t("edit-nothing", { name });
   else {
-    const said = t(`edit-done-${parts[parts.length - 1][1]}`, { parts: parts.map((p) => p[0]).join(", "), name });
-    s = said[0].toUpperCase() + said.slice(1);
+    // The parts start the line in English ("Added 3 files, …"), so it's capitalized. A language
+    // that starts with the archive's name, or its own words, keeps their case.
+    const joined = parts.map((p) => p[0]).join(t("list-separator"));
+    const line = t(`edit-done-${parts[parts.length - 1][1]}`, { parts: joined, name });
+    s = line.startsWith(joined) ? capitalized(line) : line;
   }
   const notes = [
     o.unchanged ? t("edit-unchanged", { count: o.unchanged }) : "",

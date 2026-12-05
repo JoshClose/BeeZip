@@ -31,7 +31,7 @@ import { useCloseGuard } from "../../lib/closeGuard";
 import { showFolder } from "../../lib/engine";
 import { cancelQuestion, closedLine, closeFolder, leftOutLine, openAsFolder, openedLine, useFolders } from "../../lib/folders";
 import { baseName, formatDuration, formatRate, formatSize, isCancelled, parentDir, samePath } from "../../lib/format";
-import { errorText, t, useT } from "../../lib/i18n";
+import { errorText, phrase, t, useT } from "../../lib/i18n";
 import { type JobRecord, orderedJobs, stepTab, useJobs } from "../../lib/jobs";
 import { damageLine, isDamage, recoveryCheckOf, recoveryInfoOf, withoutHint } from "../../lib/recovery";
 import { changedSinceSigned } from "../../lib/signatures";
@@ -106,6 +106,11 @@ export function argsFor(step: RunStep, choice?: ExistingChoice): Record<string, 
   return args;
 }
 
+/** A step's title in the language shown: Rust's English `title`, as a phrase. */
+export function stepTitle(step: WorkStep): string {
+  return phrase(step.title_text);
+}
+
 /** What a run step runs after that answer. "Add to it" (docs/M5.md §9) adds the selection to
  * the archive that's there, into its top folder, asking about entries already in it. */
 export function runFor(step: RunStep, choice?: ExistingChoice): { command: string; args: Record<string, unknown>; title: string } {
@@ -117,7 +122,7 @@ export function runFor(step: RunStep, choice?: ExistingChoice): { command: strin
       title: t("job-adding-to", { name: baseName(step.existing.path) }),
     };
   }
-  return { command: step.command, args: argsFor(step, choice), title: step.title };
+  return { command: step.command, args: argsFor(step, choice), title: stepTitle(step) };
 }
 
 /** What "Open folder" shows: the folder files went into (or the archive, when they went beside it), or the archive written. */
@@ -213,7 +218,7 @@ function useSteps(steps: Step[]) {
   const track = useJobs((s) => s.track);
   const [outcomes, setOutcomes] = useState<Outcome[]>(() => initial(steps));
   // Each step's title, as an answer may change it: "Adding to a.zip".
-  const [titles, setTitles] = useState<string[]>(() => steps.map((s) => ("title" in s ? s.title : "")));
+  const [titles, setTitles] = useState<string[]>(() => steps.map((s) => (isWork(s) ? stepTitle(s) : s.kind === "failed" ? s.title : "")));
   const [current, setCurrent] = useState<number>();
   const [finished, setFinished] = useState(false);
   const answer = useRef<(c: ExistingChoice) => void>(undefined);
@@ -233,7 +238,7 @@ function useSteps(steps: Step[]) {
   const runStep = useCallback(
     async (i: number, step: RunStep, choice?: ExistingChoice) => {
       const run = runFor(step, choice);
-      if (run.title !== step.title) setTitles((all) => all.map((x, j) => (j === i ? run.title : x)));
+      if (run.title !== stepTitle(step)) setTitles((all) => all.map((x, j) => (j === i ? run.title : x)));
       set(i, { status: "running" });
       try {
         const args = withKept(run.args, kept.current.get(stepTab(i)));
@@ -257,7 +262,7 @@ function useSteps(steps: Step[]) {
     async (i: number, step: FolderStep) => {
       set(i, { status: "running" });
       try {
-        const output = step.kind === "open_folder" ? await openAsFolder(step.archive) : await closeFolder(step.folder, step.title);
+        const output = step.kind === "open_folder" ? await openAsFolder(step.archive) : await closeFolder(step.folder, stepTitle(step));
         if (output === undefined) {
           stopped.current = true;
           set(i, { status: "cancelled" });

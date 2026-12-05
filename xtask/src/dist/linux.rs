@@ -546,11 +546,28 @@ mod tests {
             "  <mime-type type=\"application/vnd.squashfs\">\n    \
              <glob pattern=\"*.sqfs\"/>\n    <glob pattern=\"*.squashfs\"/>\n  </mime-type>\n"
         ));
-        assert!(xml.contains(
-            "  <mime-type type=\"application/x-cba\">\n    \
-             <comment>Comic book archive (ACE container)</comment>\n    \
-             <sub-class-of type=\"application/x-ace\"/>\n"
-        ));
+        // English's comment, then one per other language, then the type it's a kind of.
+        let cba = xml
+            .split("  <mime-type type=\"application/x-cba\">\n")
+            .nth(1)
+            .and_then(|rest| rest.split("  </mime-type>").next())
+            .unwrap();
+        let lines: Vec<&str> = cba.lines().collect();
+        let others = crate::locales::languages().len() - 1;
+        assert_eq!(
+            lines[0],
+            "    <comment>Comic book archive (ACE container)</comment>"
+        );
+        assert!(
+            lines[1..=others]
+                .iter()
+                .all(|l| l.starts_with("    <comment xml:lang=\""))
+        );
+        assert!(lines[1].contains("xml:lang=\"de\""), "{}", lines[1]);
+        assert_eq!(
+            lines[others + 1],
+            "    <sub-class-of type=\"application/x-ace\"/>"
+        );
     }
 
     #[test]

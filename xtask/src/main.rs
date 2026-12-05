@@ -8,6 +8,7 @@ mod filetypes;
 mod fixtures;
 mod i18n;
 mod icons;
+mod listing;
 mod locales;
 mod notices;
 mod release;
@@ -51,6 +52,10 @@ const USAGE: &str = "usage: cargo xtask <task>
   i18n --check          fail if a translation in locales/ lacks a phrase English has, has one it
                         doesn't, uses other values, or doesn't parse, or if the app asks for a
                         phrase English doesn't have (docs/M19.md §3.5)
+  store-listing EXPORTED.csv
+                        fill the CSV of Store listings Partner Center exported with
+                        packaging/store/listing/<tag>.md in each language, into
+                        EXPORTED-beezip.csv beside it, for Partner Center's import
   notices               regenerate THIRD_PARTY_NOTICES.md from Cargo.lock and the frontend bundle
                         (cargo-about 0.9.3, after `pnpm --dir apps/desktop build`)
   notices --check       fail if the committed file is out of date
@@ -148,6 +153,7 @@ fn main() -> ExitCode {
         ["file-icons", dir] => filetypes::run(Some(dir)),
         ["bigzip"] => bigzip::run(None),
         ["bigzip", path] => bigzip::run(Some(path)),
+        ["store-listing", exported] => listing::run(exported),
         ["notices"] => notices::run(false),
         ["notices", "--check"] => notices::run(true),
         ["release", "--version", version] => release::run(version),

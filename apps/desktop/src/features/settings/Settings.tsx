@@ -10,7 +10,7 @@ import { Dialog } from "../../components/ui/dialog";
 import type { CodecName, FormatsListOutput, LevelRange, MarkOfTheWeb, OverwritePolicy, SettingsGetOutput } from "../../gen/commands";
 import { nameEncodings } from "../../lib/encodings";
 import { useFormats } from "../../lib/formats";
-import { ENGLISH, LANGUAGES, listOf, PSEUDO, setLanguage, t, useLanguage, useT } from "../../lib/i18n";
+import { ENGLISH, LANGUAGES, listOf, PSEUDO, sentences, setLanguage, t, useLanguage, useT } from "../../lib/i18n";
 import { amountOptions, configuredRecoveryData } from "../../lib/recovery";
 import { chooseTheme, errorMessage, loadSettings, saveSettings, THEMES, useTheme } from "../../lib/settings";
 import { startup } from "../../lib/startup";
@@ -97,7 +97,7 @@ export function levelTargets(f: FormatsListOutput): LevelTarget[] {
         range: { min: Math.max(...ranges.map((r) => r.min)), max: Math.min(...ranges.map((r) => r.max)) },
         own,
         applies: t("settings-levels-for", { what: parts.length > 1 ? t("settings-levels-and", { first: parts[0], second: parts[1] }) : parts[0] }),
-        others: others.length > 0 ? others.join(" ") : null,
+        others: others.length > 0 ? sentences(others) : null,
         ...(names ? { names } : {}),
       };
     })

@@ -56,7 +56,9 @@ explorer-preview-skipped = { $count ->
 Copy `locales/en/` to a folder named by your language's tag, add the language to
 [`locales/languages.json`](locales/languages.json) with its name written in itself
 ("Deutsch", "日本語"), and translate each phrase. Right-to-left languages need the layout
-mirrored too, which BeeZip doesn't do yet.
+mirrored too, which BeeZip doesn't do yet. Translate the Microsoft Store listing too, from
+[`packaging/store/listing/en.md`](packaging/store/listing/en.md) to `<tag>.md` beside it, keeping
+its `## Field` headings.
 
 The installer's own pages (its buttons, and the questions it asks before replacing an older
 version) are NSIS's and Tauri's, which have their own translations. `xtask/src/locales.rs` names

@@ -514,6 +514,38 @@ fn a_7z_lists_its_tree_at_low_integrity() {
     assert!(wait_unload(), "every object and thread was released");
 }
 
+/// The pane is in the language the settings mirror names (docs/M19.md §4): two of the
+/// translations, as their shell.ftl words it.
+#[test]
+fn the_pane_is_in_the_settings_language() {
+    let _turn = turn();
+    for (language, type_line, labels) in [
+        (
+            "de",
+            "7z-Archiv",
+            ["Inhalt\t", "Gepackt\t", "Methode\tLZMA"],
+        ),
+        (
+            "ja",
+            "7z アーカイブ",
+            ["内容\t", "圧縮サイズ\t", "圧縮方式\tLZMA"],
+        ),
+    ] {
+        settings().set_string("Language", language).unwrap();
+        {
+            let host = Host::new(clsid::PREVIEW);
+            host.open(&fixture("thirdparty/7z-lzma.7z"), Look::Light);
+            let summary = host.summary();
+            assert_eq!(summary.lines().nth(1), Some(type_line), "{summary}");
+            for label in labels {
+                assert!(summary.contains(label), "{language}: {summary}");
+            }
+            assert!(!host.rows().is_empty());
+        }
+        assert!(wait_unload());
+    }
+}
+
 #[test]
 fn zip_rar_tar_and_bhive_list() {
     let _turn = turn();

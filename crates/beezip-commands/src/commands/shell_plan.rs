@@ -12,7 +12,8 @@ use ts_rs::TS;
 use beezip_core::{ErrorKind, SimpleCtx};
 
 use crate::{
-    Access, CliSpec, CmdError, Command, Effect, JobCtx, Surfaces, commands::util::open_options,
+    Access, CliSpec, CmdError, Command, Effect, JobCtx, Surfaces, Text,
+    commands::util::open_options,
 };
 
 /// One thing a click does.
@@ -23,6 +24,8 @@ pub enum Step {
     Run {
         /// What the window says while it runs: "Extracting a.zip".
         title: String,
+        /// `title` as the app shows it, in the person's language (docs/M19.md §3.3).
+        title_text: Text,
         command: String,
         args: Value,
         /// The archive an add item would write is there already. The window asks whether to add
@@ -44,6 +47,7 @@ pub enum Step {
     OpenFolder {
         /// "Opening photos.zip as a folder".
         title: String,
+        title_text: Text,
         /// The first part of a volume set.
         archive: PathBuf,
     },
@@ -53,6 +57,7 @@ pub enum Step {
     CloseFolder {
         /// "Closing photos".
         title: String,
+        title_text: Text,
         /// The folder, as Explorer gave it; `folder.close` takes it as is.
         folder: PathBuf,
     },
@@ -210,25 +215,29 @@ fn plan(req: &JobRequest, cx: &JobCtx) -> Result<Vec<Step>, CmdError> {
                     }
                 };
                 let folder = folder_of(&a.first);
-                let (title, command, args) = match req.item {
+                let (title, id, command, args) = match req.item {
                     Item::ExtractHere => (
                         format!("Extracting {}", a.name),
+                        "job-extracting",
                         "archive.extract",
                         json!({ "archive": a.first, "dest": folder, "smart": true }),
                     ),
                     Item::ExtractFolder => (
                         format!("Extracting {}", a.name),
+                        "job-extracting",
                         "archive.extract",
                         json!({ "archive": a.first, "dest": folder.join(archive_stem(&a.name)) }),
                     ),
                     _ => (
                         format!("Testing {}", a.name),
+                        "job-testing",
                         "archive.test",
                         json!({ "archive": a.first }),
                     ),
                 };
                 steps.push(Step::Run {
                     title,
+                    title_text: Text::new(id, [("name", Value::from(a.name.clone()))]),
                     command: command.into(),
                     args,
                     existing: None,
@@ -240,6 +249,10 @@ fn plan(req: &JobRequest, cx: &JobCtx) -> Result<Vec<Step>, CmdError> {
                 steps.push(match archive {
                     Ok(a) => Step::OpenFolder {
                         title: format!("Opening {} as a folder", a.name),
+                        title_text: Text::new(
+                            "folders-opening-as",
+                            [("name", Value::from(a.name.clone()))],
+                        ),
                         archive: a.first,
                     },
                     Err(failed) => failed,
@@ -251,6 +264,10 @@ fn plan(req: &JobRequest, cx: &JobCtx) -> Result<Vec<Step>, CmdError> {
                 steps.push(if exists(folder) {
                     Step::CloseFolder {
                         title: format!("Closing {}", name_of(folder)),
+                        title_text: Text::new(
+                            "folders-closing",
+                            [("name", Value::from(name_of(folder)))],
+                        ),
                         folder: folder.clone(),
                     }
                 } else {
@@ -330,6 +347,10 @@ fn add(item: Item, inputs: Vec<PathBuf>, cx: &JobCtx) -> Step {
     });
     Step::Run {
         title: format!("Creating {name}{ext}"),
+        title_text: Text::new(
+            "job-creating",
+            [("name", Value::from(format!("{name}{ext}")))],
+        ),
         command: "archive.create".into(),
         args: json!({ "output": output, "inputs": inputs }),
         existing,

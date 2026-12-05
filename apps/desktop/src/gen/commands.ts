@@ -3101,7 +3101,11 @@ export type Step = { "kind": "run",
 /**
  * What the window says while it runs: "Extracting a.zip".
  */
-title: string, command: string, args: JsonValue,
+title: string,
+/**
+ * `title` as the app shows it, in the person's language (docs/M19.md §3.3).
+ */
+title_text: Text, command: string, args: JsonValue,
 /**
  * The archive an add item would write is there already. The window asks whether to add
  * to it (`archive.add`, when `can_add`), replace it (`overwrite`) or keep both.
@@ -3110,7 +3114,7 @@ existing?: Existing, } | { "kind": "open", paths: Array<string>, } | { "kind": "
 /**
  * "Opening photos.zip as a folder".
  */
-title: string,
+title: string, title_text: Text,
 /**
  * The first part of a volume set.
  */
@@ -3118,7 +3122,7 @@ archive: string, } | { "kind": "close_folder",
 /**
  * "Closing photos".
  */
-title: string,
+title: string, title_text: Text,
 /**
  * The folder, as Explorer gave it; `folder.close` takes it as is.
  */
@@ -3248,7 +3252,12 @@ ext: string, opener: Opener,
 /**
  * The other app's name, for `other`: "Windows Explorer", "BeeZip from the Microsoft Store".
  */
-app: string | null, };
+app: string | null,
+/**
+ * `app` in the person's language, when BeeZip named it rather than the system: another
+ * copy of BeeZip, or an app with no name (docs/M19.md §3.3).
+ */
+app_text?: Text, };
 
 /**
  * An answer to the Unlock prompt.

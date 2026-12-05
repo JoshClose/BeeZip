@@ -276,10 +276,11 @@ pub(crate) fn checked(err: CmdError, c: &RecoveryDataCheck, archive: &Path) -> C
         return grown.with_text("error-recovery-no-damage", [error]);
     }
     let places = ("places", Value::from(c.blocks));
-    let size = ("size", Value::from(human_size(c.bytes)));
+    // Sizes in bytes, which the app writes as the language writes sizes (lib/i18n.ts).
+    let size = ("size", Value::from(c.bytes));
     let command = ("command", Value::from(repair_command(archive)));
     let most = ("most", Value::from(c.info.places));
-    let run = ("run", Value::from(human_size(c.info.run)));
+    let run = ("run", Value::from(c.info.run));
     match (c.mendable, c.bytes == 0) {
         (true, false) => grown.with_text("error-recovery-mends", [error, places, size, command]),
         (true, true) => grown.with_text("error-recovery-mends-itself", [error, places, command]),
@@ -551,7 +552,7 @@ mod tests {
         assert_eq!(text.id, "error-recovery-mends");
         assert_eq!(text.args["error"], "bad");
         assert_eq!(text.args["places"], 2);
-        assert_eq!(text.args["size"], "480.0 KiB");
+        assert_eq!(text.args["size"], 480 << 10);
         assert_eq!(text.args["command"], "`beezip repair a.bhive`");
 
         let own = CmdError::new(ErrorCode::Corrupt, "1 damaged entry (x)")

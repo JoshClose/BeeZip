@@ -10,7 +10,7 @@ import { Field } from "../../components/ui/input";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
 import { relist } from "../../lib/edit";
 import { showError } from "../../lib/format";
-import { useT } from "../../lib/i18n";
+import { listOf, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { ownSigners, signaturesOf, signerPhrase } from "../../lib/signatures";
 import { SignWithField } from "./ProtectionFields";
@@ -84,7 +84,7 @@ export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; ini
             </ul>
           </Field>
         )}
-        <SignWithField id="sign-with" value={sign} onChange={setSign} hint={resign.length > 0 ? t("sign-already-signed", { names: resign.join(", ") }) : undefined} />
+        <SignWithField id="sign-with" value={sign} onChange={setSign} hint={resign.length > 0 ? t("sign-already-signed", { names: listOf(resign) }) : undefined} />
         {error && (
           <p role="alert" className="selectable text-[12px] text-danger">
             {error}

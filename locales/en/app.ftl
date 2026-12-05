@@ -111,6 +111,11 @@ opening-check-failed = Couldn't check: { $error }
 opening-unknown = The system doesn't say which app opens each type.
 opening-windows-asks = Windows asks
 opening-no-app = No app
+# Names BeeZip gives another copy of itself that opens a type, in place of the system's: the
+# Store's BeeZip, or another copy (with the folder it's in, on Windows and macOS).
+opening-store-copy = BeeZip from the Microsoft Store
+opening-copy-in = BeeZip in { $folder }
+opening-another-copy = Another copy of BeeZip
 opening-no-types = No types yet
 opening-not-installed = This copy of BeeZip isn't installed, so it leaves file types alone.
 opening-default-apps = Default apps
@@ -312,7 +317,7 @@ update-download-failed = The update to { $version } couldn't be downloaded: { $e
 update-install-failed = The update to { $version } couldn't be installed: { $error }
 
 ## Sizes, speeds and times (docs/M19.md §3.4). { $n } is already written your language's way.
-## Use the unit symbols your language's Windows uses in Explorer (French: o, Kio, Mio).
+## Use the unit symbols your language's Windows uses in Explorer (French: o, Ko, Mo).
 
 size-b = { $n } B
 size-kib = { $n } KiB
@@ -570,7 +575,7 @@ folders-added-subject = { $count ->
 folders-added-put = { $subject } put into { $archive }
 folders-added-moved = { $subject } moved to { $folder }
 # { $why } is BeeZip's reason, in English.
-folders-added-moved-instead = { $subject } moved to { $folder }, since they couldn't go into { $archive }: { $why }
+folders-added-moved-instead = { $subject } moved to { $folder } instead of into { $archive }: { $why }
 folders-added-deleted = { $subject } deleted
 folders-closed = Closed { $name }
 # { $line } is what became of the files, from the phrases above.
@@ -1070,7 +1075,7 @@ add-method-hint = For the new files.
 add-level-whole = The whole archive is compressed again at this level.
 add-level-own = The archive's own level, { $level }.
 add-protection = Protection
-add-protection-hint = The new files are encrypted like the rest, and the same ways in open them. Who can open this changes who can.
+add-protection-hint = The new files are encrypted like the rest, and the same ways in open them. To change who can open it, use Who can open this.
 add-drops-signatures = { $count ->
     [one] Adding changes what's in it, so its signature is dropped. Sign it again here.
    *[other] Adding changes what's in it, so its { $count } signatures are dropped. Sign it again here.
@@ -1323,7 +1328,8 @@ sign = Sign
 sign-its-signatures = Its signatures
 # { $signer } is who signed, { $fingerprint } their key's fingerprint.
 sign-remove-signature = Remove { $signer }'s signature ({ $fingerprint })
-sign-already-signed = Already signed by your key { $names }.
+# { $names } are your keys that signed it already, one or more.
+sign-already-signed = Your keys that already signed it: { $names }.
 
 job-adding-contact = Adding { $name } to your contacts
 
@@ -1441,7 +1447,12 @@ edit-would-change = { $count ->
     [one] Would change { $count } entry in { $name }
    *[other] Would change { $count } entries in { $name }
 }
-# The parts of an edit. They're joined with commas, and start the line once one of
+# Between the parts of a line BeeZip puts together: "added 3 files, replaced 2 entries", "1
+# skipped, 2 unchanged". The quotes keep the space after the comma.
+list-separator = {", "}
+# Between the facts about a certificate in Settings: "Can encrypt and sign; key in this PC's TPM".
+list-clause-separator = {"; "}
+# The parts of an edit. They're joined with list-separator, and start the line once one of
 # edit-done-to, edit-done-in or edit-done-from puts the archive's name after them.
 edit-added = { $count ->
     [one] added { $count } file
@@ -1612,7 +1623,10 @@ jobs-finished = { $count ->
     [one] { $count } finished job
    *[other] { $count } finished jobs
 }
-jobs-running = { $count } jobs running
+jobs-running = { $count ->
+    [one] { $count } job running
+   *[other] { $count } jobs running
+}
 jobs = Jobs
 jobs-resize = Resize the jobs
 jobs-clear = Clear finished
@@ -1680,10 +1694,13 @@ overwrite-extracting-hint = “Keep both” extracts it under a new name, such a
 # Threads: every logical CPU.
 bench-all = all
 bench-cell-all-threads = { $cell }, all threads
-bench-cell-threads = { $cell }, { $count } threads
+bench-cell-threads = { $count ->
+    [one] { $cell }, { $count } thread
+   *[other] { $cell }, { $count } threads
+}
 bench-mbps = { $speed } MB/s
 bench-seconds = { $seconds } s
-bench-speed-across = Speed across
+bench-speed-across = Speed shown
 bench-compression-speed = Compression speed
 bench-decompression-speed = Decompression speed
 bench-codecs = Codecs

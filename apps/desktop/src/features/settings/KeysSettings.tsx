@@ -276,7 +276,7 @@ export function certificateUse(c: CertificateInfo): string {
   const parts = [t(can), c.key ? t(`certificate-key-${c.key}`) : t("certificate-no-key")];
   if (!c.trusted) parts.push(t("certificate-untrusted"));
   if (c.not_after * 1000 < Date.now()) parts.push(t("certificate-expired"));
-  return parts.join("; ");
+  return parts.join(t("list-clause-separator"));
 }
 
 function Certificates({ certificates, error }: { certificates: CertificateInfo[]; error?: string }) {

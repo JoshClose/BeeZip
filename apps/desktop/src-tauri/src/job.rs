@@ -320,6 +320,7 @@ mod tests {
     fn steps_go_to_their_windows() {
         let run = |title: &str| Step::Run {
             title: title.into(),
+            title_text: beezip_commands::Text::new("job-testing", [("name", title.into())]),
             command: "archive.test".into(),
             args: serde_json::json!({}),
             existing: None,
