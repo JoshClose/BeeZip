@@ -1,4 +1,4 @@
-﻿LangString addOrReinstall ${LANG_POLISH} "Dodaj lub zainstaluj ponownie składniki"
+LangString addOrReinstall ${LANG_POLISH} "Dodaj lub zainstaluj ponownie składniki"
 LangString alreadyInstalled ${LANG_POLISH} "Już zainstalowano"
 LangString alreadyInstalledLong ${LANG_POLISH} "Program ${PRODUCTNAME} ${VERSION} jest już zainstalowany. Wybierz operację, którą chcesz wykonać, i kliknij przycisk Dalej, aby kontynuować."
 LangString appRunning ${LANG_POLISH} "Program ${PRODUCTNAME} jest uruchomiony. Najpierw go zamknij, a następnie spróbuj ponownie."
