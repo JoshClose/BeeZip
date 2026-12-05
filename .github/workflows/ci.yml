@@ -271,6 +271,91 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Linux on ARM64 (docs/M20.md §4): what `linux` and `linux-bundle` check that depends on the
+  # architecture, in one job on GitHub's ARM64 runner: the crates' tests with the Linux tools,
+  # clippy, the app's and xtask's tests, the arm64 deb, rpm and AppImage (debug), the end-to-end
+  # test, then the deb installed, run end to end again and removed. Ubuntu 22.04 (glibc 2.35), as
+  # releases build on. The website, release.yml's choice of files and the images for macOS come
+  # out the same on x64, so they stay there.
+  linux-arm64:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust from rust-toolchain.toml alone
+        # rust-cache keys on every toolchain rustup lists, so the image's own stable, new with each
+        # Rust release, would start every job from an empty cache.
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustup default "$(sed -n '/^channel = /{s/^channel = "//;s/"$//;p;}' rust-toolchain.toml)"
+          if rustup toolchain list | grep -q '^stable'; then rustup toolchain uninstall stable; fi
+          rustup toolchain list
+      - uses: actions/setup-python@v7    # the .bhive reference reader needs 3.14's Zstandard (docs/M13.md §8)
+        with: { python-version: "3.14" }
+      - name: The Python reader against the specification's vectors and every fixture (docs/M14.md §9)
+        run: python -I tests/bhive_reader/test_reader.py
+      - name: Tauri's build packages, what the checks and the end-to-end test run, the interop tests' Linux tools and wimlib's library
+        # Ubuntu 22.04 names wimlib's library libwim15 (24.04, in the `linux` job: libwim15t64).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev patchelf file \
+            rpm desktop-file-utils shared-mime-info xdg-utils libglib2.0-bin \
+            webkit2gtk-driver xvfb xauth dbus-x11 \
+            lzop ncompress cpio binutils squashfs-tools xorriso libwim15
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          workspaces: |
+            . -> target
+            . -> target/dist
+            . -> target/dist-cli
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: apps/desktop/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
+      - name: pnpm install
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: The crates' tests, and beezip-unrar's (its wchar_t is u32 here, i32 on x86_64)
+        run: cargo test --locked -p beezip-core -p beezip-menu -p beezip-commands -p beezip-mcp -p beezip-cli -p beezip-unrar
+        env:
+          BEEZIP_REQUIRE_GNU_TAR: "1"      # the interop tests fail instead of skipping without GNU tar
+          BEEZIP_REQUIRE_LINUX_TOOLS: "1"  # gzip, lzop, uncompress, cpio, ar, xorriso and unsquashfs check BeeZip's output (docs/M5.md §10, docs/M6.md §10)
+          BEEZIP_REQUIRE_LZMS: "1"         # the LZMS images fail instead of being refused without wimlib (docs/M11.md §6.2)
+          BEEZIP_REQUIRE_PYTHON: "1"       # Python 3.14 reads BeeZip's .bhive fixtures with docs/bhive_reader.py (docs/M13.md §8)
+      - name: The app's and xtask's tests (the MIME table against the runner's shared-mime-info)
+        run: cargo test --locked -p beezip-desktop -p xtask
+      - name: Tauri's AppImage tools, kept between runs (downloaded from GitHub otherwise)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/tauri
+          key: tauri-tools-${{ runner.os }}-${{ runner.arch }}-cli-2.12.4   # the aarch64 tools, apart from linux-bundle's
+      - name: The deb, rpm and AppImage (debug)
+        run: cargo xtask dist --debug
+      - name: tauri-driver, for the end-to-end test
+        run: cargo install --locked tauri-driver --version 2.1.0
+      - name: End to end through WebKitWebDriver, an archive opened by a second launch right away
+        run: bash .github/scripts/e2e.sh
+      - name: What the packages hold
+        run: bash .github/scripts/linux-bundle.sh check
+      - name: The deb installed, its file types, and end to end again from /usr/bin
+        run: |
+          bash .github/scripts/linux-bundle.sh install
+          bash .github/scripts/linux-bundle.sh e2e
+      - name: The deb removed, and nothing left
+        run: bash .github/scripts/linux-bundle.sh remove
+      - name: Keep the deb
+        uses: actions/upload-artifact@v7
+        with:
+          name: beezip-linux-arm64-debug
+          path: target/dist/debug/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
   # Nobody here has a Mac: macOS mounts the images BeeZip wrote on Linux and checks every file,
   # and the DMG's checksums and volume (docs/M5.md §10). It runs no Rust.
   macos:

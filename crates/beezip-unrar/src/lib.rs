@@ -315,7 +315,10 @@ fn from_wide(w: &[WCHAR]) -> String {
     w.iter()
         .take_while(|&&c| c != 0)
         .map(|&c| {
-            u32::try_from(c)
+            // `wchar_t` is i32 on x86_64 Linux and macOS, u32 on aarch64 Linux: through i64, one
+            // conversion suits both (`u32::try_from` alone is a useless conversion to clippy
+            // where it's u32 already). Negative or past U+10FFFF, or a surrogate: U+FFFD.
+            u32::try_from(i64::from(c))
                 .ok()
                 .and_then(char::from_u32)
                 .unwrap_or('\u{FFFD}')
@@ -632,4 +635,24 @@ impl Drop for Session {
 pub fn api_version() -> i32 {
     // SAFETY: takes no arguments and touches no state.
     locked(|| unsafe { unrar_sys::RARGetDllVersion() })
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    /// `wchar_t` to text, whichever integer it is here: NUL ends it, and what's no character
+    /// (negative, a surrogate, past U+10FFFF) is U+FFFD.
+    #[test]
+    fn wide_text_reads_alike_on_x86_64_and_aarch64() {
+        assert_eq!(from_wide(&to_wide("a/é/😀")), "a/é/😀");
+        assert_eq!(
+            from_wide(&[0x41, 0xD800, 0x11_0000, 0x42, 0, 0x43]),
+            "A\u{FFFD}\u{FFFD}B"
+        );
+        // Only where it's signed (i32 on x86_64).
+        if let Ok(negative) = WCHAR::try_from(-1i64) {
+            assert_eq!(from_wide(&[negative, 0x41]), "\u{FFFD}A");
+        }
+    }
 }
