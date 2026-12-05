@@ -387,6 +387,10 @@ close-guard-keep-working = Keep working
 ## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
 
 job-reading = Reading { $name }
+job-adding = Adding { $name }
+job-deleting = Deleting { $name }
+job-exporting = Exporting { $name }
+job-making = Making { $name }
 
 ## Buttons many dialogs share.
 
@@ -1797,11 +1801,6 @@ form-one-per-line = One per line
 
 splitter-hint-width = { $label } (double-click for the default width)
 splitter-hint-height = { $label } (double-click for the default height)
-
-job-adding = Adding { $name }
-job-deleting = Deleting { $name }
-job-exporting = Exporting { $name }
-job-making = Making { $name }
 
 ## Settings → Keys. age1…, age1pq1… and bzsig1… are how keys start: keep them.
 
