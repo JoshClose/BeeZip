@@ -33,6 +33,7 @@ import {
 import { useJobs } from "../lib/jobs";
 import { useToasts } from "../lib/toasts";
 import { fake } from "./fakeEngine";
+import { inPseudo, untranslated } from "./pseudo";
 
 vi.mock("../lib/engine", () => import("./fakeEngine"));
 const focus: { changed?: (e: { payload: boolean }) => void } = {};
@@ -259,7 +260,7 @@ describe("opening an archive as a folder", () => {
     let done = openAsFolder(ZIP);
     await user.click(await screen.findByRole("button", { name: "Turn on" }));
     let dialog = await screen.findByRole("dialog", { name: "Couldn't use the Projected File System" });
-    expect(dialog).toHaveTextContent("Io: dism exited with 87");
+    expect(dialog).toHaveTextContent("dism exited with 87");
     await user.click(within(dialog).getByRole("button", { name: "Extract instead" }));
     await done;
     expect(callsTo("folder.open")[0].args).toEqual({ archive: ZIP, extract: true, open: true });
@@ -273,7 +274,7 @@ describe("opening an archive as a folder", () => {
     });
     done = openAsFolder(ZIP);
     dialog = await screen.findByRole("dialog", { name: "Couldn't use the Projected File System" });
-    expect(dialog).toHaveTextContent("BackendUnavailable: ProjFS is not turned on");
+    expect(dialog).toHaveTextContent("ProjFS is not turned on");
     await user.click(within(dialog).getByRole("button", { name: "Extract instead" }));
     expect((await done)?.folder.mode).toBe("extracted");
     expect(callsTo("folder.open").map((c) => c.args)).toEqual([
@@ -312,6 +313,14 @@ describe("an encrypted archive's way in", () => {
 
 describe("the open folders in the start view", () => {
   const music = folder({ name: "music", path: String.raw`C:\Users\me\AppData\Local\Packages\CloseConsultingInc.BeeZip_x5m1y1n6e4ce4\LocalCache\Local\BeeZip\Open\music`, archive: String.raw`C:\dl\music.tar.xz`, mode: "extracted", pid: null, left_out: { links: 3, names: 2, unsafe_paths: 0 } });
+
+  it("leaves no English in the pseudo-language but the folders' names and paths", async () => {
+    await inPseudo();
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));
+    render(<OpenFolders />);
+    await screen.findByText("music");
+    expect(untranslated(document.body, ["photos", "music", ZIP, music.path, String.raw`C:\dl\music.tar.xz`, /^C:\\/])).toEqual([]);
+  });
 
   it("lists them, opens each in Explorer and closes it", async () => {
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));

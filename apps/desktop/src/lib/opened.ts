@@ -10,6 +10,7 @@ import { archiveArgs, type Tab, useArchives, versionArgs } from "./archives";
 import { relist } from "./edit";
 import { archiveParent, baseName, extension, normalize } from "./format";
 import { loadFormats, readableExtensions } from "./formats";
+import { t } from "./i18n";
 import { useJobs } from "./jobs";
 
 /** A file opened in its app, from a tab's archive. */
@@ -79,7 +80,7 @@ const SHOW_OPENING = 16 * 1024 * 1024;
 export async function openEntry(tab: Tab, entry: EntryInfo): Promise<void> {
   const path = normalize(entry.path);
   const name = baseName(path);
-  const meta = { title: `Opening ${name}`, quiet: (entry.size ?? 0) < SHOW_OPENING, tab: tab.id };
+  const meta = { title: t("job-opening", { name }), quiet: (entry.size ?? 0) < SHOW_OPENING, tab: tab.id };
   let extensions: string[] = [];
   try {
     extensions = readableExtensions(await loadFormats());
@@ -141,7 +142,7 @@ export async function updateEntry(file: OpenedFile): Promise<void> {
   done(file);
   const tab = useArchives.getState().tabs.find((t) => t.id === file.tab);
   if (!tab) return;
-  await useJobs.getState().track("archive.add", updateArgs(tab, file), { title: `Updating ${baseName(file.entry)} in ${tab.name}`, tab: tab.id });
+  await useJobs.getState().track("archive.add", updateArgs(tab, file), { title: t("job-updating-in", { what: baseName(file.entry), name: tab.name }), tab: tab.id });
   relist(tab.id);
 }
 

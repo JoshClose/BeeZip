@@ -7,7 +7,8 @@ import { Dialog } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import type { OverwriteChoice, PromptReply } from "../../gen/commands";
 import { baseName } from "../../lib/format";
-import { forTab, KEPT_UNLOCKED, nextPrompt, orderedJobs, useJobs } from "../../lib/jobs";
+import { useT } from "../../lib/i18n";
+import { forTab, nextPrompt, orderedJobs, useJobs } from "../../lib/jobs";
 import { UnlockPrompt } from "../protection/UnlockPrompt";
 
 export function PasswordPrompt({
@@ -22,6 +23,7 @@ export function PasswordPrompt({
   /** The archive stays unlocked for its tab. A job window has no tab, so it doesn't. */
   kept?: boolean;
 }) {
+  const t = useT();
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const submit = () => onReply({ kind: "Password", password });
@@ -30,13 +32,13 @@ export function PasswordPrompt({
       open
       dismissable={false}
       onClose={() => onReply({ kind: "Cancel" })}
-      title="Password needed"
-      description={entry ? `${title}: “${baseName(entry)}” is encrypted.` : `${title}: the archive is encrypted.`}
+      title={t("password-needed")}
+      description={entry ? t("password-entry-encrypted", { title, name: baseName(entry) }) : t("unlock-description", { title })}
       footer={
         <>
-          <Button onClick={() => onReply({ kind: "Cancel" })}>Cancel</Button>
+          <Button onClick={() => onReply({ kind: "Cancel" })}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={submit} disabled={password.length === 0}>
-            <KeyRound /> Unlock
+            <KeyRound /> {t("unlock")}
           </Button>
         </>
       }
@@ -50,30 +52,23 @@ export function PasswordPrompt({
       >
         <Input
           autoFocus
-          aria-label="Password"
+          aria-label={t("slot-password")}
           type={visible ? "text" : "password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="flex-1"
         />
-        <Button size="icon" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>
+        <Button size="icon" onClick={() => setVisible(!visible)} aria-label={t(visible ? "password-hide" : "password-show")}>
           {visible ? <EyeOff /> : <Eye />}
         </Button>
       </form>
-      <p className="pb-1 text-[12px] text-muted">
-        {kept ? KEPT_UNLOCKED : "BeeZip uses it for this job only, and never saves it."}
-      </p>
+      <p className="pb-1 text-[12px] text-muted">{t(kept ? "unlock-kept" : "password-this-job")}</p>
     </Dialog>
   );
 }
 
-const CHOICES: { choice: OverwriteChoice; label: string }[] = [
-  { choice: "Replace", label: "Replace" },
-  { choice: "ReplaceAll", label: "Replace all" },
-  { choice: "Skip", label: "Skip" },
-  { choice: "SkipAll", label: "Skip all" },
-  { choice: "Rename", label: "Keep both" },
-];
+/** The answers, each labelled `overwrite-<choice>` in app.ftl. */
+const CHOICES: OverwriteChoice[] = ["Replace", "ReplaceAll", "Skip", "SkipAll", "Rename"];
 
 export function OverwritePrompt({
   path,
@@ -87,36 +82,29 @@ export function OverwritePrompt({
   title: string;
   onReply: (reply: PromptReply) => void;
 }) {
+  const t = useT();
   return (
     <Dialog
       open
       dismissable={false}
       onClose={() => onReply({ kind: "Cancel" })}
-      title={archive ? `${baseName(path)} is already in ${baseName(archive)}` : "A file with this name exists"}
+      title={archive ? t("overwrite-already-in", { name: baseName(path), archive: baseName(archive) }) : t("overwrite-exists")}
       description={title}
       className="w-[38rem]"
       footer={
         <>
-          <Button onClick={() => onReply({ kind: "Cancel" })}>Cancel</Button>
+          <Button onClick={() => onReply({ kind: "Cancel" })}>{t("dialog-cancel")}</Button>
           <span className="flex-1" />
-          {CHOICES.map((c) => (
-            <Button
-              key={c.choice}
-              variant={c.choice === "Replace" ? "primary" : "default"}
-              onClick={() => onReply({ kind: "Overwrite", choice: c.choice })}
-            >
-              {c.label}
+          {CHOICES.map((choice) => (
+            <Button key={choice} variant={choice === "Replace" ? "primary" : "default"} onClick={() => onReply({ kind: "Overwrite", choice })}>
+              {t(`overwrite-${choice}`)}
             </Button>
           ))}
         </>
       }
     >
       <p className="selectable pb-2 break-all">{path}</p>
-      <p className="pb-1 text-[12px] text-muted">
-        {archive
-          ? "“Replace” puts the new file in its place; “Keep both” adds it under a new name, such as “name (1).txt”."
-          : "“Keep both” extracts it under a new name, such as “name (1).txt”."}
-      </p>
+      <p className="pb-1 text-[12px] text-muted">{t(archive ? "overwrite-adding-hint" : "overwrite-extracting-hint")}</p>
     </Dialog>
   );
 }

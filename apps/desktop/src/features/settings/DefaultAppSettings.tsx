@@ -8,7 +8,7 @@ import { Button } from "../../components/ui/button";
 import type { AssociationsStatusOutput } from "../../gen/commands";
 import { chooseBeeZip, chooseLine, groupTypes } from "../../lib/defaultApp";
 import { run } from "../../lib/engine";
-import { describeError } from "../../lib/format";
+import { showError } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { Section, Setting } from "./fields";
 
@@ -34,7 +34,7 @@ export function DefaultAppSettings({ platform }: { platform: string }) {
     try {
       setStatus({ state: "known", status: await run("associations.status", {}) });
     } catch (e) {
-      setStatus({ state: "failed", message: describeError(e).message });
+      setStatus({ state: "failed", message: showError(e) });
     }
   }, []);
 

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { ArchiveRepairInput, ArchiveRepairOutput, CmdError, Config, MendOutput, RecoveryDataCheck, RecoveryDataInfo } from "../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "./archives";
 import { baseName, describeError, formatSize, samePath } from "./format";
+import { t } from "./i18n";
 import { loadSettings } from "./settings";
 import { useUi } from "./ui";
 
@@ -24,40 +25,36 @@ export function amountOptions(extra?: string | null): { id: string; label: strin
 
 /** "Off", "3% (suggested)", "50MiB". */
 export function amountLabel(id: string): string {
-  if (id === "off") return "Off";
-  return id === SUGGESTED ? `${id} (suggested)` : id;
-}
-
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  if (id === "off") return t("recovery-amount-off");
+  return id === SUGGESTED ? t("recovery-amount-suggested", { amount: id }) : id;
 }
 
 /** "mends up to 128 damaged places, or 31.2 MiB in a row": what the part that mends least
  * mends, so every part mends at least that. */
 export function mendsLine(r: RecoveryDataInfo): string {
-  const each = r.parts > 1 ? `, in each of its ${r.parts.toLocaleString()} parts` : "";
-  return `mends up to ${plural(r.places, "damaged place")}, or ${formatSize(r.run)} in a row${each}`;
+  const values = { places: r.places, run: formatSize(r.run), parts: r.parts };
+  return r.parts > 1 ? t("recovery-mends-each-part", values) : t("recovery-mends", values);
 }
 
 /** "3% · mends up to 128 damaged places, or 31.2 MiB in a row": what it was written with (its
  * size, when that was a size), and what it mends. */
 export function recoveryLine(r: RecoveryDataInfo): string {
-  return `${r.amount ?? formatSize(r.bytes)} · ${mendsLine(r)}`;
+  return t("recovery-line", { amount: r.amount ?? formatSize(r.bytes), mends: mendsLine(r) });
 }
 
 /** What no recovery data covers: an edit by a BeeZip without it. */
 export function uncoveredLine(r: RecoveryDataInfo): string | undefined {
   if (r.uncovered <= 0) return undefined;
-  return `The last edit isn't covered: ${formatSize(r.uncovered)} written by a BeeZip without recovery data.`;
+  return t("recovery-uncovered", { size: formatSize(r.uncovered) });
 }
 
 /** What a test found against the recovery data, as `beezip test` says it: "Damaged in 2 places
  * (480 KiB); the recovery data can mend it.", or that it's more than it mends. */
 export function damageLine(c: RecoveryDataCheck): string {
-  if (!c.damaged) return "No damage in what the recovery data covers.";
-  const where = `Damaged in ${plural(c.blocks, "place")} ${c.bytes === 0 ? "of the recovery data itself" : `(${formatSize(c.bytes)})`}`;
-  if (c.mendable) return `${where}; the recovery data can mend it.`;
-  return `${where}: more than the recovery data mends (up to ${plural(c.info.places, "place")}, or ${formatSize(c.info.run)} in a row).`;
+  if (!c.damaged) return t("recovery-no-damage");
+  const where = c.bytes === 0 ? t("recovery-damaged-own", { count: c.blocks }) : t("recovery-damaged", { count: c.blocks, size: formatSize(c.bytes) });
+  if (c.mendable) return t("recovery-damage-mendable", { where });
+  return t("recovery-damage-too-much", { where, places: c.info.places, run: formatSize(c.info.run) });
 }
 
 /** An error's `details`, when they're an object. */
@@ -92,10 +89,15 @@ export function withoutRepairHint(message: string): string {
   );
 }
 
-/** The error as the app shows it beside its own Repair…: without that pointer. */
+/** The error as the app shows it beside its own Repair…: without that pointer, in its message
+ * and its phrase (`error-recovery-…`, whose `$error` is what the error said before). */
 export function withoutHint(err: unknown): unknown {
   const e = err as Partial<CmdError> | undefined;
-  return e && typeof e === "object" && typeof e.message === "string" ? { ...e, message: withoutRepairHint(e.message) } : err;
+  if (!e || typeof e !== "object" || typeof e.message !== "string") return err;
+  const message = withoutRepairHint(e.message);
+  if (!e.text?.id.startsWith("error-recovery-")) return { ...e, message };
+  const before = e.text.args.error;
+  return { ...e, message, text: typeof before === "object" ? before : undefined };
 }
 
 /** An error that says the archive's bytes are damaged: a checksum that fails, or a read that
@@ -175,10 +177,10 @@ export function mendArgs(tab: Pick<Tab, "id" | "path">, to: RepairTo): ArchiveRe
  * recovery data's own blocks. Empty when it rebuilt nothing. */
 export function mendedText(m: MendOutput): string {
   const own = m.recovery_blocks;
-  const ownText = `${plural(own, "block")} of the recovery data itself`;
+  const ownText = t("repair-own-blocks", { count: own });
   if (m.blocks === 0) return own === 0 ? "" : ownText;
-  const places = `${plural(m.blocks, "damaged place")} (${formatSize(m.bytes)})`;
-  return own === 0 ? places : `${places} and ${ownText}`;
+  const places = t("repair-places", { count: m.blocks, size: formatSize(m.bytes) });
+  return own === 0 ? places : t("repair-places-and-own", { places, own: ownText });
 }
 
 /** What a repair did, in a line: mended, cut back (the mended file, when it was mended), or
@@ -190,15 +192,18 @@ export function repairSummary(o: ArchiveRepairOutput): string {
   let repaired = name;
   if (m) {
     const rebuilt = mendedText(m);
-    const into = samePath(m.out, o.archive) ? "in place" : `into ${baseName(m.out)}`;
-    if (rebuilt) said.push(`Mended ${name} ${into}: rebuilt ${rebuilt}`);
-    else if (m.unmendable_parts > 0) said.push(`Couldn't mend ${name}`);
-    if (m.unmendable_parts > 0) said.push(`${plural(m.unmendable_parts, "part")} with more damage than its recovery data mends left as ${m.unmendable_parts === 1 ? "it was" : "they were"}`);
+    if (rebuilt) {
+      said.push(samePath(m.out, o.archive) ? t("repair-mended-in-place", { name, rebuilt }) : t("repair-mended-into", { name, out: baseName(m.out), rebuilt }));
+    } else if (m.unmendable_parts > 0) said.push(t("repair-couldnt-mend", { name }));
+    if (m.unmendable_parts > 0) said.push(t("repair-unmendable-parts", { count: m.unmendable_parts }));
     repaired = baseName(m.out);
   }
-  if (o.bytes_after !== o.bytes_before) said.push(`${said.length ? "cut" : "Cut"} ${repaired} back to version ${o.version}; ${formatSize(o.bytes_before)} → ${formatSize(o.bytes_after)}`);
-  if (said.length) return said.join("; ");
-  return o.recovery_data ? `${name} needed no repair: its recovery data finds no damage` : `${name} needed no repair`;
+  if (o.bytes_after !== o.bytes_before) {
+    const values = { name: repaired, version: o.version, before: formatSize(o.bytes_before), after: formatSize(o.bytes_after) };
+    said.push(said.length ? t("repair-then-cut-back", values) : t("repair-cut-back", values));
+  }
+  if (said.length) return said.reduce((first, second) => t("repair-join", { first, second }));
+  return o.recovery_data ? t("repair-not-needed-checked", { name }) : t("repair-not-needed", { name });
 }
 
 /** `[bhive] recovery_data` from the settings: what a new .bhive gets when nothing is chosen,

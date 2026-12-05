@@ -13,8 +13,9 @@ import { Field, Input } from "../../components/ui/input";
 import type { ArchiveUpdateInput, EditOutput, EncryptionName, FormatsListOutput } from "../../gen/commands";
 import type { Tab } from "../../lib/archives";
 import { runEdit } from "../../lib/edit";
-import { baseName, describeError, normalize, samePath } from "../../lib/format";
+import { baseName, normalize, samePath, showError } from "../../lib/format";
 import { useFormats } from "../../lib/formats";
+import { formatNumber, t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { ownSigners, signaturesOf } from "../../lib/signatures";
 import { toastError } from "../../lib/toasts";
@@ -53,7 +54,7 @@ export async function pickAndUpdate(tab: Tab) {
     useUi.getState().show({ kind: "update", tab: tab.id });
     return;
   }
-  const picked = await pickFolder({ directory: true, multiple: false, title: `Update ${tab.name} from a folder` });
+  const picked = await pickFolder({ directory: true, multiple: false, title: t("update-title", { name: tab.name }) });
   const folder = Array.isArray(picked) ? picked[0] : picked;
   if (folder) useUi.getState().show({ kind: "update", tab: tab.id, folder });
 }
@@ -99,10 +100,9 @@ export function checkArgs(args: ArchiveUpdateInput): ArchiveUpdateInput {
 export function updateNotReady(tab: Tab, f: UpdateForm, plan: EditOutput | undefined, formats?: FormatsListOutput): string | undefined {
   const a = applies({ format: editFormat(tab.info, formats) }, formats);
   const { headers } = encryptionOf(tab.info);
-  if (!f.folder.trim()) return "Choose the folder to update it from.";
-  if (a.password && (f.encrypt || headers) && f.password.length === 0)
-    return headers ? "Type the archive's password: its names are encrypted." : "Type a password for the new files, or don't encrypt them.";
-  if (plan && changes(plan, f.remove) === 0) return "Nothing to update: the archive matches the folder.";
+  if (!f.folder.trim()) return t("update-no-folder");
+  if (a.password && (f.encrypt || headers) && f.password.length === 0) return t(headers ? "add-password-names" : "add-password-new");
+  if (plan && changes(plan, f.remove) === 0) return t("update-nothing");
   return undefined;
 }
 
@@ -114,14 +114,15 @@ export function changes(o: EditOutput, remove: boolean): number {
 /** The dry run's counts, as the dialog lists them: gone only when they're taken out. */
 export function planCounts(o: EditOutput, remove: boolean): { label: string; count: number }[] {
   return [
-    { label: "New", count: o.added },
-    { label: "Changed", count: o.replaced },
-    { label: "Unchanged", count: o.unchanged },
-    ...(remove ? [{ label: "Gone", count: o.removed }] : []),
+    { label: t("update-new"), count: o.added },
+    { label: t("update-changed"), count: o.replaced },
+    { label: t("update-unchanged"), count: o.unchanged },
+    ...(remove ? [{ label: t("update-gone"), count: o.removed }] : []),
   ];
 }
 
-const ACTIONS: Partial<Record<string, string>> = { add: "New", replace: "Changed", remove: "Gone" };
+/** What each change in the dry run's list is called: the phrase's id in app.ftl. */
+const ACTIONS: Partial<Record<string, string>> = { add: "update-new", replace: "update-changed", remove: "update-gone" };
 
 /** At most this many of the dry run's paths are listed. */
 export const PLAN_SHOWN = 200;
@@ -129,6 +130,7 @@ export const PLAN_SHOWN = 200;
 type Check = { key: string; out?: EditOutput; error?: unknown };
 
 export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: string; onClose: () => void }) {
+  const t = useT();
   const formats = useFormats();
   const [form, setForm] = useState<UpdateForm>(() => initialUpdate(tab, folder));
   const set = (patch: Partial<UpdateForm>) => setForm((f) => ({ ...f, ...patch }));
@@ -149,7 +151,7 @@ export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: stri
     const timer = setTimeout(() => {
       useJobs
         .getState()
-        .track("archive.update", input, { title: `Checking ${tab.name}`, quiet: true, tab: tab.id })
+        .track("archive.update", input, { title: t("job-checking", { name: tab.name }), quiet: true, tab: tab.id })
         .then(
           (out) => live && setChecked({ key, out }),
           (error) => live && setChecked({ key, error }),
@@ -159,7 +161,7 @@ export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: stri
       live = false;
       clearTimeout(timer);
     };
-  }, [key, tab.id, tab.name]);
+  }, [key, tab.id, tab.name, t]);
   const current = checked?.key === key && form.folder.trim() ? checked : undefined;
   const plan = current?.out;
 
@@ -167,13 +169,13 @@ export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: stri
   const ready = why === undefined;
 
   const browse = async () => {
-    const picked = await pickFolder({ directory: true, multiple: false, defaultPath: form.folder || undefined, title: `Update ${tab.name} from a folder` });
+    const picked = await pickFolder({ directory: true, multiple: false, defaultPath: form.folder || undefined, title: t("update-title", { name: tab.name }) });
     const dir = Array.isArray(picked) ? picked[0] : picked;
     if (dir) set({ folder: dir });
   };
 
   const update = () => {
-    const title = `Updating ${tab.name}`;
+    const title = t("job-updating", { name: tab.name });
     rememberUpdateFrom(tab.path, { folder: form.folder.trim(), dir: normalize(form.dir.trim()) });
     runEdit(tab, "archive.update", args, title).catch((e) => toastError(e, title));
     onClose();
@@ -187,43 +189,41 @@ export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: stri
     <Dialog
       open
       onClose={onClose}
-      title={`Update ${tab.name} from a folder`}
-      description="New files go in and changed ones are replaced. The rest of the archive isn't touched."
+      title={t("update-title", { name: tab.name })}
+      description={t("update-description")}
       className="w-[42rem]"
       footer={
         <>
           <CopyAsCli command="archive.update" args={args} disabled={!form.folder.trim()} />
           <WhyDisabled id="update-why" why={why} />
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={update} disabled={!ready} aria-describedby={why ? "update-why" : undefined}>
-            <FolderSync /> Update
+            <FolderSync /> {t("update")}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
-        <Field label="Folder" htmlFor="update-folder" hint={storedAs ? `Its files are in the archive under ${storedAs}/, as Add folder stores them.` : undefined}>
+        <Field label={t("update-folder")} htmlFor="update-folder" hint={storedAs ? t("update-stored-as", { path: storedAs }) : undefined}>
           <div className="flex gap-2">
-            <Input id="update-folder" className="flex-1" value={form.folder} onChange={(e) => set({ folder: e.target.value })} placeholder="The folder on disk" />
-            <Button onClick={() => void browse()}>Browse…</Button>
+            <Input id="update-folder" className="flex-1" value={form.folder} onChange={(e) => set({ folder: e.target.value })} placeholder={t("update-folder-placeholder")} />
+            <Button onClick={() => void browse()}>{t("dialog-browse")}</Button>
           </div>
         </Field>
-        <Field label="Into the folder" htmlFor="update-dir" hint="The folder inside the archive it was added to; empty for the top.">
-          <Input id="update-dir" value={form.dir} onChange={(e) => set({ dir: e.target.value })} placeholder="The top of the archive" />
+        <Field label={t("add-into")} htmlFor="update-dir" hint={t("update-into-hint")}>
+          <Input id="update-dir" value={form.dir} onChange={(e) => set({ dir: e.target.value })} placeholder={t("add-into-top")} />
         </Field>
-        <Field label="Changes">
+        <Field label={t("update-changes")}>
           <div className="flex flex-col gap-1.5 pt-1">
-            <Checkbox checked={form.remove} onChange={(remove) => set({ remove })} label="Take out files that are gone" />
-            <Checkbox checked={form.content} onChange={(content) => set({ content })} label="Compare contents (slower)" />
+            <Checkbox checked={form.remove} onChange={(remove) => set({ remove })} label={t("update-remove")} />
+            <Checkbox checked={form.content} onChange={(content) => set({ content })} label={t("update-content")} />
           </div>
-          <p className="text-[12px] text-muted">
-            {form.content ? "A file whose bytes differ is changed." : "A file whose size or modified time differs is changed."}
-          </p>
+          <p className="text-[12px] text-muted">{t(form.content ? "update-content-hint" : "update-time-hint")}</p>
         </Field>
         {a.password && <NewFilesPassword id="update-password" info={tab.info} form={form} set={set} encryption={a.encryption} />}
         {format === "bhive" && encrypted && (
-          <Field label="Protection">
-            <p className="text-[12px] text-muted">The new files are encrypted like the rest, and the same ways in open them.</p>
+          <Field label={t("add-protection")}>
+            <p className="text-[12px] text-muted">{t("update-protection-hint")}</p>
           </Field>
         )}
         {format === "bhive" && (
@@ -231,42 +231,32 @@ export function UpdateDialog({ tab, folder, onClose }: { tab: Tab; folder?: stri
             id="update-sign"
             value={form.sign ?? []}
             onChange={(sign) => set({ sign })}
-            hint={
-              signed > 0
-                ? `Updating changes what's in it, so its ${signed === 1 ? "signature is" : `${signed} signatures are`} dropped. Sign it again here.`
-                : "Sign the archive once it's updated."
-            }
+            hint={signed > 0 ? t("update-drops-signatures", { count: signed }) : t("update-sign-hint")}
           />
         )}
         {form.folder.trim() && (
-          <section aria-label="What would change" aria-live="polite" className="rounded-[5px] border border-rule">
-            {!current && <p className="px-3 py-2 text-muted">Checking {baseName(form.folder.trim()) || form.folder.trim()}…</p>}
-            {current?.error !== undefined && (
-              <p className="selectable px-3 py-2 text-danger">{`${describeError(current.error).code}: ${describeError(current.error).message}`}</p>
-            )}
+          <section aria-label={t("update-plan")} aria-live="polite" className="rounded-[5px] border border-rule">
+            {!current && <p className="px-3 py-2 text-muted">{t("update-checking", { name: baseName(form.folder.trim()) || form.folder.trim() })}</p>}
+            {current?.error !== undefined && <p className="selectable px-3 py-2 text-danger">{showError(current.error)}</p>}
             {plan && (
               <>
                 <dl className="tabular flex flex-wrap gap-x-6 gap-y-1 px-3 py-2">
                   {planCounts(plan, form.remove).map((c) => (
                     <div key={c.label} className="flex gap-1.5">
                       <dt className="text-muted">{c.label}</dt>
-                      <dd>{c.count.toLocaleString()}</dd>
+                      <dd>{formatNumber(c.count)}</dd>
                     </div>
                   ))}
                 </dl>
                 {listed.length > 0 && (
-                  <ul className="selectable max-h-40 overflow-auto border-t border-rule px-3 py-1 font-mono text-[12px]" aria-label="Changes">
+                  <ul className="selectable max-h-40 overflow-auto border-t border-rule px-3 py-1 font-mono text-[12px]" aria-label={t("update-changes")}>
                     {listed.slice(0, PLAN_SHOWN).map((c, i) => (
                       <li key={i} className="truncate" title={c.path}>
-                        <span className="inline-block w-20 font-sans text-muted">{ACTIONS[c.action]}</span>
+                        <span className="inline-block w-20 font-sans text-muted">{t(ACTIONS[c.action] ?? "update-changed")}</span>
                         {c.path}
                       </li>
                     ))}
-                    {listed.length > PLAN_SHOWN && (
-                      <li className="pt-1 font-sans text-muted">
-                        {(listed.length - PLAN_SHOWN).toLocaleString()} more {listed.length - PLAN_SHOWN === 1 ? "change" : "changes"}
-                      </li>
-                    )}
+                    {listed.length > PLAN_SHOWN && <li className="pt-1 font-sans text-muted">{t("update-more", { count: listed.length - PLAN_SHOWN })}</li>}
                   </ul>
                 )}
               </>

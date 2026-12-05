@@ -4,6 +4,7 @@
 import type { ArchiveInfoOutput, ArchiveRemoveInput, EditOutput } from "../gen/commands";
 import { archiveArgs, type Tab, useArchives } from "./archives";
 import { archiveParent, baseName, samePath } from "./format";
+import { t } from "./i18n";
 import { useJobs } from "./jobs";
 import { ownSigners, signaturesOf } from "./signatures";
 import { useUi } from "./ui";
@@ -12,15 +13,19 @@ import { useUi } from "./ui";
  * can't be told, so the commands wait. A tab on an earlier version is read-only (docs/M15.md
  * §5). */
 export function editBlocked(tab: Pick<Tab, "info" | "atVersion">): string | undefined {
-  if (tab.atVersion !== undefined) return EARLIER_VERSION;
+  if (tab.atVersion !== undefined) return earlierVersion();
   return blockedBy(tab.info);
 }
 
 /** Why a tab on an earlier version can't be changed. */
-export const EARLIER_VERSION = "An earlier version is read-only.";
+export function earlierVersion(): string {
+  return t("edit-earlier-version");
+}
 
+/** Why the archive can't be changed: still being read, or what the engine says, in English
+ * (docs/M19.md §3.3). */
 export function blockedBy(info: ArchiveInfoOutput | undefined): string | undefined {
-  if (!info) return "Reading the archive…";
+  if (!info) return t("edit-reading");
   return info.not_editable ?? undefined;
 }
 
@@ -95,10 +100,10 @@ export async function runEdit(
 
 /** After an edit that dropped a .bhive's signatures: Sign, with your keys that had signed it
  * ticked (docs/M14.md §11). Nothing when none of them was yours. */
-export function offerToSignAgain(tab: Pick<Tab, "id" | "info">, what: string) {
+export function offerToSignAgain(tab: Pick<Tab, "id" | "info">, what: "deleting" | "renaming") {
   const sign = ownSigners(signaturesOf(tab.info));
   if (sign.length === 0) return;
-  useUi.getState().show({ kind: "sign", tab: tab.id, sign, note: `${what} dropped its signatures. Sign it again?` });
+  useUi.getState().show({ kind: "sign", tab: tab.id, sign, note: t(`sign-again-${what}`) });
 }
 
 /** A path as a glob that matches only it: `*`, `?`, `[`, `]`, `{` and `}` in brackets. */
@@ -115,16 +120,15 @@ export function removeArgs(tab: Tab, sel: SelectionByPath): ArchiveRemoveInput {
 
 /** "Delete 3 items from a.zip?", or the one item's name. */
 export function deleteQuestion(count: number, archive: string, one?: string): string {
-  const what = count === 1 && one ? baseName(one) : `${count.toLocaleString()} ${count === 1 ? "item" : "items"}`;
-  return `Delete ${what} from ${archive}?`;
+  return count === 1 && one ? t("delete-question-one", { name: baseName(one), archive }) : t("delete-question", { count, archive });
 }
 
 /** Why a new name for an entry won't do, or `undefined`. A rename in place keeps the folder. */
 export function checkName(name: string): string | undefined {
   const n = name.trim();
-  if (!n) return "A name can't be empty.";
-  if (/[\\/]/.test(n)) return "A name can't contain / or \\.";
-  if (n === "." || n === "..") return `A name can't be ${n}.`;
+  if (!n) return t("rename-empty");
+  if (/[\\/]/.test(n)) return t("rename-separator");
+  if (n === "." || n === "..") return t("rename-dots", { name: n });
   return undefined;
 }
 

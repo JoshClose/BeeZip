@@ -3,9 +3,11 @@
 import { Play } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
+import { useT } from "../../lib/i18n";
 import { useOpened } from "../../lib/opened";
 
 export function RunPrompt() {
+  const t = useT();
   const q = useOpened((s) => s.asking);
   if (!q) return null;
   return (
@@ -13,15 +15,15 @@ export function RunPrompt() {
       open
       dismissable={false}
       onClose={() => q.answer(false)}
-      title={`Run ${q.name} from ${q.archive}?`}
-      description="Programs from archives can harm your computer. Windows checks it first, as it does a download."
+      title={t("run-title", { name: q.name, archive: q.archive })}
+      description={t("run-description")}
       footer={
         <>
           <Button autoFocus onClick={() => q.answer(false)}>
-            Cancel
+            {t("dialog-cancel")}
           </Button>
           <Button variant="danger" onClick={() => q.answer(true)}>
-            <Play /> Run
+            <Play /> {t("run")}
           </Button>
         </>
       }

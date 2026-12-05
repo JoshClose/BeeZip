@@ -4,7 +4,7 @@ import { setTheme } from "@tauri-apps/api/app";
 import { create } from "zustand";
 import type { SettingsGetOutput, SettingsSetOutput, Theme } from "../gen/commands";
 import { run } from "./engine";
-import { describeError } from "./format";
+import { showError } from "./format";
 import { t } from "./i18n";
 import { startup } from "./startup";
 
@@ -46,13 +46,13 @@ export const THEMES: Theme[] = ["system", "light", "dark"];
 export function themeActions(current: Theme, onError: (e: unknown) => void) {
   return THEMES.map((theme) => ({
     id: `theme-${theme}`,
-    label: `Theme: ${t(`theme-${theme}`)}`,
-    hint: theme === current ? "current" : undefined,
+    label: t("palette-theme", { theme: t(`theme-${theme}`) }),
+    hint: theme === current ? t("palette-current") : undefined,
     run: () => void chooseTheme(theme).catch(onError),
   }));
 }
 
-/** A failure's message, whatever was thrown. */
+/** A failure as the page shows it, whatever was thrown. */
 export function errorMessage(e: unknown): string {
-  return describeError(e).message;
+  return showError(e);
 }

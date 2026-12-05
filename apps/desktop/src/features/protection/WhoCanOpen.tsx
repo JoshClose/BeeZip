@@ -10,7 +10,8 @@ import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog } from "../../components/ui/dialog";
 import type { ArchiveProtectInput, ArchiveProtectionOutput, KeyInfo, WayIn } from "../../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
-import { describeError } from "../../lib/format";
+import { showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { useKeys } from "../../lib/keyring";
 import { addWaysArgs, checkProtection, contactFor, NO_PROTECTION, type ProtectionForm, wayFingerprint, wayKindName } from "../../lib/protection";
@@ -21,7 +22,7 @@ import { showRecoveryKey } from "./RecoveryKey";
 /** A way in, by what it is and what the writer called it. */
 export function wayTitle(w: WayIn): string {
   const kind = wayKindName(w);
-  return w.label && w.label !== kind ? `${kind}: ${w.label}` : kind;
+  return w.label && w.label !== kind ? t("way-title", { kind, label: w.label }) : kind;
 }
 
 /** Ways in that New key rebuilds from the archive's own description of them: someone's key or
@@ -49,6 +50,7 @@ export type NewKeyChoice = { remove: number[]; confirm: number[]; password: stri
 /** The New key confirmation: each recipient's key or certificate, ticked when it's a contact,
  * and the password again, since the old one can't be read back: the new key has one. */
 function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys: KeyInfo[]; onCancel: () => void; onConfirm: (choice: NewKeyChoice) => void }) {
+  const t = useT();
   const recipients = recipientWays(ways);
   const [keep, setKeep] = useState<number[]>(() => recipients.filter((w) => contactFor(w, keys)).map((w) => w.slot));
   const [password, setPassword] = useState("");
@@ -60,14 +62,14 @@ function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys
     <Dialog
       open
       onClose={onCancel}
-      title="Make a new key"
-      description="Every file is sealed again under a new key and every way in is rebuilt, so anyone who kept the old key can't open later versions."
+      title={t("new-key-title")}
+      description={t("new-key-description")}
       className="w-[42rem]"
       footer={
         <>
-          <Button onClick={onCancel}>Cancel</Button>
+          <Button onClick={onCancel}>{t("dialog-cancel")}</Button>
           <Button variant="primary" disabled={!leavesPortable(ways, drop)} onClick={() => onConfirm({ remove: drop, confirm, password })}>
-            <KeyRound /> Make a new key
+            <KeyRound /> {t("new-key-title")}
           </Button>
         </>
       }
@@ -75,8 +77,8 @@ function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys
       <div className="flex flex-col gap-3 pb-2">
         {recipients.length > 0 && (
           <div>
-            <p className="pb-1.5">Rebuild these people's ways in? The archive says who they are, but anyone who held its key could have changed that: check each key or certificate.</p>
-            <ul className="flex flex-col gap-2" aria-label="Recipients">
+            <p className="pb-1.5">{t("new-key-recipients")}</p>
+            <ul className="flex flex-col gap-2" aria-label={t("new-key-recipients-list")}>
               {recipients.map((w) => {
                 const contact = contactFor(w, keys);
                 const fingerprint = wayFingerprint(w) ?? contact?.fingerprint;
@@ -85,12 +87,12 @@ function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys
                     <Checkbox
                       checked={keep.includes(w.slot)}
                       onChange={(on) => setKeep((k) => (on ? [...k, w.slot] : k.filter((s) => s !== w.slot)))}
-                      label={contact ? `${wayTitle(w)}, ${contact.own ? "your key" : "your contact"} ${contact.name}` : wayTitle(w)}
+                      label={contact ? t(contact.own ? "new-key-recipient-own" : "new-key-recipient-contact", { way: wayTitle(w), name: contact.name }) : wayTitle(w)}
                     />
                     {fingerprint && <p className="selectable pt-1 pl-6 font-mono text-[12px]">{fingerprint}</p>}
                     <p className="selectable pt-1 pl-6 font-mono text-[11px] break-all text-muted">{w.recipient}</p>
                     {certificateWay(w) && !fingerprint && (
-                      <p className="pt-1 pl-6 text-[12px] text-muted">Only the certificate's subject is known here, as the archive says it: check with its owner before you rebuild it.</p>
+                      <p className="pt-1 pl-6 text-[12px] text-muted">{t("new-key-certificate")}</p>
                     )}
                   </li>
                 );
@@ -103,18 +105,18 @@ function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys
             id="new-key-password"
             value={password}
             onChange={setPassword}
-            hint={`Type its password again, or a new one: the old one can't be read back.${passwords.length > 1 ? ` It has ${passwords.length} passwords; the new key has one.` : ""} Leave it empty to remove the password.`}
+            hint={t("new-key-password-hint", { count: passwords.length })}
           />
         )}
         <ul className="flex flex-col gap-0.5 text-[12px] text-muted">
-          {others.some((w) => w.kind === "recovery-key") && <li>The recovery key is replaced by a new one, shown once: the old one stops working.</li>}
-          {others.some((w) => w.kind === "security-key" && !w.machine_bound) && <li>Each security key needs a touch.</li>}
-          {others.some((w) => w.kind === "security-key" && w.machine_bound) && <li>Windows Hello asks for your face, a fingerprint or its PIN.</li>}
-          {others.some((w) => w.machine_bound && w.kind !== "security-key") && <li>This PC may ask for its PIN.</li>}
+          {others.some((w) => w.kind === "recovery-key") && <li>{t("new-key-recovery-key")}</li>}
+          {others.some((w) => w.kind === "security-key" && !w.machine_bound) && <li>{t("new-key-security-key")}</li>}
+          {others.some((w) => w.kind === "security-key" && w.machine_bound) && <li>{t("new-key-windows-hello")}</li>}
+          {others.some((w) => w.machine_bound && w.kind !== "security-key") && <li>{t("new-key-this-pc")}</li>}
         </ul>
         {!leavesPortable(ways, drop) && (
           <p role="alert" className="text-[12px] text-danger">
-            Keep at least one way in that works on another machine.
+            {t("new-key-keep-portable")}
           </p>
         )}
       </div>
@@ -123,6 +125,7 @@ function NewKeyDialog({ ways, keys, onCancel, onConfirm }: { ways: WayIn[]; keys
 }
 
 export function WhoCanOpenDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+  const t = useT();
   const { keys = [] } = useKeys();
   const windows = startup().platform === "windows";
   // archive.info reports the ways in of an encrypted .bhive it opened: no second read.
@@ -141,10 +144,10 @@ export function WhoCanOpenDialog({ tab, onClose }: { tab: Tab; onClose: () => vo
     let live = true;
     useJobs
       .getState()
-      .track("archive.protection", { archive: tab.path, ...keptWayIn(tab) }, { title: `Reading who can open ${tab.name}`, quiet: true, tab: tab.id })
+      .track("archive.protection", { archive: tab.path, ...keptWayIn(tab) }, { title: t("job-reading-who-can-open", { name: tab.name }), quiet: true, tab: tab.id })
       .then(
         (out) => live && setState(out),
-        (e) => live && setError(describeError(e).message),
+        (e) => live && setError(showError(e)),
       );
     return () => {
       live = false;
@@ -158,12 +161,12 @@ export function WhoCanOpenDialog({ tab, onClose }: { tab: Tab; onClose: () => vo
       const out = await useJobs.getState().track("archive.protect", { archive: tab.path, ...args, ...keptWayIn(tab) }, { title, tab: tab.id });
       const now = { encrypted: true, ways: out.ways, post_quantum: out.post_quantum };
       setState(now);
-      const info = useArchives.getState().tabs.find((t) => t.id === tab.id)?.info;
+      const info = useArchives.getState().tabs.find((x) => x.id === tab.id)?.info;
       if (info) useArchives.getState().update(tab.id, { info: { ...info, protection: now } });
       showRecoveryKey(tab.path, out);
       return true;
     } catch (e) {
-      setError(describeError(e).message);
+      setError(showError(e));
       return false;
     } finally {
       setBusy(false);
@@ -173,18 +176,16 @@ export function WhoCanOpenDialog({ tab, onClose }: { tab: Tab; onClose: () => vo
   const ways = state?.ways ?? [];
   const check = checkProtection(form, password, windows, ways, keys);
   const remove = async (w: WayIn) => {
-    const sure = await ask(`Remove ${wayTitle(w)} from ${tab.name}?
-
-It won't open the archive any more. Someone who opened it before could have kept its key: a new key shuts them out of later versions.`, {
+    const sure = await ask(`${t("who-remove-question", { way: wayTitle(w), name: tab.name })}\n\n${t("who-remove-body")}`, {
       title: "BeeZip",
       kind: "warning",
-      okLabel: "Remove",
-      cancelLabel: "Cancel",
+      okLabel: t("remove"),
+      cancelLabel: t("dialog-cancel"),
     });
-    if (sure) await protect({ remove: [w.slot] }, `Removing a way into ${tab.name}`);
+    if (sure) await protect({ remove: [w.slot] }, t("job-removing-way", { name: tab.name }));
   };
   const add = async () => {
-    if (await protect(addWaysArgs(form, password, windows), `Adding ways into ${tab.name}`)) {
+    if (await protect(addWaysArgs(form, password, windows), t("job-adding-ways", { name: tab.name }))) {
       setAdding(false);
       setPassword("");
       setForm(NO_PROTECTION);
@@ -195,28 +196,28 @@ It won't open the archive any more. Someone who opened it before could have kept
     <Dialog
       open
       onClose={onClose}
-      title={`Who can open ${tab.name}`}
+      title={t("who-title", { name: tab.name })}
       className="w-[44rem]"
       footer={
         <>
-          <Button onClick={() => setNewKey(true)} disabled={!state || busy} title="Seal everything under a new key">
-            <KeyRound /> New key…
+          <Button onClick={() => setNewKey(true)} disabled={!state || busy} title={t("who-new-key-hint")}>
+            <KeyRound /> {t("who-new-key")}
           </Button>
           <span className="flex-1" />
           {adding ? (
             <>
-              <Button onClick={() => setAdding(false)}>Cancel</Button>
+              <Button onClick={() => setAdding(false)}>{t("dialog-cancel")}</Button>
               <Button variant="primary" disabled={busy || check.ways === 0 || !!check.problem} onClick={() => void add()}>
-                <Plus /> Add to the archive
+                <Plus /> {t("who-add-to-archive")}
               </Button>
             </>
           ) : (
             <>
               <Button onClick={() => setAdding(true)} disabled={!state || busy}>
-                <Plus /> Add a way in…
+                <Plus /> {t("who-add-way")}
               </Button>
               <Button variant="primary" onClick={onClose}>
-                Done
+                {t("dialog-done")}
               </Button>
             </>
           )}
@@ -229,10 +230,10 @@ It won't open the archive any more. Someone who opened it before could have kept
             {error}
           </p>
         )}
-        {!state && !error && <p className="text-muted">Reading…</p>}
+        {!state && !error && <p className="text-muted">{t("who-reading")}</p>}
         {state && (
           <>
-            <ul className="flex flex-col divide-y divide-rule rounded-[5px] border border-rule" aria-label="Ways in">
+            <ul className="flex flex-col divide-y divide-rule rounded-[5px] border border-rule" aria-label={t("who-ways")}>
               {ways.map((w) => {
                 const contact = contactFor(w, keys);
                 const fingerprint = wayFingerprint(w);
@@ -243,7 +244,7 @@ It won't open the archive any more. Someone who opened it before could have kept
                     <div className="min-w-0 flex-1">
                       <p>
                         {wayTitle(w)}
-                        {contact && <span className="text-muted"> ({contact.own ? "your key" : "contact"} {contact.name})</span>}
+                        {contact && <span className="text-muted"> {t(contact.own ? "who-your-key" : "who-contact", { name: contact.name })}</span>}
                       </p>
                       {w.recipient && (
                         <p className="selectable truncate font-mono text-[11px] text-muted" title={w.recipient}>
@@ -252,35 +253,41 @@ It won't open the archive any more. Someone who opened it before could have kept
                       )}
                       {fingerprint && <p className="selectable font-mono text-[11px] text-muted">{fingerprint}</p>}
                       <p className="text-[12px] text-muted">
-                        {w.machine_bound ? "Only on this PC. " : ""}
-                        {w.post_quantum ? "Post-quantum." : "Classic: a quantum computer could open it."}
+                        {w.machine_bound ? `${t("who-this-pc-only")} ` : ""}
+                        {t(w.post_quantum ? "who-post-quantum" : "who-classic")}
                       </p>
                     </div>
                     <Button
                       size="sm"
                       variant="danger"
                       disabled={busy || last}
-                      title={last ? "The last way in that works on another machine stays" : undefined}
+                      title={last ? t("who-last-stays") : undefined}
                       onClick={() => void remove(w)}
-                      aria-label={`Remove ${wayTitle(w)}`}
+                      aria-label={t("inputs-remove", { name: wayTitle(w) })}
                     >
-                      <Trash2 /> Remove
+                      <Trash2 /> {t("remove")}
                     </Button>
                   </li>
                 );
               })}
             </ul>
             <p className="text-[12px]">
-              {state.post_quantum ? "Resists quantum computers: every way in is post-quantum." : "Doesn't resist quantum computers: some ways in use classic keys."}
+              {t(state.post_quantum ? "who-resists-quantum" : "who-doesnt-resist-quantum")}
             </p>
-            <p className="text-[12px] text-muted">
-              Removing a way in isn't taking it back: someone who opened the archive before could have kept its key. A new key shuts them out of later versions.
-            </p>
+            <p className="text-[12px] text-muted">{t("who-removing-note")}</p>
           </>
         )}
         {adding && (
           <div className="flex flex-col gap-3 border-t border-rule pt-3">
-            <NewPasswordField id="add-way-password" label="Add a password" value={password} onChange={setPassword} hint="Leave empty to add no password." strength={form.strength} onStrength={(strength) => setForm({ ...form, strength })} />
+            <NewPasswordField
+              id="add-way-password"
+              label={t("who-add-password")}
+              value={password}
+              onChange={setPassword}
+              hint={t("who-add-password-hint")}
+              strength={form.strength}
+              onStrength={(strength) => setForm({ ...form, strength })}
+            />
             <ProtectionFields id="add-way" value={form} onChange={setForm} password={password} existing={ways} />
           </div>
         )}
@@ -295,7 +302,7 @@ It won't open the archive any more. Someone who opened it before could have kept
             const args = { new_key: true, ...(again ? { add_password: again } : {}), ...(confirm.length > 0 ? { confirm } : {}), ...(remove.length > 0 ? { remove } : {}) };
             // The old password or recovery key kept for the tab no longer opens it; the new
             // password does.
-            if (await protect(args, `Making a new key for ${tab.name}`)) useArchives.getState().update(tab.id, { password: again || undefined });
+            if (await protect(args, t("job-new-key", { name: tab.name }))) useArchives.getState().update(tab.id, { password: again || undefined });
           }}
         />
       )}

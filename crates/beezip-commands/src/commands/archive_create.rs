@@ -250,10 +250,12 @@ pub(crate) fn protect_spec(
 /// is asked for a way into an archive that couldn't be written.
 pub(crate) fn output_free(output: &Path, overwrite: bool, split: bool) -> Result<(), CmdError> {
     if !split && !overwrite && std::fs::symlink_metadata(output).is_ok() {
+        let path = output.display().to_string();
         return Err(CmdError::new(
             crate::ErrorCode::Conflict,
-            format!("`{}` already exists", output.display()),
-        ));
+            format!("`{path}` already exists"),
+        )
+        .with_text("error-already-exists", [("path", path.into())]));
     }
     Ok(())
 }

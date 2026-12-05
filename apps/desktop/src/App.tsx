@@ -33,6 +33,7 @@ import type { GuiCommand } from "./lib/engine";
 import { closeFromPalette, foldersCleaned, foldersHere, openTabAsFolder, pickAndOpenAsFolders } from "./lib/folders";
 import { baseName } from "./lib/format";
 import { pickArchives } from "./lib/formats";
+import { t, useT } from "./lib/i18n";
 import { useJobs } from "./lib/jobs";
 import { encryptedBhive } from "./lib/protection";
 import { openRepair } from "./lib/recovery";
@@ -50,7 +51,7 @@ export async function openPaths(paths: string[]) {
   for (const path of paths) {
     try {
       if (await isArchive(path)) useArchives.getState().open(path);
-      else useToasts.getState().push({ tone: "error", title: `${baseName(path)} isn't an archive`, body: "BeeZip can pack it into a new one: drop it on the window." });
+      else useToasts.getState().push({ tone: "error", title: t("app-not-archive", { name: baseName(path) }), body: t("app-not-archive-pack") });
     } catch (e) {
       toastError(e, baseName(path));
     }
@@ -68,7 +69,7 @@ export async function openDialog(d: OpenDialog) {
   if (!path) return;
   try {
     if (!(await isArchive(path))) {
-      useToasts.getState().push({ tone: "error", title: `${baseName(path)} isn't an archive` });
+      useToasts.getState().push({ tone: "error", title: t("app-not-archive", { name: baseName(path) }) });
       return;
     }
     const tab = useArchives.getState().open(path);
@@ -79,7 +80,7 @@ export async function openDialog(d: OpenDialog) {
 }
 
 async function chooseArchives() {
-  await openPaths(await pickArchives("Open archive"));
+  await openPaths(await pickArchives(t("app-open-title")));
 }
 
 // Loaded when first opened: the chart and its dialog stay out of the start-up bundle.
@@ -94,6 +95,7 @@ const SignDialog = lazy(() => import("./features/protection/SignDialog").then((m
 let started = false;
 
 export default function App() {
+  const t = useT();
   const tabs = useArchives((s) => s.tabs);
   const activeId = useArchives((s) => s.active);
   const tab = useMemo(() => activeTab({ tabs, active: activeId }), [tabs, activeId]);
@@ -113,11 +115,11 @@ export default function App() {
   const openSettings = useCallback(() => show({ kind: "settings" }), [show]);
   // The selection, as the toolbar's Extract takes it; everything before the tab's browser is there.
   const extract = useCallback(() => {
-    const t = tabRef.current;
-    if (!t) return;
-    const browser = browserOf(t.id);
+    const current = tabRef.current;
+    if (!current) return;
+    const browser = browserOf(current.id);
     if (browser) browser.extract();
-    else show({ kind: "extract", tab: t.id, entries: [] });
+    else show({ kind: "extract", tab: current.id, entries: [] });
   }, [show]);
 
   // Once per process (StrictMode mounts twice in development).
@@ -153,7 +155,7 @@ export default function App() {
         if (q.cleaned) foldersCleaned(q.cleaned);
         return openPaths(q.paths).then(() => q.dialog && openDialog(q.dialog));
       })
-      .catch((e) => toastError(e, "Opening"));
+      .catch((e) => toastError(e, t("app-opening")));
     return () => {
       void paths.then((f) => f());
       void dialogs.then((f) => f());
@@ -186,12 +188,12 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      const t = tabRef.current;
+      const current = tabRef.current;
       if (key === "k") setPalette(!useUi.getState().palette);
       else if (key === "o") void chooseArchives();
       else if (key === "n") newArchive();
-      else if (key === "e" && t) extract();
-      else if (key === "w" && t) useArchives.getState().close(t.id);
+      else if (key === "e" && current) extract();
+      else if (key === "w" && current) useArchives.getState().close(current.id);
       else if (key === ",") openSettings();
       else return;
       e.preventDefault();
@@ -205,53 +207,61 @@ export default function App() {
   const earlier = tab?.atVersion !== undefined;
   // Archives open as folders on Windows only (docs/M18.md §4).
   const folders = foldersHere();
+  const name = tab?.name ?? "";
   const actions: PaletteAction[] = [
-    { id: "open", label: "Open archive…", hint: "Ctrl+O", run: () => void chooseArchives() },
-    ...(folders ? [{ id: "open-as-folder", label: "Open an archive as a folder…", run: () => void pickAndOpenAsFolders() }] : []),
-    { id: "new", label: "New archive…", hint: "Ctrl+N", run: newArchive },
+    { id: "open", label: t("palette-open"), hint: t("key-ctrl-o"), run: () => void chooseArchives() },
+    ...(folders ? [{ id: "open-as-folder", label: t("palette-open-as-folder"), run: () => void pickAndOpenAsFolders() }] : []),
+    { id: "new", label: t("palette-new"), hint: t("key-ctrl-n"), run: newArchive },
     ...(tab
       ? [
-          { id: "extract", label: `Extract ${tab.name}…`, hint: "Ctrl+E", run: extract },
-          { id: "test", label: `Test ${tab.name}`, run: () => testArchive(tab) },
-          ...(folders && !earlier ? [{ id: "open-folder", label: `Open ${tab.name} as a folder`, run: () => void openTabAsFolder(tab) }] : []),
-          { id: "add-files", label: `Add files to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, false) },
-          { id: "add-folder", label: `Add a folder to ${tab.name}…`, disabled: blocked, run: () => void pickAndAdd(tab, true) },
-          { id: "update", label: `Update ${tab.name} from a folder…`, disabled: blocked, run: () => void pickAndUpdate(tab) },
-          { id: "rename", label: `Rename in ${tab.name}`, hint: "F2", disabled: blocked, run: () => browserOf(tab.id)?.rename() },
-          { id: "delete", label: `Delete selected from ${tab.name}`, hint: "Del", disabled: blocked, run: () => browserOf(tab.id)?.remove() },
-          { id: "convert", label: `Convert ${tab.name}…`, run: () => show({ kind: "convert", tab: tab.id }) },
-          { id: "info", label: `Info on ${tab.name}`, run: () => show({ kind: "info", tab: tab.id }) },
-          { id: "encoding", label: `Name encoding for ${tab.name}…`, run: () => show({ kind: "encoding", tab: tab.id }) },
-          ...(encryptedBhive(tab.info) && !earlier ? [{ id: "protection", label: `Who can open ${tab.name}…`, run: () => show({ kind: "protection", tab: tab.id }) }] : []),
-          ...(tab.info?.format === "bhive" ? [{ id: "sign", label: `Sign ${tab.name}…`, disabled: blocked, run: () => show({ kind: "sign", tab: tab.id }) }] : []),
+          { id: "extract", label: t("palette-extract", { name }), hint: t("key-ctrl-e"), run: extract },
+          { id: "test", label: t("palette-test", { name }), run: () => testArchive(tab) },
+          ...(folders && !earlier ? [{ id: "open-folder", label: t("palette-open-folder", { name }), run: () => void openTabAsFolder(tab) }] : []),
+          { id: "add-files", label: t("palette-add-files", { name }), disabled: blocked, run: () => void pickAndAdd(tab, false) },
+          { id: "add-folder", label: t("palette-add-folder", { name }), disabled: blocked, run: () => void pickAndAdd(tab, true) },
+          { id: "update", label: t("palette-update", { name }), disabled: blocked, run: () => void pickAndUpdate(tab) },
+          { id: "rename", label: t("palette-rename", { name }), hint: t("key-f2"), disabled: blocked, run: () => browserOf(tab.id)?.rename() },
+          { id: "delete", label: t("palette-delete", { name }), hint: t("key-del"), disabled: blocked, run: () => browserOf(tab.id)?.remove() },
+          { id: "convert", label: t("palette-convert", { name }), run: () => show({ kind: "convert", tab: tab.id }) },
+          { id: "info", label: t("palette-info", { name }), run: () => show({ kind: "info", tab: tab.id }) },
+          { id: "encoding", label: t("palette-encoding", { name }), run: () => show({ kind: "encoding", tab: tab.id }) },
+          ...(encryptedBhive(tab.info) && !earlier ? [{ id: "protection", label: t("palette-protection", { name }), run: () => show({ kind: "protection", tab: tab.id }) }] : []),
+          ...(tab.info?.format === "bhive" ? [{ id: "sign", label: t("palette-sign", { name }), disabled: blocked, run: () => show({ kind: "sign", tab: tab.id }) }] : []),
           // A .bhive's recovery data (docs/M17.md §5): added on its own tab, as an edit is.
           ...(tab.info?.format === "bhive" && !earlier
             ? [
-                { id: "recovery-data", label: `Add recovery data to ${tab.name}…`, disabled: blocked, run: () => show({ kind: "recovery-data", tab: tab.id }) },
-                { id: "repair", label: `Repair ${tab.name}…`, run: () => openRepair(tab) },
+                { id: "recovery-data", label: t("palette-recovery-data", { name }), disabled: blocked, run: () => show({ kind: "recovery-data", tab: tab.id }) },
+                { id: "repair", label: t("palette-repair", { name }), run: () => openRepair(tab) },
               ]
             : []),
-          { id: "close", label: `Close ${tab.name}`, hint: "Ctrl+W", run: () => useArchives.getState().close(tab.id) },
+          { id: "close", label: t("palette-close", { name }), hint: t("key-ctrl-w"), run: () => useArchives.getState().close(tab.id) },
         ]
       : []),
-    { id: "bench", label: "Benchmark the codecs…", run: () => show({ kind: "bench", file: tab?.path }) },
-    { id: "settings", label: "Settings…", hint: "Ctrl+,", run: openSettings },
-    ...themeActions(theme, (e) => toastError(e, "Theme")),
-    { id: "about", label: "About BeeZip", run: () => show({ kind: "about" }) },
+    { id: "bench", label: t("palette-bench"), run: () => show({ kind: "bench", file: tab?.path }) },
+    { id: "settings", label: t("palette-settings"), hint: t("key-ctrl-comma"), run: openSettings },
+    ...themeActions(theme, (e) => toastError(e, t("settings-theme"))),
+    { id: "about", label: t("palette-about"), run: () => show({ kind: "about" }) },
   ];
 
   const onCommand = (c: GuiCommand) => {
     if (c.name === "archive.extract" && tab) return extract();
     if (c.name === "archive.create") return newArchive();
     if (c.name === "archive.add" && tab && !blocked) return show({ kind: "add", tab: tab.id, inputs: [], dir: tab.dir });
-    if (c.name === "archive.update" && tab) return blocked ? toastInfo("Update from a folder", blocked) : void pickAndUpdate(tab);
+    if (c.name === "archive.update" && tab) return blocked ? toastInfo(t("app-update-title"), blocked) : void pickAndUpdate(tab);
     // A .bhive's versions, compacting and cutting back an edit cut short are in its info, which
     // asks before it writes; mending from recovery data has a dialog of its own.
     if (c.name === "archive.repair" && tab) return openRepair(tab);
     if ((c.name === "archive.versions" || c.name === "archive.compact") && tab) return show({ kind: "info", tab: tab.id });
     if (c.name === "archive.recovery_data" && tab) {
       if (tab.info?.format === "bhive" && !blocked) return show({ kind: "recovery-data", tab: tab.id });
-      return toastInfo("Add recovery data", tab.info?.format === "bhive" ? (blocked ?? `${tab.name} can't take recovery data now.`) : tab.info ? `Only a .bhive has recovery data; ${tab.name} is a ${tab.info.format}.` : `${tab.name} is still being read.`);
+      return toastInfo(
+        t("app-recovery-data-title"),
+        tab.info?.format === "bhive"
+          ? (blocked ?? t("app-recovery-data-not-now", { name }))
+          : tab.info
+            ? t("app-recovery-data-only-bhive", { name, format: tab.info.format })
+            : t("app-still-reading", { name }),
+      );
     }
     if (c.name === "archive.convert" && tab) return show({ kind: "convert", tab: tab.id });
     if (c.name === "archive.test" && tab) return testArchive(tab);
@@ -267,13 +277,20 @@ export default function App() {
     }
     // As the toolbar offers them: Who can open this for an encrypted .bhive, Sign for any .bhive.
     if ((c.name === "archive.protection" || c.name === "archive.protect") && tab) {
-      if (earlier) return toastInfo("Who can open this", `${tab.name} is an earlier version: change who can open the archive from its own tab.`);
+      if (earlier) return toastInfo(t("app-protection-title"), t("app-protection-earlier", { name }));
       if (encryptedBhive(tab.info)) return show({ kind: "protection", tab: tab.id });
-      return toastInfo("Who can open this", tab.info ? `${tab.name} isn't an encrypted .bhive: it has no ways in to change.` : `${tab.name} is still being read.`);
+      return toastInfo(t("app-protection-title"), tab.info ? t("app-protection-not-encrypted", { name }) : t("app-still-reading", { name }));
     }
     if (c.name === "archive.sign" && tab) {
       if (tab.info?.format === "bhive" && !blocked) return show({ kind: "sign", tab: tab.id });
-      return toastInfo("Sign", tab.info?.format === "bhive" ? (blocked ?? `${tab.name} can't be signed now.`) : tab.info ? `Only a .bhive can be signed; ${tab.name} is a ${tab.info.format}.` : `${tab.name} is still being read.`);
+      return toastInfo(
+        t("app-sign-title"),
+        tab.info?.format === "bhive"
+          ? (blocked ?? t("app-sign-not-now", { name }))
+          : tab.info
+            ? t("app-sign-only-bhive", { name, format: tab.info.format })
+            : t("app-still-reading", { name }),
+      );
     }
     if (c.name.startsWith("keys.") || c.name === "certificates.list") return openSettings();
     if (takesOnlyArchive(c) && tab) {
@@ -286,7 +303,7 @@ export default function App() {
     show({ kind: "form", command: c.name });
   };
 
-  const dialogTab = dialog && "tab" in dialog ? tabs.find((t) => t.id === dialog.tab) : undefined;
+  const dialogTab = dialog && "tab" in dialog ? tabs.find((x) => x.id === dialog.tab) : undefined;
   const formCommand = dialog?.kind === "form" ? commands.find((c) => c.name === dialog.command) : undefined;
 
   return (
@@ -309,11 +326,7 @@ export default function App() {
       {tab && dragging && (
         <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-amber-wash/60">
           <p className="rounded-[8px] border border-amber-fill bg-panel px-5 py-3 text-[15px] font-semibold">
-            {dragging === "entries"
-              ? blocked
-                ? `${tab.name} can't be edited: drop to pack the files into a new archive`
-                : `Drop to add to ${tab.name}`
-              : "Drop an archive to open it, or files to pack them"}
+            {dragging === "entries" ? (blocked ? t("app-drop-cant-edit", { name: tab.name }) : t("app-drop-add", { name: tab.name })) : t("app-drop-open")}
           </p>
         </div>
       )}

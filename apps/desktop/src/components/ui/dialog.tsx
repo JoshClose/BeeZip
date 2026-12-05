@@ -2,6 +2,7 @@ import { Dialog as Radix } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 
 /** A modal dialog: a title, a body, and a row of actions at the bottom. */
 export function Dialog({
@@ -24,6 +25,7 @@ export function Dialog({
   /** Prompts can't be dismissed by clicking outside; they need an answer. */
   dismissable?: boolean;
 }) {
+  const t = useT();
   return (
     <Radix.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Radix.Portal>
@@ -57,7 +59,7 @@ export function Dialog({
               )}
             </div>
             {dismissable && (
-              <Radix.Close className="rounded p-1 text-muted hover:bg-sunken hover:text-ink" aria-label="Close" tabIndex={-1}>
+              <Radix.Close className="rounded p-1 text-muted hover:bg-sunken hover:text-ink" aria-label={t("dialog-close")} tabIndex={-1}>
                 <X className="size-4" />
               </Radix.Close>
             )}

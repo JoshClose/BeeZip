@@ -58,7 +58,8 @@ describe("the jobs panel", () => {
 
   it("shows a log in the list itself, its first lines when it's very long", () => {
     show(job(1, { status: "failed", error: { code: "Corrupt", message: "bad CRC" }, logs: warnings(LOG_SHOWN + 500) }));
-    fireEvent.click(screen.getByRole("button", { name: `Log (${LOG_SHOWN + 500})` }));
+    // Counts are grouped as the language writes them: `Log (1,500)` in English.
+    fireEvent.click(screen.getByRole("button", { name: `Log (${(LOG_SHOWN + 500).toLocaleString("en-GB")})` }));
     const log = screen.getByRole("list", { name: "Job 1: log" });
     // No box of its own to scroll: the jobs list is the one scroller.
     expect(log.className).not.toMatch(/overflow|max-h/);

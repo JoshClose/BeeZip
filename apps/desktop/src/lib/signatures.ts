@@ -2,6 +2,7 @@
 // archive window, the add dialog's "sign again", and the question before extracting an archive
 // that changed after it was signed.
 import type { ArchiveInfoOutput, SignatureAlgorithmName, SignatureReport } from "../gen/commands";
+import { listOf, t } from "./i18n";
 
 /** A signature, as `archive.info` and `archive.test` report it. */
 export type Signature = SignatureReport;
@@ -29,18 +30,9 @@ export function suggestedName(s: Signature): string {
   return s.signer;
 }
 
-export const ALGORITHMS: Record<SignatureAlgorithmName, string> = {
-  "ml-dsa65-ed25519": "BeeZip signing key (ML-DSA-65 and Ed25519)",
-  "rsa-pss": "RSA-PSS",
-  "rsa-pkcs1": "RSA PKCS #1 v1.5",
-  "ecdsa-p256": "ECDSA P-256",
-  "ecdsa-p384": "ECDSA P-384",
-  unknown: "an algorithm BeeZip doesn't know",
-};
-
-/** "a", "a and b", "a, b and c". */
-function names(items: string[]): string {
-  return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+/** A signature's algorithm, as the signatures dialog names it: `algorithm-<id>` in app.ftl. */
+export function algorithmName(id: SignatureAlgorithmName): string {
+  return t(`algorithm-${id}`);
 }
 
 /** The subject of an unknown signer's certificate: shown beside "an unknown signer", never in
@@ -53,16 +45,16 @@ export function unknownSubject(s: Signature): string | undefined {
 export function signerPhrase(s: Signature): string {
   switch (s.trust) {
     case "yours":
-      return `${s.signer} (you)`;
+      return t("signer-you", { name: s.signer });
     case "contact":
     case "trusted":
       return s.signer;
     case "expired":
-      return `${s.signer}, whose certificate has expired`;
+      return t("signer-expired", { name: s.signer });
     case "revoked":
-      return `${s.signer}, whose certificate was revoked`;
+      return t("signer-revoked", { name: s.signer });
     default:
-      return "an unknown signer";
+      return t("signer-unknown");
   }
 }
 
@@ -75,13 +67,14 @@ export type SignatureSummary = {
 export function summarize(sigs: Signature[]): SignatureSummary | undefined {
   if (sigs.length === 0) return undefined;
   const changed = sigs.filter((s) => s.status === "changed");
-  if (changed.length > 0) return { tone: "bad", text: "Changed after it was signed" };
+  if (changed.length > 0) return { tone: "bad", text: t("signatures-changed") };
   const valid = sigs.filter((s) => s.status === "valid");
-  if (valid.length === 0) return { tone: "warn", text: sigs.length === 1 ? "Signed, but the signature couldn't be checked" : "Signed, but the signatures couldn't be checked" };
+  if (valid.length === 0) return { tone: "warn", text: t("signatures-unchecked", { count: sigs.length }) };
   const known = valid.filter((s) => s.trust === "yours" || s.trust === "contact" || s.trust === "trusted");
   const tone = known.length === valid.length ? "good" : "warn";
   const unchecked = sigs.length - valid.length;
-  const text = `Signed by ${names(valid.map(signerPhrase))}${unchecked > 0 ? `; ${unchecked} more couldn't be checked` : ""}`;
+  const signers = listOf(valid.map(signerPhrase));
+  const text = unchecked > 0 ? t("signatures-signed-by-unchecked", { signers, count: unchecked }) : t("signatures-signed-by", { signers });
   return { tone, text };
 }
 
@@ -100,9 +93,6 @@ export function ownSigners(sigs: Signature[]): string[] {
  * archive: BeeZip offers to sign again when the signer's key is here. */
 export function dropsSignatures(sigs: Signature[]): string {
   if (sigs.length === 0) return "";
-  const which = sigs.length === 1 ? "Its signature is" : `Its ${sigs.length} signatures are`;
   const own = ownSigners(sigs);
-  return own.length > 0
-    ? `${which} dropped too. BeeZip then offers to sign it again with your key ${names(own)}.`
-    : `${which} dropped too: only ${sigs.length === 1 ? "its signer" : "its signers"} can sign it again.`;
+  return own.length > 0 ? t("signatures-dropped-own", { count: sigs.length, keys: listOf(own) }) : t("signatures-dropped", { count: sigs.length });
 }

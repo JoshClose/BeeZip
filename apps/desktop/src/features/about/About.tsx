@@ -6,43 +6,50 @@ import { Dialog } from "../../components/ui/dialog";
 import type { AppVersionOutput } from "../../gen/commands";
 import { run } from "../../lib/engine";
 import { useFormats } from "../../lib/formats";
+import { t, useT } from "../../lib/i18n";
 import { startup } from "../../lib/startup";
 import { useUpdate } from "../../lib/updates";
 
 function yes(v: boolean) {
-  return v ? "Yes" : "";
+  return v ? t("info-yes") : "";
 }
 
 // The notices are some 400 KB: a chunk of their own, loaded when the page opens (docs/M6.md §9.1).
+// They stay in English, as their licenses are written.
 function Notices() {
+  const t = useT();
   const [text, setText] = useState<string>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     import("../../../../../THIRD_PARTY_NOTICES.md?raw").then(
       (m) => setText(m.default),
-      () => setText("The notices couldn't be loaded. THIRD_PARTY_NOTICES.md is next to BeeZip.exe."),
+      () => setFailed(true),
     );
   }, []);
   return (
-    <pre className="selectable max-h-72 overflow-auto rounded-[5px] bg-sunken p-3 font-mono text-[11.5px] whitespace-pre-wrap">{text ?? "Loading…"}</pre>
+    <pre className="selectable max-h-72 overflow-auto rounded-[5px] bg-sunken p-3 font-mono text-[11.5px] whitespace-pre-wrap">
+      {failed ? t("about-notices-failed") : (text ?? t("about-loading"))}
+    </pre>
   );
 }
 
 /** "Check for updates": asks GitHub now, whatever the setting and the day (docs/M6.md §8.2). The
  * Store copy says who updates it instead (docs/M12.md §3.3). */
 function UpdateCheck() {
+  const t = useT();
   const checked = useUpdate((s) => s.checked);
   const checking = useUpdate((s) => s.checking);
   const error = useUpdate((s) => s.error);
   const check = useUpdate((s) => s.check);
   const [asked, setAsked] = useState(false);
   let answer = "";
-  if (checking) answer = "Checking…";
+  if (checking) answer = t("about-checking");
   else if (asked && error) answer = error;
-  else if (asked && checked?.status === "up_to_date") answer = `BeeZip ${checked.version} is the newest version.`;
+  else if (asked && checked?.status === "up_to_date") answer = t("about-up-to-date", { version: checked.version });
   else if (asked && checked?.status === "available")
-    answer = `BeeZip ${checked.version} is available: the banner below the tabs ${checked.download_url ? "downloads" : "installs"} it.`;
+    answer = t(checked.download_url ? "about-available-download" : "about-available-install", { version: checked.version });
   else if (asked && checked?.status === "off") answer = checked.reason;
-  if (startup().store) return <p className="text-muted">The Microsoft Store keeps this copy of BeeZip up to date.</p>;
+  if (startup().store) return <p className="text-muted">{t("about-store")}</p>;
   return (
     <div className="flex items-center gap-3">
       <Button
@@ -53,9 +60,9 @@ function UpdateCheck() {
           void check(true);
         }}
       >
-        Check for updates
+        {t("about-check")}
       </Button>
-      <span role="status" aria-label="Update check" className="text-muted">
+      <span role="status" aria-label={t("about-update-check")} className="text-muted">
         {answer}
       </span>
     </div>
@@ -63,6 +70,7 @@ function UpdateCheck() {
 }
 
 export function About({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const [version, setVersion] = useState<AppVersionOutput>();
   const formats = useFormats();
   useEffect(() => {
@@ -70,29 +78,26 @@ export function About({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <Dialog open onClose={onClose} title="About BeeZip" className="w-[46rem]" footer={<Button onClick={onClose}>Close</Button>}>
+    <Dialog open onClose={onClose} title={t("about-title")} className="w-[46rem]" footer={<Button onClick={onClose}>{t("dialog-close")}</Button>}>
       <div className="flex flex-col gap-4 pb-2">
         <p>
-          {version ? (
-            <>
-              BeeZip {version.version}, {version.platform}, {version.profile} build
-              {version.commit ? `, commit ${version.commit.slice(0, 12)}` : ""}.
-            </>
-          ) : (
-            "BeeZip"
-          )}{" "}
-          Licensed under MIT or Apache-2.0, at your choice.
+          {version
+            ? version.commit
+              ? t("about-version-commit", { version: version.version, platform: version.platform, profile: version.profile, commit: version.commit.slice(0, 12) })
+              : t("about-version", { version: version.version, platform: version.platform, profile: version.profile })
+            : "BeeZip"}{" "}
+          {t("about-license")}
         </p>
         <UpdateCheck />
         <section>
-          <h3 className="mb-1.5 font-semibold">Formats</h3>
+          <h3 className="mb-1.5 font-semibold">{t("about-formats")}</h3>
           <table className="w-full text-left">
             <thead className="text-[12px] text-muted">
               <tr>
-                <th className="py-1 font-normal">Format</th>
-                <th className="font-normal">Read</th>
-                <th className="font-normal">Create</th>
-                <th className="font-normal">Encrypt</th>
+                <th className="py-1 font-normal">{t("info-format")}</th>
+                <th className="font-normal">{t("about-read")}</th>
+                <th className="font-normal">{t("create")}</th>
+                <th className="font-normal">{t("about-encrypt")}</th>
               </tr>
             </thead>
             <tbody>
@@ -107,14 +112,11 @@ export function About({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
           {formats && (
-            <p className="mt-1.5 text-muted">
-              Codecs: {formats.codecs.map((c) => c.name).join(", ")}. Every format can be split into volumes
-              (&ldquo;a.zip.001&rdquo;&hellip;), and a split archive opens from any of its parts.
-            </p>
+            <p className="mt-1.5 text-muted">{t("about-codecs", { codecs: formats.codecs.map((c) => c.name).join(", ") })}</p>
           )}
         </section>
         <section>
-          <h3 className="mb-1.5 font-semibold">Third-party notices</h3>
+          <h3 className="mb-1.5 font-semibold">{t("about-notices")}</h3>
           <Notices />
         </section>
       </div>

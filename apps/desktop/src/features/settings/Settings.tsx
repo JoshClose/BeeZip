@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import type { CodecName, FormatsListOutput, LevelRange, MarkOfTheWeb, OverwritePolicy, SettingsGetOutput } from "../../gen/commands";
-import { NAME_ENCODINGS } from "../../lib/encodings";
+import { nameEncodings } from "../../lib/encodings";
 import { useFormats } from "../../lib/formats";
 import { ENGLISH, LANGUAGES, listOf, PSEUDO, setLanguage, t, useLanguage, useT } from "../../lib/i18n";
 import { amountOptions, configuredRecoveryData } from "../../lib/recovery";
@@ -16,7 +16,7 @@ import { chooseTheme, errorMessage, loadSettings, saveSettings, THEMES, useTheme
 import { startup } from "../../lib/startup";
 import { toastError } from "../../lib/toasts";
 import { ExplorerSettings } from "./ExplorerSettings";
-import { EDIT_OVERWRITE } from "../edit/AddDialog";
+import { editOverwriteOptions } from "../edit/AddDialog";
 import { DefaultAppSettings } from "./DefaultAppSettings";
 import { CheckSetting, ChoiceSetting, LevelSetting, NumberSetting, PathsSetting, Section, Segmented, Setting } from "./fields";
 import { KeysSettings } from "./KeysSettings";
@@ -258,7 +258,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               hint={t("settings-names-hint")}
               error={errors["names.encoding"]}
             >
-              <ChoiceSetting id="names-encoding" value={s.names.encoding} options={NAME_ENCODINGS} onCommit={(v) => save("names.encoding", v)} />
+              <ChoiceSetting id="names-encoding" value={s.names.encoding} options={nameEncodings()} onCommit={(v) => save("names.encoding", v)} />
             </Setting>
             <Setting label={t("settings-threads")} htmlFor="extract-threads" hint={t("settings-extract-threads-hint")} error={errors["extract.threads"]}>
               <NumberSetting id="extract-threads" value={s.extract.threads} placeholder="0" onCommit={(v) => save("extract.threads", v)} />
@@ -267,7 +267,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <Section title={t("settings-editing")} description={t("settings-editing-description")}>
             <Setting label={t("settings-edit-overwrite")} htmlFor="edit-overwrite" error={errors["edit.overwrite"]}>
-              <ChoiceSetting id="edit-overwrite" value={s.edit.overwrite} options={EDIT_OVERWRITE} onCommit={(v) => save("edit.overwrite", v)} />
+              <ChoiceSetting id="edit-overwrite" value={s.edit.overwrite} options={editOverwriteOptions()} onCommit={(v) => save("edit.overwrite", v)} />
             </Setting>
           </Section>
 

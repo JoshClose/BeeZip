@@ -10,6 +10,7 @@ import { Field, Input, Select, Textarea } from "../../components/ui/input";
 import type { CommandName, FolderCloseInput } from "../../gen/commands";
 import type { GuiCommand, JsonSchema } from "../../lib/engine";
 import { closeAndSay } from "../../lib/folders";
+import { useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { toastError } from "../../lib/toasts";
 import { CopyAsCli } from "../cli/CopyAsCli";
@@ -115,6 +116,7 @@ export function missing(fields: FormField[], values: FormValues): string[] {
 }
 
 export function FormDialog({ command, defaults, onClose }: { command: GuiCommand; defaults: FormValues; onClose: () => void }) {
+  const t = useT();
   const track = useJobs((s) => s.track);
   const fields = useMemo(() => fieldsFromSchema(command.input_schema), [command]);
   const [values, setValues] = useState<FormValues>(() => {
@@ -144,15 +146,15 @@ export function FormDialog({ command, defaults, onClose }: { command: GuiCommand
       footer={
         <>
           {command.cli !== null && <CopyAsCli command={command.name} args={args} disabled={blank.length > 0} />}
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={runIt} disabled={blank.length > 0}>
-            <Play /> Run
+            <Play /> {t("run")}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
-        {fields.length === 0 && <p className="text-muted">This command takes no arguments.</p>}
+        {fields.length === 0 && <p className="text-muted">{t("form-no-arguments")}</p>}
         {fields.map((f) => {
           const id = `field-${f.name}`;
           const label = f.required ? `${f.name} *` : f.name;
@@ -161,7 +163,7 @@ export function FormDialog({ command, defaults, onClose }: { command: GuiCommand
             return (
               <Field key={f.name} label={f.name} hint={f.description}>
                 <div className="pt-1">
-                  <Checkbox checked={value === true} onChange={(c) => set(f.name, c)} label="Yes" />
+                  <Checkbox checked={value === true} onChange={(c) => set(f.name, c)} label={t("info-yes")} />
                 </div>
               </Field>
             );
@@ -169,7 +171,7 @@ export function FormDialog({ command, defaults, onClose }: { command: GuiCommand
             <Field key={f.name} label={label} htmlFor={id} hint={f.description}>
               {f.kind === "enum" ? (
                 <Select id={id} value={String(value ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-56">
-                  <option value="">{f.required ? "Choose…" : "Default"}</option>
+                  <option value="">{t(f.required ? "form-choose" : "form-default")}</option>
                   {f.options.map((o) => (
                     <option key={o} value={o}>
                       {o}
@@ -177,7 +179,7 @@ export function FormDialog({ command, defaults, onClose }: { command: GuiCommand
                   ))}
                 </Select>
               ) : f.kind === "list" ? (
-                <Textarea id={id} rows={2} value={String(value ?? "")} onChange={(e) => set(f.name, e.target.value)} placeholder="One per line" />
+                <Textarea id={id} rows={2} value={String(value ?? "")} onChange={(e) => set(f.name, e.target.value)} placeholder={t("form-one-per-line")} />
               ) : (
                 <Input
                   id={id}

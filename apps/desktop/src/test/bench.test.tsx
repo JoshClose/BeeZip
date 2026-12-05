@@ -130,7 +130,8 @@ describe("the benchmark dialog", () => {
     const user = userEvent.setup();
     render(<BenchDialog onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: /run/i }));
-    expect(await screen.findByText("NotFound: reading C:\\gone.bin: not found")).toBeInTheDocument();
+    // The error's code stays off the screen (docs/M19.md §3.3).
+    expect(await screen.findByText("reading C:\\gone.bin: not found")).toBeInTheDocument();
   });
 });
 

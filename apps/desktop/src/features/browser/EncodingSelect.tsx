@@ -5,11 +5,13 @@ import { Dialog } from "../../components/ui/dialog";
 import { Field, Select } from "../../components/ui/input";
 import type { NameEncoding } from "../../gen/commands";
 import { type Tab, useArchives } from "../../lib/archives";
-import { NAME_ENCODINGS } from "../../lib/encodings";
+import { nameEncodings } from "../../lib/encodings";
+import { t, useT } from "../../lib/i18n";
 
 const DEFAULT = "";
 
 export function EncodingSelect({ tab, id }: { tab: Tab; id: string }) {
+  const t = useT();
   const setEncoding = useArchives((s) => s.setEncoding);
   return (
     <Select
@@ -18,8 +20,8 @@ export function EncodingSelect({ tab, id }: { tab: Tab; id: string }) {
       value={tab.encoding ?? DEFAULT}
       onChange={(e) => setEncoding(tab.id, e.target.value === DEFAULT ? undefined : (e.target.value as NameEncoding))}
     >
-      <option value={DEFAULT}>As in the settings</option>
-      {NAME_ENCODINGS.map((o) => (
+      <option value={DEFAULT}>{t("encoding-as-settings")}</option>
+      {nameEncodings().map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}
         </option>
@@ -28,23 +30,26 @@ export function EncodingSelect({ tab, id }: { tab: Tab; id: string }) {
   );
 }
 
-export const ENCODING_HINT =
-  "For names an archive stores as bytes: zips without the UTF-8 flag, and tars. Choose another if the names look wrong.";
+/** The hint under a tab's encoding, in the language shown. */
+export function encodingHint(): string {
+  return t("encoding-hint");
+}
 
 export function EncodingDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+  const t = useT();
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Name encoding for ${tab.name}`}
+      title={t("encoding-title", { name: tab.name })}
       className="w-[32rem]"
       footer={
         <Button variant="primary" onClick={onClose}>
-          Done
+          {t("dialog-done")}
         </Button>
       }
     >
-      <Field label="Read the names as" htmlFor="tab-encoding" hint={ENCODING_HINT}>
+      <Field label={t("encoding-read-as")} htmlFor="tab-encoding" hint={encodingHint()}>
         <EncodingSelect tab={tab} id="tab-encoding" />
       </Field>
     </Dialog>

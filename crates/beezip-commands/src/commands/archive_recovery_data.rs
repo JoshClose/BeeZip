@@ -244,10 +244,21 @@ pub(crate) fn verdict(c: &RecoveryDataCheck, archive: &Path) -> String {
     }
 }
 
+/// What an error said before the recovery data's words were added to it, for their phrase
+/// (docs/M19.md §3.3): its own phrase when it has one, else its message without its full stop.
+fn said_before(err: &CmdError) -> Value {
+    err.text.as_ref().map_or_else(
+        || Value::String(err.message.trim_end_matches(['.', ' ']).to_owned()),
+        |t| serde_json::to_value(t).unwrap_or_default(),
+    )
+}
+
 /// A `Corrupt` error about `archive` ended with the recovery data's [`verdict`], and carrying it
-/// as `details.recovery_data`.
+/// as `details.recovery_data`. The app's phrase for it is one of `error-recovery-…`, with what
+/// the error said before as `$error`.
 pub(crate) fn checked(err: CmdError, c: &RecoveryDataCheck, archive: &Path) -> CmdError {
-    CmdError {
+    let error = ("error", said_before(&err));
+    let grown = CmdError {
         message: format!(
             "{}. {}",
             err.message.trim_end_matches(['.', ' ']),
@@ -258,9 +269,26 @@ pub(crate) fn checked(err: CmdError, c: &RecoveryDataCheck, archive: &Path) -> C
             "recovery_data",
             serde_json::to_value(c).unwrap_or_default(),
         ),
-        // The message grew: a phrase the app had for it would leave that out.
         text: None,
         ..err
+    };
+    if !c.damaged {
+        return grown.with_text("error-recovery-no-damage", [error]);
+    }
+    let places = ("places", Value::from(c.blocks));
+    let size = ("size", Value::from(human_size(c.bytes)));
+    let command = ("command", Value::from(repair_command(archive)));
+    let most = ("most", Value::from(c.info.places));
+    let run = ("run", Value::from(human_size(c.info.run)));
+    match (c.mendable, c.bytes == 0) {
+        (true, false) => grown.with_text("error-recovery-mends", [error, places, size, command]),
+        (true, true) => grown.with_text("error-recovery-mends-itself", [error, places, command]),
+        (false, false) => {
+            grown.with_text("error-recovery-too-much", [error, places, size, most, run])
+        }
+        (false, true) => {
+            grown.with_text("error-recovery-too-much-itself", [error, places, most, run])
+        }
     }
 }
 
@@ -303,17 +331,21 @@ pub(crate) fn hint(command: &str, args: &Value, err: CmdError) -> CmdError {
         return err;
     };
     let info = serde_json::to_value(RecoveryDataInfo::from(&info)).unwrap_or_default();
+    let error = said_before(&err);
+    let command = repair_command(given);
     CmdError {
         message: format!(
-            "{}. The archive has recovery data, which may mend it: {}",
+            "{}. The archive has recovery data, which may mend it: {command}",
             err.message.trim_end_matches(['.', ' ']),
-            repair_command(given)
         ),
         details: with_detail(err.details, "recovery_data_info", info),
-        // The message grew: a phrase the app had for it would leave that out.
         text: None,
         ..err
     }
+    .with_text(
+        "error-recovery-may-mend",
+        [("error", error), ("command", Value::from(command))],
+    )
 }
 
 pub struct ArchiveRecoveryData;
@@ -495,6 +527,45 @@ mod tests {
             "damaged in 1 place of the recovery data itself"
         );
         assert!(way_out(&lost, Path::new("a.bhive")).ends_with("so it can't mend it"));
+    }
+
+    /// The app's phrase for a checked error carries what the error said before: its own phrase
+    /// when it had one.
+    #[test]
+    fn checked_errors_have_a_phrase() {
+        let check = RecoveryDataCheck {
+            info: info(1),
+            damaged: true,
+            mendable: true,
+            blocks: 2,
+            bytes: 480 << 10,
+            unmendable_parts: 0,
+        };
+        let err = checked(
+            CmdError::new(ErrorCode::Corrupt, "bad."),
+            &check,
+            Path::new("a.bhive"),
+        );
+        assert!(err.message.starts_with("bad. It is damaged in 2 places"));
+        let text = err.text.expect("a phrase");
+        assert_eq!(text.id, "error-recovery-mends");
+        assert_eq!(text.args["error"], "bad");
+        assert_eq!(text.args["places"], 2);
+        assert_eq!(text.args["size"], "480.0 KiB");
+        assert_eq!(text.args["command"], "`beezip repair a.bhive`");
+
+        let own = CmdError::new(ErrorCode::Corrupt, "1 damaged entry (x)")
+            .with_text("error-test-damaged", [("count", Value::from(1))]);
+        let fine = RecoveryDataCheck {
+            damaged: false,
+            ..check
+        };
+        let text = checked(own, &fine, Path::new("a.bhive"))
+            .text
+            .expect("a phrase");
+        assert_eq!(text.id, "error-recovery-no-damage");
+        assert_eq!(text.args["error"]["id"], "error-test-damaged");
+        assert_eq!(text.args["error"]["args"]["count"], 1);
     }
 
     #[test]

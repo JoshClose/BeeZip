@@ -84,8 +84,9 @@ pub struct CmdError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 pub struct Text {
     pub id: String,
-    /// `{ $name }` → its value: text or a number.
-    #[ts(type = "Record<string, string | number>")]
+    /// `{ $name }` → its value: text, a number, or another phrase (an error's own, which the
+    /// recovery data's words add to), which the app shows in its place.
+    #[ts(type = "Record<string, string | number | Text>")]
     pub args: std::collections::BTreeMap<String, serde_json::Value>,
 }
 

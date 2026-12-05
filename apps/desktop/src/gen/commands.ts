@@ -3220,9 +3220,10 @@ export type Surfaces = { cli: boolean, gui: boolean, mcp: boolean, };
  */
 export type Text = { id: string,
 /**
- * `{ $name }` → its value: text or a number.
+ * `{ $name }` → its value: text, a number, or another phrase (an error's own, which the
+ * recovery data's words add to), which the app shows in its place.
  */
-args: Record<string, string | number>, };
+args: Record<string, string | number | Text>, };
 
 /**
  * How `entry.read` returns data.

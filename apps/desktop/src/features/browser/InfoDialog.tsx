@@ -6,9 +6,10 @@ import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import type { ArchiveInfoOutput, CmdError } from "../../gen/commands";
 import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
-import { describeError, formatSize } from "../../lib/format";
+import { formatSize, showError } from "../../lib/format";
+import { formatNumber, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
-import { ENCODING_HINT, EncodingSelect } from "./EncodingSelect";
+import { EncodingSelect, encodingHint } from "./EncodingSelect";
 import { RecoveryDataValue } from "../recovery/RecoveryData";
 import { CutShort, hasHistory, versionOf, Versions } from "./Versions";
 
@@ -22,6 +23,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+  const t = useT();
   const update = useArchives((s) => s.update);
   // What this dialog fetched, for the encoding it was fetched with: choosing another reads the
   // archive's comment again.
@@ -35,7 +37,7 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
     setError(undefined);
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
       .then(
         (i) => {
           if (!live) return;
@@ -47,48 +49,41 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
     return () => {
       live = false;
     };
-  }, [info, encoding, tab, update]);
+  }, [info, encoding, tab, update, t]);
 
-  const encryption = { none: "None", some: "Some entries", all: "Every entry" };
   return (
-    <Dialog open onClose={onClose} title={tab.name} description={tab.path} className="w-[38rem]" footer={<Button onClick={onClose}>Close</Button>}>
-      {error && <p className="selectable text-danger">{`${describeError(error).code}: ${describeError(error).message}`}</p>}
-      {!info && !error && <p className="text-muted">Reading…</p>}
+    <Dialog open onClose={onClose} title={tab.name} description={tab.path} className="w-[38rem]" footer={<Button onClick={onClose}>{t("dialog-close")}</Button>}>
+      {error && <p className="selectable text-danger">{showError(error)}</p>}
+      {!info && !error && <p className="text-muted">{t("info-reading")}</p>}
       {info?.history && <CutShort tab={tab} history={info.history} onRepair={onClose} />}
       {info && (
         <dl className="pb-2">
-          <Row label="Format">{info.chain}</Row>
+          <Row label={t("info-format")}>{info.chain}</Row>
           {info.history && info.history.versions > 1 && (
-            <Row label="Version">
+            <Row label={t("info-version")}>
               {versionOf(info.history)}
-              {tab.atVersion !== undefined && <span className="text-muted">, read-only</span>}
+              {tab.atVersion !== undefined && <span className="text-muted">{t("info-read-only")}</span>}
             </Row>
           )}
-          {info.levels.length > 1 && <Row label="Levels">{info.levels.join(" › ")}</Row>}
+          {info.levels.length > 1 && <Row label={t("info-levels")}>{info.levels.join(" › ")}</Row>}
           {info.properties.map((p) => (
             <Row key={`${p.level}.${p.name}`} label={p.name}>
               {p.value}
               {info.levels.length > 1 && <span className="text-muted"> ({p.level})</span>}
             </Row>
           ))}
-          <Row label="Entries">
-            {info.entries.toLocaleString()}: {info.files.toLocaleString()} files, {info.dirs.toLocaleString()} folders, {info.links.toLocaleString()} links
+          <Row label={t("info-entries")}>{t("info-entries-value", { entries: info.entries, files: info.files, dirs: info.dirs, links: info.links })}</Row>
+          <Row label={t("info-size")}>
+            {t("info-size-value", { size: formatSize(info.size), packed: formatSize(info.packed_size), ratio: formatNumber(info.ratio, { style: "percent", maximumFractionDigits: 0 }) })}
           </Row>
-          <Row label="Size">
-            {formatSize(info.size)} in {formatSize(info.packed_size)} ({Math.round(info.ratio * 100)}%)
+          {info.methods.length > 0 && <Row label={t("info-methods")}>{info.methods.join(", ")}</Row>}
+          <Row label={t("info-encryption")}>{t(`info-encryption-${info.encryption}`, { names: info.encrypted_headers ? "yes" : "no" })}</Row>
+          <Row label={t("info-solid")}>
+            {info.solid_blocks !== null ? t("info-solid-blocks", { solid: info.solid ? "yes" : "no", count: info.solid_blocks }) : t(info.solid ? "info-yes" : "info-no")}
           </Row>
-          {info.methods.length > 0 && <Row label="Methods">{info.methods.join(", ")}</Row>}
-          <Row label="Encryption">
-            {encryption[info.encryption]}
-            {info.encrypted_headers ? ", names included" : ""}
-          </Row>
-          <Row label="Solid">
-            {info.solid ? "Yes" : "No"}
-            {info.solid_blocks !== null ? ` (${info.solid_blocks} blocks)` : ""}
-          </Row>
-          {info.sfx && <Row label="Self-extracting">Yes</Row>}
+          {info.sfx && <Row label={t("info-sfx")}>{t("info-yes")}</Row>}
           {info.volumes.length > 1 && (
-            <Row label="Volumes">
+            <Row label={t("info-volumes")}>
               <ul>
                 {info.volumes.map((v) => (
                   <li key={v}>{v}</li>
@@ -96,20 +91,20 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
               </ul>
             </Row>
           )}
-          {info.locked && <Row label="Locked">Yes, against changes</Row>}
-          {info.recovery_record && <Row label="Recovery record">Yes</Row>}
+          {info.locked && <Row label={t("info-locked")}>{t("info-locked-value")}</Row>}
+          {info.recovery_record && <Row label={t("info-recovery-record")}>{t("info-yes")}</Row>}
           {info.format === "bhive" && (
-            <Row label="Recovery data">
+            <Row label={t("settings-recovery")}>
               <RecoveryDataValue tab={tab} info={info.recovery_data ?? undefined} onLeave={onClose} />
             </Row>
           )}
           {info.comment && (
-            <Row label="Comment">
+            <Row label={t("info-comment")}>
               <pre className="font-sans whitespace-pre-wrap">{info.comment}</pre>
             </Row>
           )}
           {info.notes.map((n) => (
-            <Row key={n} label="Note">
+            <Row key={n} label={t("info-note")}>
               {n}
             </Row>
           ))}
@@ -118,11 +113,11 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
       {info && hasHistory(info.history) && <Versions tab={tab} history={info.history} onLeave={onClose} />}
       <div className="grid grid-cols-[10rem_1fr] gap-3 border-t border-rule pt-2 pb-1">
         <label htmlFor="info-encoding" className="pt-1.5 text-muted">
-          Name encoding
+          {t("settings-names")}
         </label>
         <div className="flex min-w-0 flex-col gap-1">
           <EncodingSelect tab={tab} id="info-encoding" />
-          <p className="text-[12px] text-muted">{ENCODING_HINT}</p>
+          <p className="text-[12px] text-muted">{encodingHint()}</p>
         </div>
       </div>
     </Dialog>

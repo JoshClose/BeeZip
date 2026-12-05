@@ -11,7 +11,8 @@ import { Field, Select } from "../../components/ui/input";
 import type { ArchiveRecoveryDataInput, ArchiveRecoveryDataOutput, RecoveryDataInfo } from "../../gen/commands";
 import type { Tab } from "../../lib/archives";
 import { editBlocked, relistFile } from "../../lib/edit";
-import { describeError, formatSize } from "../../lib/format";
+import { describeError, formatSize, showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { AMOUNTS, amountLabel, lastRecoveryData, mendsLine, recoveryLine, SUGGESTED, uncoveredLine } from "../../lib/recovery";
 import { toastInfo } from "../../lib/toasts";
@@ -22,13 +23,13 @@ import { WhyDisabled } from "../create/CreateDialog";
 
 /** "Remove the recovery data from a.bhive?", in Windows' own dialog. */
 export function removeQuestion(name: string): string {
-  return `Remove the recovery data from ${name}?\n\nBeeZip writes the archive again without it, as compacting does. Repair can't mend damage to it afterwards.`;
+  return `${t("recovery-remove-question", { name })}\n\n${t("recovery-remove-body")}`;
 }
 
 /** Removes the tab's recovery data once the person agrees: compacting without it, for an archive
  * with no earlier versions to drop (docs/M17.md decision 5). */
 export async function removeRecoveryData(tab: Tab): Promise<void> {
-  const sure = await ask(removeQuestion(tab.name), { title: "BeeZip", kind: "warning", okLabel: "Remove", cancelLabel: "Cancel" });
+  const sure = await ask(removeQuestion(tab.name), { title: "BeeZip", kind: "warning", okLabel: t("remove"), cancelLabel: t("dialog-cancel") });
   if (sure) await compact(tab, 0, "off");
 }
 
@@ -36,6 +37,7 @@ export async function removeRecoveryData(tab: Tab): Promise<void> {
  * data… when it has none or misses the last edit. Remove… takes it out of an archive whose
  * Compact… isn't there, with no earlier versions. An earlier version's tab only shows it. */
 export function RecoveryDataValue({ tab, info, onLeave }: { tab: Tab; info: RecoveryDataInfo | undefined; onLeave: () => void }) {
+  const t = useT();
   const show = useUi((s) => s.show);
   const own = tab.atVersion === undefined;
   const blocked = editBlocked(tab);
@@ -43,18 +45,18 @@ export function RecoveryDataValue({ tab, info, onLeave }: { tab: Tab; info: Reco
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <p>{info ? recoveryLine(info) : "None"}</p>
+        <p>{info ? recoveryLine(info) : t("recovery-none")}</p>
         {uncovered && <p className="text-[12px] text-muted">{uncovered}</p>}
       </div>
       {own && (!info || uncovered) && (
         <span title={blocked} className="inline-flex shrink-0">
           <Button size="sm" disabled={!!blocked} onClick={() => show({ kind: "recovery-data", tab: tab.id })}>
-            <LifeBuoy /> Add recovery data…
+            <LifeBuoy /> {t("recovery-add-button")}
           </Button>
         </span>
       )}
       {own && info && !hasHistory(tab.info?.history) && (
-        <span title={blocked ?? "Write the archive again without its recovery data"} className="inline-flex shrink-0">
+        <span title={blocked ?? t("recovery-remove-hint")} className="inline-flex shrink-0">
           <Button
             size="sm"
             disabled={!!blocked}
@@ -63,7 +65,7 @@ export function RecoveryDataValue({ tab, info, onLeave }: { tab: Tab; info: Reco
               void removeRecoveryData(tab);
             }}
           >
-            <Trash2 /> Remove…
+            <Trash2 /> {t("recovery-remove-button")}
           </Button>
         </span>
       )}
@@ -89,12 +91,13 @@ export function startingAmount(info: RecoveryDataInfo | undefined): string {
 /** What adding it did, for the toast: "It mends up to 128 damaged places, or 31.2 MiB in a
  * row; 1.2 GiB → 1.3 GiB." */
 export function addedText(out: ArchiveRecoveryDataOutput): string {
-  return `It ${mendsLine(out.recovery_data)}; ${formatSize(out.bytes_before)} → ${formatSize(out.bytes_after)}.`;
+  return t("recovery-added-text", { mends: mendsLine(out.recovery_data), before: formatSize(out.bytes_before), after: formatSize(out.bytes_after) });
 }
 
 /** Add recovery data…: the amount, then `archive.recovery_data` as a job. The archive's tabs
  * list again afterwards, so its info shows the new recovery data. */
 export function AddRecoveryDataDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+  const t = useT();
   const current = tab.info?.recovery_data;
   const [amount, setAmount] = useState(() => startingAmount(current));
   const [busy, setBusy] = useState(false);
@@ -103,17 +106,16 @@ export function AddRecoveryDataDialog({ tab, onClose }: { tab: Tab; onClose: () 
   const args = useMemo(() => addArgs(tab, amount), [tab, amount]);
 
   const add = async () => {
-    const title = `Adding recovery data to ${tab.name}`;
+    const title = t("job-adding-recovery-data", { name: tab.name });
     setBusy(true);
     setError(undefined);
     try {
       const out = await useJobs.getState().track("archive.recovery_data", args, { title, tab: tab.id });
       relistFile(tab.path);
-      toastInfo(`Added recovery data to ${tab.name}`, addedText(out));
+      toastInfo(t("recovery-added", { name: tab.name }), addedText(out));
       onClose();
     } catch (e) {
-      const { code, message } = describeError(e);
-      if (code !== "Cancelled") setError(`${code}: ${message}`);
+      if (describeError(e).code !== "Cancelled") setError(showError(e));
       setBusy(false);
     }
   };
@@ -122,16 +124,16 @@ export function AddRecoveryDataDialog({ tab, onClose }: { tab: Tab; onClose: () 
     <Dialog
       open
       onClose={onClose}
-      title={`Add recovery data to ${tab.name}`}
-      description="Recovery data lets Repair rebuild damaged parts of the archive byte for byte. It's added at the end of the file, so it needs no password, keeps the signatures and adds no version."
+      title={t("recovery-add-title", { name: tab.name })}
+      description={t("recovery-add-description")}
       className="w-[38rem]"
       footer={
         <>
           <CopyAsCli command="archive.recovery_data" args={args} />
           <WhyDisabled id="recovery-why" why={blocked} />
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" disabled={busy || !!blocked} onClick={() => void add()} aria-describedby={blocked ? "recovery-why" : undefined}>
-            <LifeBuoy /> {busy ? "Adding…" : "Add"}
+            <LifeBuoy /> {busy ? t("recovery-adding") : t("add")}
           </Button>
         </>
       }
@@ -139,10 +141,10 @@ export function AddRecoveryDataDialog({ tab, onClose }: { tab: Tab; onClose: () 
       <div className="flex flex-col gap-3 pb-2">
         {current && (
           <p role="note" className="selectable rounded-[5px] border border-rule bg-paper px-3 py-2 text-[12px] text-muted">
-            It has recovery data now: {recoveryLine(current)}. What you add covers the whole archive; what it has stays until the archive is compacted.
+            {t("recovery-has-now", { line: recoveryLine(current) })}
           </p>
         )}
-        <Field label="Amount" htmlFor="recovery-amount" hint="A share of the archive's size. More mends more damage, and adds as much to the file.">
+        <Field label={t("recovery-amount")} htmlFor="recovery-amount" hint={t("recovery-amount-hint")}>
           <Select id="recovery-amount" className="w-40" value={amount} onChange={(e) => setAmount(e.target.value)}>
             {AMOUNTS.map((a) => (
               <option key={a} value={a}>

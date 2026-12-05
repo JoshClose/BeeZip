@@ -7,25 +7,26 @@ import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { type Tab, useArchives } from "../../lib/archives";
+import { formatDateTime } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { useKeyring } from "../../lib/keyring";
-import { ALGORITHMS, contactKey, type Signature, signaturesOf, signerPhrase, suggestedName, summarize, unknownSubject } from "../../lib/signatures";
+import { algorithmName, contactKey, type Signature, signaturesOf, signerPhrase, suggestedName, summarize, unknownSubject } from "../../lib/signatures";
 import { toastError, toastInfo } from "../../lib/toasts";
 
-const STATUS: Record<Signature["status"], string> = {
-  valid: "Valid",
-  changed: "Doesn't match: the archive changed after it was signed",
-  "unknown-algorithm": "Couldn't be checked: an algorithm BeeZip doesn't know",
-  "not-checked": "Couldn't be checked",
-};
+/** What a signature's status is called: `signature-status-<status>` in app.ftl. */
+function statusText(status: Signature["status"]): string {
+  return t(`signature-status-${status}`);
+}
 
 /** The time a signer claims, as the person reads dates. */
 function claimed(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleString();
+  return formatDateTime(new Date(seconds * 1000));
 }
 
 /** "Add to contacts": the signer's `bzsig1…` key or certificate, under a name, with `keys.import`. */
 function AddContact({ sig, tab }: { sig: Signature; tab: Tab }) {
+  const t = useT();
   const [name, setName] = useState(suggestedName(sig));
   const [busy, setBusy] = useState(false);
   const text = contactKey(sig);
@@ -33,13 +34,13 @@ function AddContact({ sig, tab }: { sig: Signature; tab: Tab }) {
   const add = async () => {
     setBusy(true);
     try {
-      await useJobs.getState().track("keys.import", { name: name.trim(), text }, { title: `Adding ${name.trim()} to your contacts` });
+      await useJobs.getState().track("keys.import", { name: name.trim(), text }, { title: t("job-adding-contact", { name: name.trim() }) });
       await useKeyring.getState().load(true);
       // Read again, so the signature shows as a contact's.
       useArchives.getState().update(tab.id, { info: undefined });
-      toastInfo(`${name.trim()} is a contact`, "Their signatures show their name from now on.");
+      toastInfo(t("contact-added", { name: name.trim() }), t("contact-added-body"));
     } catch (e) {
-      toastError(e, "Adding the contact");
+      toastError(e, t("contact-adding"));
     } finally {
       setBusy(false);
     }
@@ -52,9 +53,9 @@ function AddContact({ sig, tab }: { sig: Signature; tab: Tab }) {
         if (name.trim()) void add();
       }}
     >
-      <Input aria-label="Contact's name" placeholder="Their name" value={name} onChange={(e) => setName(e.target.value)} className="w-56" />
+      <Input aria-label={t("contact-name")} placeholder={t("contact-name-placeholder")} value={name} onChange={(e) => setName(e.target.value)} className="w-56" />
       <Button size="sm" type="submit" disabled={!name.trim() || busy}>
-        <UserPlus /> Add to contacts
+        <UserPlus /> {t("contact-add")}
       </Button>
     </form>
   );
@@ -63,8 +64,8 @@ function AddContact({ sig, tab }: { sig: Signature; tab: Tab }) {
 /** What to compare with an unknown signer before adding them: a certificate's own fingerprint,
  * which its owner can read out and the contact will show, whatever chain the signature carries. */
 function checkWith(s: Signature): string {
-  if (s.certificate_fingerprint) return `The system doesn't trust this certificate. Check its fingerprint, ${s.certificate_fingerprint}, with the signer, by phone or in person, before you add them.`;
-  return "Check the fingerprint with the signer, by phone or in person, before you add them.";
+  if (s.certificate_fingerprint) return t("signature-check-certificate", { fingerprint: s.certificate_fingerprint });
+  return t("signature-check-fingerprint");
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -78,33 +79,31 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** Every signature, in full. */
 export function SignatureDetails({ tab, sigs, onClose }: { tab: Tab; sigs: Signature[]; onClose: () => void }) {
+  const t = useT();
   return (
-    <Dialog open onClose={onClose} title={`Signatures on ${tab.name}`} className="w-[40rem]" footer={<Button onClick={onClose}>Close</Button>}>
+    <Dialog open onClose={onClose} title={t("signatures-title", { name: tab.name })} className="w-[40rem]" footer={<Button onClick={onClose}>{t("dialog-close")}</Button>}>
       <ul className="flex flex-col gap-3 pb-2">
         {sigs.map((s, i) => (
           <li key={i} className="rounded-[5px] border border-rule px-3 py-2">
             <dl className="text-[13px]">
-              <Row label="Signed by">{s.status === "valid" ? signerPhrase(s) : s.signer}</Row>
-              {s.status === "valid" && unknownSubject(s) && <Row label="Certificate for">{unknownSubject(s)}, as the certificate says</Row>}
-              <Row label="Status">
-                <span className={s.status === "changed" ? "text-danger" : undefined}>{STATUS[s.status]}</span>
+              <Row label={t("signature-signed-by")}>{s.status === "valid" ? signerPhrase(s) : s.signer}</Row>
+              {s.status === "valid" && unknownSubject(s) && <Row label={t("signature-certificate-for")}>{t("signature-as-certificate-says", { subject: unknownSubject(s) })}</Row>}
+              <Row label={t("signature-status")}>
+                <span className={s.status === "changed" ? "text-danger" : undefined}>{statusText(s.status)}</span>
               </Row>
-              {s.status === "valid" && s.trust === "unknown" && <Row label="Known">No: not your key, a contact's, or a certificate the system trusts</Row>}
-              <Row label="Fingerprint">
+              {s.status === "valid" && s.trust === "unknown" && <Row label={t("signature-known")}>{t("signature-not-known")}</Row>}
+              <Row label={t("signature-fingerprint")}>
                 <span className="font-mono">{s.fingerprint}</span>
               </Row>
               {s.certificate_fingerprint && (
-                <Row label="Certificate's fingerprint">
+                <Row label={t("signature-certificate-fingerprint")}>
                   <span className="font-mono">{s.certificate_fingerprint}</span>
                 </Row>
               )}
-              {s.issuer && <Row label="Issued by">{s.issuer}</Row>}
-              <Row label="Algorithm">
-                {ALGORITHMS[s.algorithm]}
-                {s.post_quantum ? ", post-quantum" : ""}
-              </Row>
-              {s.claimed_time !== undefined && <Row label="Signed at">{claimed(s.claimed_time)}, as the signer claims: not proved</Row>}
-              {s.note && <Row label="Note">{s.note}</Row>}
+              {s.issuer && <Row label={t("signature-issued-by")}>{s.issuer}</Row>}
+              <Row label={t("signature-algorithm")}>{s.post_quantum ? t("signature-algorithm-post-quantum", { name: algorithmName(s.algorithm) }) : algorithmName(s.algorithm)}</Row>
+              {s.claimed_time !== undefined && <Row label={t("signature-signed-at")}>{t("signature-claimed", { time: claimed(s.claimed_time) })}</Row>}
+              {s.note && <Row label={t("signature-note")}>{s.note}</Row>}
             </dl>
             {s.status === "valid" && s.trust === "unknown" && contactKey(s) && (
               <div className="pt-2">
@@ -113,7 +112,7 @@ export function SignatureDetails({ tab, sigs, onClose }: { tab: Tab; sigs: Signa
               </div>
             )}
             {s.status === "valid" && s.trust === "unknown" && !contactKey(s) && s.issuer && (
-              <p className="pt-2 text-[12px] text-muted">{s.note ? `It can't be added to your contacts: ${s.note}.` : "The system doesn't trust this certificate. Check the fingerprint with the signer before you trust what they signed."}</p>
+              <p className="pt-2 text-[12px] text-muted">{s.note ? t("signature-cant-add", { note: s.note }) : t("signature-untrusted")}</p>
             )}
           </li>
         ))}
@@ -124,6 +123,7 @@ export function SignatureDetails({ tab, sigs, onClose }: { tab: Tab; sigs: Signa
 
 /** The line at the top of the archive window, for a signed archive. */
 export function SignatureLine({ tab }: { tab: Tab }) {
+  const t = useT();
   const [details, setDetails] = useState(false);
   const sigs = signaturesOf(tab.info);
   const summary = summarize(sigs);
@@ -134,12 +134,12 @@ export function SignatureLine({ tab }: { tab: Tab }) {
   // A certificate's subject says whose it claims to be; a key has only its fingerprint.
   const subject = unknown && unknownSubject(unknown);
   return (
-    <div role="status" aria-label="Signature" className={`flex h-8 shrink-0 items-center gap-2 border-b border-rule px-3 text-[12px] ${color}`}>
+    <div role="status" aria-label={t("signature")} className={`flex h-8 shrink-0 items-center gap-2 border-b border-rule px-3 text-[12px] ${color}`}>
       <Icon className={`size-4 shrink-0 ${summary.tone === "good" ? "text-amber" : ""}`} />
       <span className={`min-w-0 truncate ${summary.tone === "bad" ? "font-semibold" : ""}`}>{summary.text}</span>
-      {unknown && (subject ? <span className="min-w-0 shrink truncate text-muted">certificate for {subject}</span> : <span className="shrink-0 font-mono text-muted">{unknown.fingerprint}</span>)}
+      {unknown && (subject ? <span className="min-w-0 shrink truncate text-muted">{t("signature-line-certificate-for", { subject })}</span> : <span className="shrink-0 font-mono text-muted">{unknown.fingerprint}</span>)}
       <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setDetails(true)}>
-        Details…
+        {t("signature-details")}
       </Button>
       {details && <SignatureDetails tab={tab} sigs={sigs} onClose={() => setDetails(false)} />}
     </div>

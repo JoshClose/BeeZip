@@ -4,6 +4,8 @@ import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Welcome } from "../features/welcome/Welcome";
 import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, PSEUDO, pseudoText, pseudoWrap, setLanguage, t } from "../lib/i18n";
+import { withoutHint } from "../lib/recovery";
+import { untranslated } from "./pseudo";
 
 afterEach(async () => {
   await setLanguage(ENGLISH);
@@ -48,9 +50,9 @@ describe("the pseudo-language", () => {
     expect(t("settings-load-failed", { error: "denied" })).toBe("[Çöûļðñ'ţ ŕéáð ţĥé šéţţîñĝš: denied··············]");
   });
 
+  // The other screens: pseudoApp.test.tsx, and each dialog's own test file.
   it("leaves no English on the welcome screen", async () => {
     await setLanguage(PSEUDO);
-    // Without the open folders' list, which Folders.tsx's own phrases bring in later (PR 2).
     const { container } = render(<Welcome dragging={false} onOpen={() => {}} onNew={() => {}} onSettings={() => {}} />);
     const english = untranslated(container);
     expect(english).toEqual([]);
@@ -74,26 +76,23 @@ describe("errors", () => {
     const e = { code: "Io" as const, message: "Couldn't read the settings: x", text: { id: "settings-load-failed", args: { error: "x" } } };
     expect(errorText(e)).toBe("Couldn't read the settings: x");
   });
-});
 
-/**
- * The text a screen shows that isn't a phrase of the pseudo-language: text nodes, and the
- * labels, titles and placeholders people read. Each phrase is bracketed; values inside one are
- * part of it.
- */
-function untranslated(root: HTMLElement): string[] {
-  const found: string[] = [];
-  const phrase = (s: string) => /^\[.*\]$/s.test(s.trim());
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent ?? "";
-    if (text.trim() !== "" && !phrase(text)) found.push(text);
-  }
-  for (const el of root.querySelectorAll("[aria-label], [title], [placeholder]")) {
-    for (const attr of ["aria-label", "title", "placeholder"]) {
-      const value = el.getAttribute(attr);
-      if (value && !phrase(value)) found.push(`${attr}=${value}`);
-    }
-  }
-  return found;
-}
+  it("show a phrase among a phrase's values, as the recovery data's words add to an error's own", async () => {
+    const own = { id: "error-test-damaged", args: { count: 1, what: "a.txt: bad CRC" } };
+    const e = {
+      code: "Corrupt" as const,
+      message: "1 damaged entry (a.txt: bad CRC). The archive has recovery data, which may mend it: `beezip repair a.bhive`",
+      text: { id: "error-recovery-may-mend", args: { error: own, command: "`beezip repair a.bhive`" } },
+    };
+    // English reads as the message does.
+    expect(errorText(e)).toBe(e.message);
+    // Beside the app's own Repair…, the error is what it was before the pointer.
+    const without = withoutHint(e) as typeof e;
+    expect(without.text).toEqual(own);
+    expect(errorText(without)).toBe("1 damaged entry (a.txt: bad CRC)");
+    expect(errorText(withoutHint({ ...e, text: { ...e.text, args: { ...e.text.args, error: "bad" } } }) as typeof e)).toBe("1 damaged entry (a.txt: bad CRC)");
+    await setLanguage(PSEUDO);
+    // The error's own phrase, bracketed, inside the recovery data's.
+    expect(errorText(e)).toMatch(/^\[\[1 ðáɱáĝéð éñţŕý \(a\.txt: bad CRC\)·+\]\. Ţĥé /);
+  });
+});

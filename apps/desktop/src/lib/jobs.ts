@@ -229,10 +229,6 @@ export function forTab(tab: string | undefined): boolean {
   return tab !== undefined && !forOneStep(tab);
 }
 
-/** What a tab's prompts say of the way in given: the archive stays unlocked for the tab,
- * whether a password, a recovery key or a device opened it, and nothing is written down
- * (docs/M14.md §8). */
-export const KEPT_UNLOCKED = "BeeZip keeps this archive unlocked until you close its tab, and never saves what you type.";
 
 /** What a reply typed that later calls on the archive pass as `password`: a password, or an
  * encrypted .bhive's recovery key (docs/M14.md §8). A key or device chosen isn't passed: Rust

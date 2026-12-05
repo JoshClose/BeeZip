@@ -4,6 +4,7 @@ import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import type { FormatsListOutput, LevelRange } from "../gen/commands";
 import { run } from "./engine";
+import { t } from "./i18n";
 
 let cached: Promise<FormatsListOutput> | undefined;
 
@@ -51,8 +52,8 @@ export async function pickArchives(title: string): Promise<string[]> {
     multiple: true,
     title,
     filters: [
-      { name: "Archives", extensions },
-      { name: "All files", extensions: ["*"] },
+      { name: t("filter-archives"), extensions },
+      { name: t("filter-all-files"), extensions: ["*"] },
     ],
   });
   return picked === null ? [] : Array.isArray(picked) ? picked : [picked];

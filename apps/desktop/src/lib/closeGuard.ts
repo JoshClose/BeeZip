@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useEffect } from "react";
 import { cancel } from "./engine";
+import { t } from "./i18n";
 import { useJobs } from "./jobs";
 
 /** How long closing waits for cancelled jobs, as quitting does in Rust. */
@@ -17,12 +18,12 @@ export function useCloseGuard(verb: "quit" | "close") {
       const running = Object.values(useJobs.getState().jobs).filter((j) => j.status === "running" && !j.quiet);
       if (running.length === 0) return;
       event.preventDefault();
-      const n = running.length;
-      const ok = await ask(`${n} ${n === 1 ? "job is" : "jobs are"} running. Cancel ${n === 1 ? "it" : "them"} and ${verb}?`, {
+      const count = running.length;
+      const ok = await ask(t(`close-guard-${verb}-question`, { count }), {
         title: "BeeZip",
         kind: "warning",
-        okLabel: `Cancel and ${verb}`,
-        cancelLabel: "Keep working",
+        okLabel: t(`close-guard-${verb}`),
+        cancelLabel: t("close-guard-keep-working"),
       });
       if (!ok) return;
       await Promise.all(running.map((j) => cancel(j.id).catch(() => false)));

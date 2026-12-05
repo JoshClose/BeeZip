@@ -9,13 +9,15 @@ import { Dialog } from "../../components/ui/dialog";
 import { Field } from "../../components/ui/input";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
 import { relist } from "../../lib/edit";
-import { describeError } from "../../lib/format";
+import { showError } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { ownSigners, signaturesOf, signerPhrase } from "../../lib/signatures";
 import { SignWithField } from "./ProtectionFields";
 
 /** Sign: add signatures with your keys or certificates, or remove some or all (`archive.sign`). */
 export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; initial?: string[]; note?: string; onClose: () => void }) {
+  const t = useT();
   const sigs = signaturesOf(tab.info);
   const [sign, setSign] = useState<string[]>(initial);
   const [remove, setRemove] = useState<number[]>([]);
@@ -23,7 +25,7 @@ export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; ini
   const removeAll = sigs.length > 0 && remove.length === sigs.length;
   const ready = sign.length > 0 || remove.length > 0;
   const run = async () => {
-    const title = sign.length > 0 ? `Signing ${tab.name}` : `Removing signatures from ${tab.name}`;
+    const title = t(sign.length > 0 ? "job-signing" : "job-removing-signatures", { name: tab.name });
     setError(undefined);
     try {
       await useJobs.getState().track(
@@ -41,7 +43,7 @@ export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; ini
       relist(tab.id);
       onClose();
     } catch (e) {
-      setError(describeError(e).message);
+      setError(showError(e));
     }
   };
   const resign = ownSigners(sigs);
@@ -49,14 +51,14 @@ export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; ini
     <Dialog
       open
       onClose={onClose}
-      title={`Sign ${tab.name}`}
-      description="A signature shows who made what's in it, and that nothing has changed since. Changing who can open it keeps signatures; changing its files drops them."
+      title={t("sign-title", { name: tab.name })}
+      description={t("sign-description")}
       className="w-[40rem]"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" disabled={!ready} onClick={() => void run()}>
-            <SignIcon /> {sign.length > 0 ? "Sign" : "Remove"}
+            <SignIcon /> {t(sign.length > 0 ? "sign" : "remove")}
           </Button>
         </>
       }
@@ -68,21 +70,21 @@ export function SignDialog({ tab, initial = [], note, onClose }: { tab: Tab; ini
           </p>
         )}
         {sigs.length > 0 && (
-          <Field label="Its signatures">
-            <ul className="flex flex-col gap-1 pt-1" aria-label="Its signatures">
+          <Field label={t("sign-its-signatures")}>
+            <ul className="flex flex-col gap-1 pt-1" aria-label={t("sign-its-signatures")}>
               {sigs.map((s, i) => (
                 <li key={i}>
                   <Checkbox
                     checked={remove.includes(i)}
                     onChange={(on) => setRemove((r) => (on ? [...r, i] : r.filter((x) => x !== i)))}
-                    label={`Remove ${s.status === "valid" ? signerPhrase(s) : s.signer}'s signature (${s.fingerprint})`}
+                    label={t("sign-remove-signature", { signer: s.status === "valid" ? signerPhrase(s) : s.signer, fingerprint: s.fingerprint })}
                   />
                 </li>
               ))}
             </ul>
           </Field>
         )}
-        <SignWithField id="sign-with" value={sign} onChange={setSign} hint={resign.length > 0 ? `Already signed by your key ${resign.join(", ")}.` : undefined} />
+        <SignWithField id="sign-with" value={sign} onChange={setSign} hint={resign.length > 0 ? t("sign-already-signed", { names: resign.join(", ") }) : undefined} />
         {error && (
           <p role="alert" className="selectable text-[12px] text-danger">
             {error}

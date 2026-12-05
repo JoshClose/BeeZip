@@ -23,6 +23,7 @@ import type {
 import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
 import { baseName, joinPath, parentDir, samePath } from "../../lib/format";
 import { codecOfTar, methodsOf, useFormats } from "../../lib/formats";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { checkProtection, encryptedBhive, NO_PROTECTION, protectionArgs, type ProtectionForm } from "../../lib/protection";
 import { amountOptions, lastRecoveryData, rememberRecoveryData, useConfiguredRecoveryData } from "../../lib/recovery";
@@ -90,26 +91,22 @@ export function applies(f: Pick<CreateForm, "format" | "method">, formats?: Form
   };
 }
 
-/** What each of a .bhive's levels does, beside the slider (docs/M13.md §4). */
-const LEVEL_NOTES: Record<string, string> = {
-  none: "No compression",
-  fast: "zstd 3: the quickest",
-  balanced: "zstd 6: quick and small",
-  high: "LZMA2: smaller, much slower",
-  max: "LZMA2: the smallest, the slowest",
-};
+/** A .bhive's named levels (docs/M13.md §4): each is called `level-name-<name>` in app.ftl, and
+ * what it does is `level-note-<name>`. */
+const LEVEL_NAMES = ["none", "fast", "balanced", "high", "max"];
 
 /** What a level is called: its number, or its name when the format's levels have names. */
 export function levelLabel(a: Pick<ReturnType<typeof applies>, "levelNames">, value: number): string {
   const name = a.levelNames[value];
-  return name ? `${name[0].toUpperCase()}${name.slice(1)}` : String(value);
+  if (!name) return String(value);
+  return LEVEL_NAMES.includes(name) ? t(`level-name-${name}`) : `${name[0].toUpperCase()}${name.slice(1)}`;
 }
 
 /** What stands beside the slider: what a named level does, or which end is which. */
 export function levelNote(a: Pick<ReturnType<typeof applies>, "level" | "levelNames">, value: number): string {
   const name = a.levelNames[value];
-  if (name) return LEVEL_NOTES[name] ?? "";
-  return a.level ? `${a.level.min} is fastest, ${a.level.max} smallest` : "";
+  if (name) return LEVEL_NAMES.includes(name) ? t(`level-note-${name}`) : "";
+  return a.level ? t("level-ends", { min: a.level.min, max: a.level.max }) : "";
 }
 
 /** A level as a command takes it: a named one by its name, so a copied command line reads
@@ -151,16 +148,15 @@ export function defaultLevel(
 
 /** "Default 6.", "Default 19, from the settings." or, for a named level, "Default Balanced." */
 export function levelHint(d: { value: number; configured: boolean }, label: string = String(d.value)): string {
-  return d.configured ? `Default ${label}, from the settings.` : `Default ${label}.`;
+  return d.configured ? t("create-default-configured", { value: label }) : t("create-default", { value: label });
 }
 
 /** What stands under the recovery data: what it's for, and the default while none is chosen:
  * "Default off." or "Default 3%, from the settings." */
 export function recoveryHint(chosen: string | undefined, configured: string | undefined): string {
-  const what = "Lets Repair rebuild damaged parts of the archive byte for byte.";
-  if (chosen !== undefined) return what;
+  if (chosen !== undefined) return t("create-recovery-hint");
   const d = configured ?? "off";
-  return `${what} ${d === "off" ? "Default off." : `Default ${d}, from the settings.`}`;
+  return d === "off" ? t("create-recovery-hint-off") : t("create-recovery-hint-configured", { amount: d });
 }
 
 /** Archive extensions a name may already end with, longest first. */
@@ -191,7 +187,8 @@ export function convertOutput(source: string, to: string, version?: number): str
   const hit = set ? set[0].slice(1) : KNOWN.find((k) => lower.endsWith(`.${k}`));
   const dot = name.lastIndexOf(".");
   const stem = hit ? name.slice(0, name.length - hit.length - 1) : dot > 0 ? name.slice(0, dot) : name;
-  return joinPath(parentDir(source), `${stem}${version === undefined ? "" : ` (version ${version})`}.${to}`);
+  const named = version === undefined ? stem : t("convert-version-name", { name: stem, version: String(version) });
+  return joinPath(parentDir(source), `${named}.${to}`);
 }
 
 /** A converted archive's name that isn't the source's own: converting `a.bhive` into a .bhive
@@ -240,7 +237,7 @@ export function convertArgs(source: Tab, f: CreateForm, decrypt: boolean, format
 /** What keeping an encrypted .bhive's ways in says: how many, when the tab's info has them. */
 export function keepLabel(source: Tab): string {
   const n = source.info?.protection?.ways.length;
-  return n === undefined ? "Keep who can open it" : `Keep who can open it: its ${n} ${n === 1 ? "way" : "ways"} in`;
+  return n === undefined ? t("convert-keep-ways") : t("convert-keep-ways-count", { count: n });
 }
 
 /** Why Create (or Convert) can't run yet, said beside the button, or undefined when it can: no
@@ -257,12 +254,14 @@ export function notReady(b: {
   format: string;
   problem?: string;
 }): string | undefined {
-  if (b.inputs && b.inputs.length === 0) return "Add files or folders to pack.";
-  if (!b.output.trim()) return "Choose where to save it.";
-  if (b.dropsEncryption)
-    return b.wayIn
-      ? `${b.dropsEncryption} is encrypted: give the new archive a ${b.wayIn}, or write its entries without one.`
-      : `${b.dropsEncryption} is encrypted and ${b.format} can't be: write its entries without a password, or choose another format.`;
+  if (b.inputs && b.inputs.length === 0) return t("create-no-inputs");
+  if (!b.output.trim()) return t("create-no-output");
+  if (b.dropsEncryption) {
+    const name = b.dropsEncryption;
+    if (b.wayIn === "password") return t("convert-drops-encryption-password", { name });
+    if (b.wayIn === "way in") return t("convert-drops-encryption-way", { name });
+    return t("convert-drops-encryption-format", { name, format: b.format });
+  }
   return b.problem;
 }
 
@@ -307,15 +306,12 @@ export function createArgs(f: CreateForm, formats?: FormatsListOutput): ArchiveC
 /** Zip's and 7z's encryption, beside a .bhive's (docs/M14.md decision 1): said once a password is
  * typed, with a button to switch. */
 export function WeakerThanBhive({ format, onBhive }: { format: string; onBhive: () => void }) {
-  const why =
-    format === "zip"
-      ? "Zip's encryption leaves names, sizes and dates readable, and its passwords are quick to guess at."
-      : "7z's encryption doesn't notice changed bytes, and its passwords are quicker to guess at.";
+  const t = useT();
   return (
     <div role="note" className="flex items-start gap-2 text-[12px] text-muted">
-      <p className="flex-1">{why} A .bhive hides everything and makes each guess slow.</p>
+      <p className="flex-1">{t(format === "zip" ? "create-weaker-zip" : "create-weaker-7z")}</p>
       <Button size="sm" onClick={onBhive}>
-        <ShieldCheck /> Use .bhive
+        <ShieldCheck /> {t("create-use-bhive")}
       </Button>
     </div>
   );
@@ -334,21 +330,22 @@ export function WhyDisabled({ id, why }: { id: string; why?: string }) {
 
 /** Files and folders to pack or add, with buttons to pick more. */
 export function InputsField({ inputs, onChange }: { inputs: string[]; onChange: (inputs: string[]) => void }) {
+  const t = useT();
   const addInputs = async (directory: boolean) => {
-    const picked = await pickFiles({ multiple: true, directory, title: directory ? "Add folders" : "Add files" });
+    const picked = await pickFiles({ multiple: true, directory, title: t(directory ? "inputs-add-folders-title" : "inputs-add-files-title") });
     const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
     if (list.length > 0) onChange([...inputs, ...list.filter((p) => !inputs.includes(p))]);
   };
   return (
-    <Field label="Files and folders">
-      <ul className="max-h-32 overflow-auto rounded-[5px] border border-rule bg-paper" aria-label="Inputs">
-        {inputs.length === 0 && <li className="px-2 py-1.5 text-muted">Add files or folders, or drop them here.</li>}
+    <Field label={t("inputs-label")}>
+      <ul className="max-h-32 overflow-auto rounded-[5px] border border-rule bg-paper" aria-label={t("inputs-list")}>
+        {inputs.length === 0 && <li className="px-2 py-1.5 text-muted">{t("inputs-empty")}</li>}
         {inputs.map((p) => (
           <li key={p} className="flex items-center gap-2 px-2 py-1 hover:bg-sunken">
             <span className="selectable min-w-0 flex-1 truncate" title={p}>
               {p}
             </span>
-            <button className="rounded p-0.5 text-muted hover:text-ink" onClick={() => onChange(inputs.filter((i) => i !== p))} aria-label={`Remove ${baseName(p)}`}>
+            <button className="rounded p-0.5 text-muted hover:text-ink" onClick={() => onChange(inputs.filter((i) => i !== p))} aria-label={t("inputs-remove", { name: baseName(p) })}>
               <X className="size-3.5" />
             </button>
           </li>
@@ -356,10 +353,10 @@ export function InputsField({ inputs, onChange }: { inputs: string[]; onChange: 
       </ul>
       <div className="flex gap-2">
         <Button size="sm" onClick={() => addInputs(false)}>
-          <FilePlus2 /> Add files…
+          <FilePlus2 /> {t("browser-add-files")}
         </Button>
         <Button size="sm" onClick={() => addInputs(true)}>
-          <FolderPlus /> Add folder…
+          <FolderPlus /> {t("browser-add-folder")}
         </Button>
       </div>
     </Field>
@@ -379,6 +376,7 @@ export function CreateDialog({
   /** Converting this tab's archive, rather than packing files. */
   source?: Tab;
 }) {
+  const t = useT();
   const formats = useFormats();
   const track = useJobs((s) => s.track);
   const convert = source !== undefined;
@@ -458,15 +456,16 @@ export function CreateDialog({
   const create = () => {
     if (a.recoveryData && form.recoveryData) rememberRecoveryData(form.recoveryData);
     if (source) {
-      const title = `Converting ${source.name} to ${baseName(form.output)}`;
+      const title = t("job-converting", { name: source.name, output: baseName(form.output) });
       track("archive.convert", args as ArchiveConvertInput, { title, tab: source.id }).then(
         (out) => showRecoveryKey(out.path, out),
         (e) => toastError(e, title),
       );
     } else {
-      track("archive.create", args as ArchiveCreateInput, { title: `Creating ${baseName(form.output)}` }).then(
+      const title = t("job-creating", { name: baseName(form.output) });
+      track("archive.create", args as ArchiveCreateInput, { title }).then(
         (out) => showRecoveryKey(out.path, out),
-        (e) => toastError(e, `Creating ${baseName(form.output)}`),
+        (e) => toastError(e, title),
       );
     }
     onClose();
@@ -479,15 +478,15 @@ export function CreateDialog({
     <Dialog
       open
       onClose={onClose}
-      title={source ? `Convert ${source.name}` : "New archive"}
+      title={source ? t("convert-title", { name: source.name }) : t("tabs-new")}
       className="w-[42rem]"
       footer={
         <>
           <CopyAsCli command={source ? "archive.convert" : "archive.create"} args={args} disabled={!ready} />
           <WhyDisabled id="create-why" why={why} />
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={create} disabled={!ready} aria-describedby={why ? "create-why" : undefined}>
-            <PackagePlus /> {source ? "Convert" : "Create"}
+            <PackagePlus /> {t(source ? "convert" : "create")}
           </Button>
         </>
       }
@@ -497,20 +496,20 @@ export function CreateDialog({
           <p role="note" className="selectable rounded-[5px] border border-rule bg-paper px-3 py-2 text-[12px] text-muted">
             {note}
             <br />
-            The files go into a new archive instead.
+            {t("create-instead")}
           </p>
         )}
         {/* The format first, then what goes in and where it's saved: Save as takes the format's
             extension, so a format chosen after it would rename what was just chosen. A
             conversion's source comes before it, as what's being converted. */}
         {source && (
-          <Field label="Source">
+          <Field label={t("convert-source")}>
             <p className="selectable truncate pt-1.5" title={source.path}>
               {source.path}
             </p>
           </Field>
         )}
-        <Field label="Format" htmlFor="format">
+        <Field label={t("info-format")} htmlFor="format">
           <Select id="format" value={form.format} onChange={(e) => setFormat(e.target.value as ArchiveFormatName)} className="w-full">
             {formatNames.map((f) => (
               <option key={f} value={f}>
@@ -520,21 +519,21 @@ export function CreateDialog({
           </Select>
         </Field>
         {!source && <InputsField inputs={form.inputs} onChange={setInputs} />}
-        <Field label="Save as" htmlFor="output">
+        <Field label={t("create-save-as")} htmlFor="output">
           <div className="flex gap-2">
             <Input id="output" className="flex-1" value={form.output} onChange={(e) => set({ output: e.target.value })} />
-            <Button onClick={browseOutput}>Browse…</Button>
+            <Button onClick={browseOutput}>{t("dialog-browse")}</Button>
           </div>
         </Field>
         {a.methods.length > 0 && (
-          <Field label="Method" htmlFor="method">
+          <Field label={t("column-method")} htmlFor="method">
             <Select
               id="method"
               className="w-40"
               value={form.method ?? ""}
               onChange={(e) => set({ method: (e.target.value || undefined) as MethodName | undefined, level: undefined })}
             >
-              <option value="">{methodDefault} (default)</option>
+              <option value="">{t("level-default", { level: methodDefault })}</option>
               {a.methods
                 .filter((m) => m.id !== methodDefault)
                 .map((m) => (
@@ -547,7 +546,7 @@ export function CreateDialog({
         )}
         {a.level && shownLevel && (
           <Field
-            label="Level"
+            label={t("create-level")}
             htmlFor="level"
             hint={form.level === undefined ? levelHint(shownLevel, levelLabel(a, shownLevel.value)) : undefined}
           >
@@ -568,7 +567,7 @@ export function CreateDialog({
           </Field>
         )}
         {a.recoveryData && (
-          <Field label="Recovery data" htmlFor="recovery-data" hint={recoveryHint(form.recoveryData, configuredRecovery)}>
+          <Field label={t("settings-recovery")} htmlFor="recovery-data" hint={recoveryHint(form.recoveryData, configuredRecovery)}>
             <Select
               id="recovery-data"
               className="w-40"
@@ -584,14 +583,14 @@ export function CreateDialog({
           </Field>
         )}
         {a.solid && (
-          <Field label="Solid">
+          <Field label={t("info-solid")}>
             <div className="pt-1">
-              <Checkbox checked={form.solid} onChange={(solid) => set({ solid })} label="Compress files together: smaller, but slower to read one file" />
+              <Checkbox checked={form.solid} onChange={(solid) => set({ solid })} label={t("create-solid")} />
             </div>
           </Field>
         )}
         {a.threads && (
-          <Field label="Threads" htmlFor="threads" hint="Empty uses the config's setting; 0 is one per core.">
+          <Field label={t("settings-threads")} htmlFor="threads" hint={t("create-threads-hint")}>
             <Input
               id="threads"
               type="number"
@@ -603,16 +602,16 @@ export function CreateDialog({
           </Field>
         )}
         {a.password && (
-          <Field label="Password" htmlFor="new-password" hint={form.password ? undefined : "Leave empty for no encryption."}>
+          <Field label={t("slot-password")} htmlFor="new-password" hint={form.password ? undefined : t("create-password-hint")}>
             <Input id="new-password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
             {form.password && a.encryption && (
-              <Select aria-label="Encryption" value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
+              <Select aria-label={t("info-encryption")} value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
                 <option value="aes256">AES-256</option>
-                <option value="zipcrypto">ZipCrypto (weak, for old tools)</option>
+                <option value="zipcrypto">{t("create-zipcrypto")}</option>
               </Select>
             )}
             {form.password && a.encryptHeaders && (
-              <Checkbox checked={form.encryptHeaders} onChange={(encryptHeaders) => set({ encryptHeaders })} label="Encrypt file names too" />
+              <Checkbox checked={form.encryptHeaders} onChange={(encryptHeaders) => set({ encryptHeaders })} label={t("create-encrypt-names")} />
             )}
             {form.password && <WeakerThanBhive format={form.format} onBhive={() => setFormat("bhive")} />}
           </Field>
@@ -620,10 +619,10 @@ export function CreateDialog({
         {a.protection && (
           <>
             {keepable && (
-              <Field label="Who can open it" htmlFor="ways" hint={keeping ? `The new archive opens as ${source.name} does. Who can open this changes that afterwards.` : undefined}>
+              <Field label={t("convert-who-can-open")} htmlFor="ways" hint={keeping ? t("convert-keeps-ways-hint", { name: source.name }) : undefined}>
                 <Select id="ways" className="w-72" value={form.newWays ? "new" : "keep"} onChange={(e) => set({ newWays: e.target.value === "new" })}>
                   <option value="keep">{keepLabel(source)}</option>
-                  <option value="new">New ways in, chosen below</option>
+                  <option value="new">{t("convert-new-ways")}</option>
                 </Select>
               </Field>
             )}
@@ -643,19 +642,19 @@ export function CreateDialog({
           </>
         )}
         {encryptedSource && !keeping && !(a.password && form.password) && !(check && check.ways > 0) && (
-          <Field label="Encryption">
+          <Field label={t("info-encryption")}>
             <div className="pt-1">
-              <Checkbox checked={decrypt} onChange={setDecrypt} label={`Write ${source.name}'s encrypted entries without a password`} />
+              <Checkbox checked={decrypt} onChange={setDecrypt} label={t("convert-decrypt", { name: source.name })} />
             </div>
             <p className="text-[12px] text-muted">
-              {a.password ? "Or give the new archive a password above." : a.protection ? "Or give the new archive a way in above." : `${form.format} can't be encrypted.`}
+              {a.password ? t("convert-or-password") : a.protection ? t("convert-or-way") : t("convert-cant-encrypt", { format: form.format })}
             </p>
           </Field>
         )}
-        <Field label="Split into volumes" htmlFor="volume" hint="A size such as 100m, 4g or 700MB. Empty for one file.">
-          <Input id="volume" className="w-32" value={form.volumeSize} onChange={(e) => set({ volumeSize: e.target.value })} placeholder="None" />
+        <Field label={t("create-volumes")} htmlFor="volume" hint={t("create-volumes-hint")}>
+          <Input id="volume" className="w-32" value={form.volumeSize} onChange={(e) => set({ volumeSize: e.target.value })} placeholder={t("create-volumes-none")} />
         </Field>
-        <Field label="Leave out" htmlFor="exclude" hint="One pattern per line, such as *.tmp or node_modules.">
+        <Field label={t("create-exclude")} htmlFor="exclude" hint={t("create-exclude-hint")}>
           <Textarea id="exclude" value={form.exclude} onChange={(e) => set({ exclude: e.target.value })} rows={2} />
         </Field>
       </div>

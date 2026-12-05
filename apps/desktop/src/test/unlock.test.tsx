@@ -2,7 +2,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PasswordPrompt, Prompts } from "../features/prompts/Prompts";
-import { PIN_WARNING, UnlockPrompt } from "../features/protection/UnlockPrompt";
+import { UnlockPrompt } from "../features/protection/UnlockPrompt";
+import { t } from "../lib/i18n";
 import type { JobEvent, UnlockWay } from "../gen/commands";
 import { useArchives } from "../lib/archives";
 import { keptSecret, useJobs } from "../lib/jobs";
@@ -97,7 +98,7 @@ describe("the Unlock panel (docs/M14.md §8)", () => {
     render(<UnlockPrompt ways={pinWays} attempt={0} title="t" onReply={onReply} />);
     // No bare button that would leave the PIN to Windows' dialog.
     expect(screen.queryByRole("button", { name: /Use This PC or your certificate/ })).toBeNull();
-    expect(screen.getByText(PIN_WARNING)).toBeInTheDocument();
+    expect(screen.getByText(t("unlock-pin-warning"))).toBeInTheDocument();
     const unlock = screen.getByRole("button", { name: "Unlock with This PC" });
     expect(unlock).toBeDisabled();
     const pin = screen.getByLabelText("PIN for This PC");

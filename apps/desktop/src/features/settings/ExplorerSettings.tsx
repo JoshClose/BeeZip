@@ -12,8 +12,8 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import type { MenuItem, OtherCopy, ShellConfig, ShellInstallInput, ShellStatusOutput } from "../../gen/commands";
 import { run } from "../../lib/engine";
-import { describeError } from "../../lib/format";
-import { t, useT } from "../../lib/i18n";
+import { describeError, showError } from "../../lib/format";
+import { errorText, t, useT } from "../../lib/i18n";
 import { CheckSetting, Section, Setting } from "./fields";
 
 /** The menu's items in menu order; each is titled by `menu-item-<id>` in app.ftl, as Explorer
@@ -93,7 +93,7 @@ export function ExplorerSettings({
       setStatus({ state: "known", status: await run("shell.status", {}) });
     } catch (e) {
       const error = describeError(e);
-      setStatus(error.code === "UnsupportedOperation" ? { state: "unsupported" } : { state: "failed", message: error.message });
+      setStatus(error.code === "UnsupportedOperation" ? { state: "unsupported" } : { state: "failed", message: errorText(error) });
     }
   }, []);
 
@@ -130,7 +130,7 @@ export function ExplorerSettings({
         await run("shell.uninstall", {});
       }
     } catch (e) {
-      setActionError(describeError(e).message);
+      setActionError(showError(e));
     } finally {
       await refresh();
       setBusy(false);

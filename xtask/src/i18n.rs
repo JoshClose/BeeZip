@@ -7,11 +7,12 @@
 //! - a language lacks a phrase English has, has one English doesn't, or uses other values
 //!   (`{ $name }`) than English's: every pull request translates the text it adds;
 //! - a phrase refers to a term (`-name`) its file doesn't define;
-//! - the app's code asks for a phrase English doesn't have (`t("id")`), or for a family of them
-//!   (`` t(`theme-${id}`) ``) English has none of.
+//! - the app's code asks for a phrase English doesn't have (`t("id")`, or either of
+//!   `t(open ? "tree-close" : "tree-open")`), or for a family of them (`` t(`theme-${id}`) ``)
+//!   English has none of.
 //!
 //! Phrases nothing asks for by name are listed, but pass: a family's members are asked for by
-//! their prefix.
+//! their prefix, and a table's (`[l.links, "folders-left-out-links"]`) by being named.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -133,7 +134,7 @@ fn check(locales: &Path, app: &Path) -> Result<Vec<String>> {
     }
 
     if let Some(en) = english.get("app.ftl") {
-        let (ids, prefixes) = asked_for(app)?;
+        let (ids, prefixes, named) = asked_for(app)?;
         for (id, at) in &ids {
             if !en.messages.contains_key(id) {
                 problems.push(format!(
@@ -152,7 +153,9 @@ fn check(locales: &Path, app: &Path) -> Result<Vec<String>> {
             .messages
             .keys()
             .filter(|id| {
-                !ids.contains_key(*id) && !prefixes.keys().any(|p| id.starts_with(p.as_str()))
+                !ids.contains_key(*id)
+                    && !named.contains(*id)
+                    && !prefixes.keys().any(|p| id.starts_with(p.as_str()))
             })
             .collect();
         if !unused.is_empty() {
@@ -290,12 +293,16 @@ fn names(vars: &BTreeSet<String>) -> String {
     }
 }
 
+/// Ids by name, and the prefixes of families, each with where it was first asked for.
+type Asked = BTreeMap<String, String>;
+
 /// What the app's code asks for: ids by name, and the prefixes of families asked for with a
-/// template (`` t(`theme-${id}`) ``), each with where it was first asked. Tests and generated
-/// files are left out.
-fn asked_for(app: &Path) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>)> {
+/// template (`` t(`theme-${id}`) ``), each with where it was first asked; and every id-like
+/// `"…"` it names anywhere, for tables of ids. Tests and generated files are left out.
+fn asked_for(app: &Path) -> Result<(Asked, Asked, BTreeSet<String>)> {
     let mut ids = BTreeMap::new();
     let mut prefixes = BTreeMap::new();
+    let mut named = BTreeSet::new();
     let mut files = Vec::new();
     if app.is_dir() {
         sources(app, &mut files)?;
@@ -312,36 +319,97 @@ fn asked_for(app: &Path) -> Result<(BTreeMap<String, String>, BTreeMap<String, S
             {
                 continue;
             }
-            let rest = text[i + 2..].trim_start();
             let line = text[..i].lines().count().max(1);
-            if let Some(s) = rest.strip_prefix('"')
-                && let Some(end) = s.find('"')
-            {
-                let id = &s[..end];
-                if is_id(id) {
-                    ids.entry(id.to_owned()).or_insert(format!("{at}:{line}"));
+            for (quote, literal) in choices(first_argument(&text[i + 2..])) {
+                if quote != '`' {
+                    if is_id(literal) {
+                        ids.entry(literal.to_owned())
+                            .or_insert(format!("{at}:{line}"));
+                    }
+                    continue;
                 }
-            } else if let Some(s) = rest.strip_prefix('`')
-                && let Some(end) = s.find('`')
-            {
-                let template = &s[..end];
-                match template.find("${") {
+                match literal.find("${") {
                     Some(0) => {}
                     Some(at_var) => {
                         prefixes
-                            .entry(template[..at_var].to_owned())
+                            .entry(literal[..at_var].to_owned())
                             .or_insert(format!("{at}:{line}"));
                     }
-                    None if is_id(template) => {
-                        ids.entry(template.to_owned())
+                    None if is_id(literal) => {
+                        ids.entry(literal.to_owned())
                             .or_insert(format!("{at}:{line}"));
                     }
                     None => {}
                 }
             }
         }
+        for line in text.lines() {
+            named.extend(
+                line.split('"')
+                    .skip(1)
+                    .step_by(2)
+                    .filter(|s| is_id(s))
+                    .map(str::to_owned),
+            );
+        }
     }
-    Ok((ids, prefixes))
+    Ok((ids, prefixes, named))
+}
+
+/// A call's first argument, from just after its `(`: up to the `,` or `)` that ends it, past
+/// brackets and strings.
+fn first_argument(s: &str) -> &str {
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut escaped = false;
+    for (i, c) in s.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' | '`' => quote = Some(c),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' | ',' if depth == 0 => return &s[..i],
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    s
+}
+
+/// The literals an argument can be, with their quotes: itself, or a branch of a `?:`, `??` or
+/// `||`; not what is compared (`k === "certificate" ? …`).
+fn choices(arg: &str) -> Vec<(char, &str)> {
+    let mut out = Vec::new();
+    let mut quote: Option<(char, usize)> = None;
+    let mut escaped = false;
+    for (i, c) in arg.char_indices() {
+        match quote {
+            Some((q, start)) => {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                    let before = arg[..start - 1].trim_end();
+                    if before.is_empty() || before.ends_with(['?', ':']) || before.ends_with("||") {
+                        out.push((q, &arg[start..i]));
+                    }
+                }
+            }
+            None if matches!(c, '"' | '\'' | '`') => quote = Some((c, i + 1)),
+            None => {}
+        }
+    }
+    out
 }
 
 fn is_id(s: &str) -> bool {
@@ -367,7 +435,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
 
 /// The Rust code that shows phrases, the file it reads, and the families of phrases it asks
 /// for (`menu-…`).
-const RUST: [(&str, &str, &[&str]); 5] = [
+const RUST: [(&str, &str, &[&str]); 6] = [
     ("crates/beezip-menu/src", "shell.ftl", &["menu"]),
     (
         "crates/beezip-preview/src",
@@ -375,6 +443,8 @@ const RUST: [(&str, &str, &[&str]); 5] = [
         &["preview", "size", "type"],
     ),
     ("crates/beezip-commands/src", "shell.ftl", &["type"]),
+    // The phrases the commands give their errors (`CmdError::with_text`), for the app.
+    ("crates/beezip-commands/src", "app.ftl", &["error"]),
     (
         "apps/desktop/src-tauri/src",
         "app.ftl",
@@ -556,6 +626,33 @@ mod tests {
             found.iter().any(|f| f.contains("asks for `zzz-…`")),
             "{found:#?}"
         );
+    }
+
+    /// Each phrase a choice can ask for is checked, not what it compares; a table's ids count
+    /// as asked for.
+    #[test]
+    fn choices_are_checked_and_tables_count() {
+        let files = [
+            (
+                "locales/languages.json",
+                r#"[{"tag":"en","name":"English"}]"#,
+            ),
+            ("locales/en/app.ftl", EN),
+            (
+                "apps/a.tsx",
+                "t(k === \"x\" ? \"hello\" : m ?? \"gone\", { name: f(\"y\", 1) });\nt(a || `fil${b}`);\nconst T = [n, \"bye\"];",
+            ),
+        ];
+        let found = problems(&files);
+        assert_eq!(
+            found,
+            ["apps/a.tsx:1: asks for `gone`, which locales/en/app.ftl doesn't have"]
+        );
+        let dir = tree(&files);
+        let (ids, prefixes, named) = asked_for(&dir.path().join("apps")).expect("reads");
+        assert_eq!(ids.keys().collect::<Vec<_>>(), ["gone", "hello"]);
+        assert_eq!(prefixes.keys().collect::<Vec<_>>(), ["fil"]);
+        assert!(named.contains("bye"));
     }
 
     #[test]

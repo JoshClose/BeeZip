@@ -10,39 +10,37 @@ import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input } from "../../components/ui/input";
 import type { PromptReply, SlotKindName, UnlockWay } from "../../gen/commands";
-import { KEPT_UNLOCKED } from "../../lib/jobs";
-import { formatRecoveryKey, recoveryKeyProblem, SLOT_NAMES } from "../../lib/protection";
+import { t, useT } from "../../lib/i18n";
+import { formatRecoveryKey, recoveryKeyProblem, slotName } from "../../lib/protection";
 
 /** What the button for a key or device here says. */
 export function wayButton(kind: SlotKindName): string {
   switch (kind) {
     case "security-key":
-      return "Use a security key or Windows Hello";
+      return t("unlock-use-security-key");
     case "ec-p256":
-      return "Use This PC or your certificate";
+      return t("unlock-use-this-pc");
     case "rsa-certificate":
     case "ec-p384":
-      return "Use your certificate";
+      return t("unlock-use-certificate");
     case "public-key":
     case "post-quantum-key":
-      return "Use your key";
+      return t("unlock-use-key");
     default:
-      return `Use the ${SLOT_NAMES[kind].toLowerCase()}`;
+      return t(`unlock-use-${kind}`);
   }
 }
 
 /** What may follow choosing a key or device. */
 function wayNote(kind: SlotKindName): string | undefined {
-  if (kind === "security-key") return "Windows asks for a touch, a PIN or your face.";
-  if (kind === "ec-p256" || kind === "ec-p384" || kind === "rsa-certificate") return "Windows may ask for a PIN.";
+  if (kind === "security-key") return t("unlock-note-security-key");
+  if (kind === "ec-p256" || kind === "ec-p384" || kind === "rsa-certificate") return t("unlock-note-pin");
   return undefined;
 }
 
-/** What the panel says under a This PC key's PIN field. */
-export const PIN_WARNING = "Windows blocks the TPM for a few hours after several wrong PINs. If you're not sure, open it another way.";
-
 /** A This PC key whose PIN BeeZip asks for: a PIN field and its own Unlock button. */
 function PinWay({ slot, autoFocus, onUnlock }: { slot: number; autoFocus: boolean; onUnlock: (pin: string) => void }) {
+  const t = useT();
   const [pin, setPin] = useState("");
   return (
     <form
@@ -55,8 +53,8 @@ function PinWay({ slot, autoFocus, onUnlock }: { slot: number; autoFocus: boolea
       <div className="flex items-center gap-2">
         <Input
           id={`unlock-pin-${slot}`}
-          aria-label="PIN for This PC"
-          placeholder="PIN for This PC"
+          aria-label={t("protection-pin")}
+          placeholder={t("protection-pin")}
           className="w-48"
           type="password"
           autoComplete="off"
@@ -65,10 +63,10 @@ function PinWay({ slot, autoFocus, onUnlock }: { slot: number; autoFocus: boolea
           onChange={(e) => setPin(e.target.value)}
         />
         <Button type="submit" disabled={!pin}>
-          <LockKeyhole /> Unlock with This PC
+          <LockKeyhole /> {t("unlock-with-this-pc")}
         </Button>
       </div>
-      <p className="text-[12px] text-muted">{PIN_WARNING}</p>
+      <p className="text-[12px] text-muted">{t("unlock-pin-warning")}</p>
     </form>
   );
 }
@@ -92,6 +90,7 @@ export function UnlockPrompt({
    * tab. */
   kept?: boolean;
 }) {
+  const t = useT();
   const passwords = ways.some((w) => w.kind === "password");
   const recovery = ways.some((w) => w.kind === "recovery-key");
   const devices = ways.filter((w) => w.here && w.kind !== "password" && w.kind !== "recovery-key");
@@ -112,15 +111,15 @@ export function UnlockPrompt({
       open
       dismissable={false}
       onClose={() => onReply({ kind: "Cancel" })}
-      title="Unlock"
-      description={`${title}: the archive is encrypted.`}
+      title={t("unlock")}
+      description={t("unlock-description", { title })}
       className="w-[38rem]"
       footer={
         <>
-          <Button onClick={() => onReply({ kind: "Cancel" })}>Cancel</Button>
+          <Button onClick={() => onReply({ kind: "Cancel" })}>{t("dialog-cancel")}</Button>
           {(passwords || recovery) && (
             <Button variant="primary" onClick={unlock} disabled={!canUnlock}>
-              <KeyRound /> Unlock
+              <KeyRound /> {t("unlock")}
             </Button>
           )}
         </>
@@ -129,7 +128,7 @@ export function UnlockPrompt({
       <div className="flex flex-col gap-3 pb-2">
         {attempt > 0 && (
           <p role="alert" className="text-danger">
-            {failed ? `That didn't open it: ${failed}` : "That didn't open it. Try again, or another way in."}
+            {failed ? t("unlock-failed-because", { reason: failed }) : t("unlock-failed")}
           </p>
         )}
         {passwords && (
@@ -139,7 +138,7 @@ export function UnlockPrompt({
               if (password) unlock();
             }}
           >
-            <Field label="Password" htmlFor="unlock-password">
+            <Field label={t("slot-password")} htmlFor="unlock-password">
               <div className="flex items-center gap-2">
                 <Input
                   id="unlock-password"
@@ -152,7 +151,7 @@ export function UnlockPrompt({
                     if (e.target.value) setKey("");
                   }}
                 />
-                <Button size="icon" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>
+                <Button size="icon" onClick={() => setVisible(!visible)} aria-label={t(visible ? "password-hide" : "password-show")}>
                   {visible ? <EyeOff /> : <Eye />}
                 </Button>
               </div>
@@ -166,7 +165,7 @@ export function UnlockPrompt({
               if (key && !keyProblem) unlock();
             }}
           >
-            <Field label="Recovery key" htmlFor="unlock-recovery" hint={keyProblem ? undefined : "48 digits, in 8 groups of 6."}>
+            <Field label={t("slot-recovery-key")} htmlFor="unlock-recovery" hint={keyProblem ? undefined : t("unlock-recovery-key-hint")}>
               <Input
                 id="unlock-recovery"
                 className="font-mono"
@@ -185,7 +184,7 @@ export function UnlockPrompt({
           </form>
         )}
         {devices.length > 0 && (
-          <Field label="On this machine">
+          <Field label={t("unlock-here")}>
             <ul className="flex flex-col gap-1.5">
               {devices.map((w) =>
                 w.needs_pin ? (
@@ -209,17 +208,15 @@ export function UnlockPrompt({
           </Field>
         )}
         {elsewhere.length > 0 && (
-          <Field label="Other ways in">
-            <ul className="pt-1.5 text-[12px] text-muted" aria-label="Other ways in">
+          <Field label={t("unlock-elsewhere")}>
+            <ul className="pt-1.5 text-[12px] text-muted" aria-label={t("unlock-elsewhere")}>
               {elsewhere.map((w) => (
-                <li key={w.slot}>{SLOT_NAMES[w.kind]}: not on this machine</li>
+                <li key={w.slot}>{t("unlock-not-here", { way: slotName(w.kind) })}</li>
               ))}
             </ul>
           </Field>
         )}
-        <p className="text-[12px] text-muted">
-          {kept ? KEPT_UNLOCKED : "BeeZip uses what you type for this job only, and never saves it."}
-        </p>
+        <p className="text-[12px] text-muted">{t(kept ? "unlock-kept" : "unlock-this-job")}</p>
       </div>
     </Dialog>
   );

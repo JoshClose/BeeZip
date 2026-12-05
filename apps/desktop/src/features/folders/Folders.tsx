@@ -20,11 +20,13 @@ import {
   showFolder,
   useFolders,
 } from "../../lib/folders";
-import { baseName, describeError } from "../../lib/format";
+import { baseName, showError } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 
 /** The start view's open folders, read again whenever the window comes to the front: folders
  * open and close from Explorer's menu too. Nothing shows while none is open. */
 export function OpenFolders() {
+  const t = useT();
   const folders = useFolders((s) => s.folders);
   const closing = useFolders((s) => s.closing);
 
@@ -48,8 +50,8 @@ export function OpenFolders() {
 
   if (folders.length === 0) return null;
   return (
-    <section className="w-full" aria-label="Open folders">
-      <h2 className="mb-1.5 text-[13px] font-semibold">Open as folders</h2>
+    <section className="w-full" aria-label={t("folders-list")}>
+      <h2 className="mb-1.5 text-[13px] font-semibold">{t("folders-heading")}</h2>
       <ul className="divide-y divide-rule rounded-[8px] border border-rule bg-panel">
         {folders.map((f) => {
           const left = leftOutLine(f.left_out);
@@ -62,15 +64,15 @@ export function OpenFolders() {
                   {f.name}
                 </p>
                 <p className="truncate text-[12px] text-muted" title={f.archive}>
-                  {f.mode === "extracted" ? `A copy of ${f.archive}` : f.archive}
+                  {f.mode === "extracted" ? t("folders-copy-of", { archive: f.archive }) : f.archive}
                 </p>
                 {left && <p className="text-[12px] text-muted">{left}</p>}
               </div>
-              <Button size="sm" onClick={() => showFolder(f)} aria-label={`Open ${f.name}`} title={`Open ${f.path} in Explorer`}>
-                Open
+              <Button size="sm" onClick={() => showFolder(f)} aria-label={t("folders-open-name", { name: f.name })} title={t("folders-open-in-explorer", { path: f.path })}>
+                {t("folders-open")}
               </Button>
-              <Button size="sm" onClick={() => void closeListed(f)} disabled={busy} aria-label={`Close ${f.name}`} title="Close: the folder goes">
-                {busy ? "Closing…" : "Close"}
+              <Button size="sm" onClick={() => void closeListed(f)} disabled={busy} aria-label={t("folders-close-name", { name: f.name })} title={t("folders-close-hint")}>
+                {busy ? t("folders-closing-busy") : t("dialog-close")}
               </Button>
             </li>
           );
@@ -84,75 +86,53 @@ type Q<K extends FolderQuestion["kind"]> = Extract<FolderQuestion, { kind: K }>;
 
 /** ProjFS is off: turn it on, or extract a copy instead (§3.3). */
 function OfferPrompt({ q }: { q: Q<"offer"> }) {
+  const t = useT();
   return (
     <Dialog
       open
       dismissable={false}
       onClose={() => q.answer("cancel")}
-      title={`Open ${baseName(q.archive)} as a folder`}
-      description="Windows can show archives as folders with its Projected File System, an optional feature. Turn it on? (Windows asks for permission.)"
+      title={t("folders-offer-title", { name: baseName(q.archive) })}
+      description={t("folders-offer-description")}
       footer={
         <>
-          <Button onClick={() => q.answer("cancel")}>Cancel</Button>
+          <Button onClick={() => q.answer("cancel")}>{t("dialog-cancel")}</Button>
           <span className="flex-1" />
-          <Button onClick={() => q.answer("extract")}>Extract instead</Button>
+          <Button onClick={() => q.answer("extract")}>{t("folders-extract-instead")}</Button>
           <Button variant="primary" autoFocus onClick={() => q.answer("turn-on")}>
-            Turn on
+            {t("folders-turn-on")}
           </Button>
         </>
       }
     >
-      <p className="pb-1 text-[12px] text-muted">Extract instead puts a copy of the archive in the folder: it takes the disk space, and Close removes it.</p>
+      <p className="pb-1 text-[12px] text-muted">{t("folders-offer-note")}</p>
     </Dialog>
   );
 }
 
-/** What each reason ProjFS can't show the archive says. */
-const NO_PROJFS: Record<Q<"copy">["why"], { title: string; body: string }> = {
-  restart: {
-    title: "Windows needs to restart first",
-    body: "Its Projected File System is turned on, and shows archives as folders once Windows restarts.",
-  },
-  declined: {
-    title: "The Projected File System wasn't turned on",
-    body: "Windows didn't get permission to turn it on.",
-  },
-  unsupported: {
-    title: "This Windows can't show archives as folders",
-    body: "Its Projected File System isn't available here.",
-  },
-  failed: {
-    title: "Couldn't use the Projected File System",
-    body: "",
-  },
-};
-
-/** ProjFS can't show the archive: say why, and offer a copy instead. */
+/** ProjFS can't show the archive: say why (`folders-no-projfs-<why>` and its `-title` in
+ * app.ftl), and offer a copy instead. */
 function CopyPrompt({ q }: { q: Q<"copy"> }) {
-  const { title, body } = NO_PROJFS[q.why];
-  const error = q.error ? describeError(q.error) : undefined;
+  const t = useT();
+  const error = q.error ? showError(q.error) : undefined;
   return (
     <Dialog
       open
       dismissable={false}
       onClose={() => q.answer("cancel")}
-      title={title}
-      description={`${body}${body ? " " : ""}BeeZip can extract a copy of ${baseName(q.archive)} into the folder instead.`}
+      title={t(`folders-no-projfs-${q.why}-title`)}
+      description={t(`folders-no-projfs-${q.why}`, { name: baseName(q.archive) })}
       footer={
         <>
-          <Button onClick={() => q.answer("cancel")}>Cancel</Button>
+          <Button onClick={() => q.answer("cancel")}>{t("dialog-cancel")}</Button>
           <Button variant="primary" autoFocus onClick={() => q.answer("extract")}>
-            Extract instead
+            {t("folders-extract-instead")}
           </Button>
         </>
       }
     >
-      {error && (
-        <p className="selectable pb-1 break-words text-danger">
-          {error.code}: {error.message}
-        </p>
-      )}
-      <p className="pb-1 text-[12px] text-muted">The copy takes the disk space, and Close removes it.</p>
+      {error && <p className="selectable pb-1 break-words text-danger">{error}</p>}
+      <p className="pb-1 text-[12px] text-muted">{t("folders-copy-note")}</p>
     </Dialog>
   );
 }
@@ -162,14 +142,15 @@ function CopyPrompt({ q }: { q: Q<"copy"> }) {
  * buttons fit one row in a job window too; the text says where Keep puts them, and what Put in
  * archive does. */
 function AddedPrompt({ q }: { q: Q<"added"> }) {
+  const t = useT();
   const items = addedItems(q.added, q.canPut);
   const shown = items.slice(0, ADDED_SHOWN);
   const more = items.length - shown.length;
-  const them = q.added.files === 1 ? "it" : "them";
-  const archive = q.archive ? baseName(q.archive) : "the archive";
-  const out = q.added.gone.length > 0 ? ", and takes what's gone from the folder out of it" : "";
+  const count = q.added.files;
+  const archive = q.archive ? baseName(q.archive) : t("folders-the-archive");
+  const gone = q.added.gone.length > 0 ? "yes" : "no";
   const moveTo = async () => {
-    const to = await pickFolder({ directory: true, title: `Move the files from ${q.name} to` }).catch(() => null);
+    const to = await pickFolder({ directory: true, title: t("folders-move-title", { name: q.name }) }).catch(() => null);
     if (typeof to === "string") q.answer({ added: "move", move_to: to });
   };
   return (
@@ -177,34 +158,34 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
       open
       dismissable={false}
       onClose={() => q.answer("cancel")}
-      title={`Close ${q.name}?`}
+      title={t("folders-close-question", { name: q.name })}
       description={addedQuestion(q.added)}
       footer={
         <>
-          <Button onClick={() => q.answer("cancel")}>Cancel</Button>
+          <Button onClick={() => q.answer("cancel")}>{t("dialog-cancel")}</Button>
           <span className="flex-1" />
           <Button variant="danger" onClick={() => q.answer({ added: "delete" })}>
-            Delete
+            {t("browser-delete")}
           </Button>
-          <Button onClick={() => q.answer({ added: "keep" })}>Keep</Button>
-          {q.canPut && <Button onClick={() => q.answer({ added: "archive" })}>Put in archive</Button>}
+          <Button onClick={() => q.answer({ added: "keep" })}>{t("folders-keep")}</Button>
+          {q.canPut && <Button onClick={() => q.answer({ added: "archive" })}>{t("folders-put")}</Button>}
           <Button variant="primary" autoFocus onClick={() => void moveTo()}>
-            Move…
+            {t("folders-move")}
           </Button>
         </>
       }
     >
-      <ul className="selectable pb-1 pl-3 font-mono text-[12px]" aria-label="Your files">
+      <ul className="selectable pb-1 pl-3 font-mono text-[12px]" aria-label={t("folders-your-files")}>
         {shown.map((item) => (
           <li key={item} className="truncate" title={item}>
             {item}
           </li>
         ))}
       </ul>
-      {more > 0 && <p className="pb-1 text-[12px] text-muted">and {more.toLocaleString()} more</p>}
+      {more > 0 && <p className="pb-1 text-[12px] text-muted">{t("folders-more", { count: more })}</p>}
       <p className="pt-1 pb-1 text-[12px] text-muted">
-        Keep puts {them} in “{addedFolderName(q.name)}”, beside the folder. Move… puts {them} in a folder you choose.
-        {q.canPut && ` Put in archive puts ${them} into ${archive}${out}.`}
+        {t("folders-added-help", { count, folder: addedFolderName(q.name) })}
+        {q.canPut && ` ${t("folders-added-help-put", { count, archive, gone })}`}
       </p>
     </Dialog>
   );
