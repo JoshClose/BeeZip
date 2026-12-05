@@ -90,6 +90,16 @@ pub struct Text {
     pub args: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
+impl Text {
+    /// `id` in `app.ftl`, with `args` its values.
+    pub fn new<'a>(id: &str, args: impl IntoIterator<Item = (&'a str, serde_json::Value)>) -> Self {
+        Self {
+            id: id.to_owned(),
+            args: args.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        }
+    }
+}
+
 impl CmdError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
@@ -108,10 +118,7 @@ impl CmdError {
         id: &str,
         args: impl IntoIterator<Item = (&'a str, serde_json::Value)>,
     ) -> Self {
-        self.text = Some(Text {
-            id: id.to_owned(),
-            args: args.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
-        });
+        self.text = Some(Text::new(id, args));
         self
     }
 

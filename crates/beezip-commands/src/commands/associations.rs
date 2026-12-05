@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{CliSpec, CmdError, Command, Effect, JobCtx, Surfaces, associations};
+use crate::{CliSpec, CmdError, Command, Effect, JobCtx, Surfaces, Text, associations};
 
 /// Show which app opens each archive type BeeZip opens, as the system says: on Windows its own
 /// lookup, which a double-click in Explorer gets. Also whether this copy offers to be that app
@@ -35,6 +35,11 @@ pub struct TypeOpener {
     pub opener: Opener,
     /// The other app's name, for `other`: "Windows Explorer", "BeeZip from the Microsoft Store".
     pub app: Option<String>,
+    /// `app` in the person's language, when BeeZip named it rather than the system: another
+    /// copy of BeeZip, or an app with no name (docs/M19.md §3.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub app_text: Option<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
@@ -196,6 +201,7 @@ mod tests {
             ext: ext.into(),
             opener,
             app: app.map(Into::into),
+            app_text: None,
         };
         let out = AssociationsStatusOutput {
             offer: true,

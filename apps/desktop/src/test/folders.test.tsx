@@ -140,7 +140,7 @@ describe("what a folder says", () => {
     expect(closedLine(closed({ added, in_archive: true }))).toBe("Closed photos. 2 files you added or changed were put into photos.zip");
     expect(addedFilesLine(closed({ added: { ...added, files: 1, items: [] }, in_archive: true }))).toBe("The file you changed was put into photos.zip");
     expect(addedFilesLine(closed({ added, added_to: `${ROOT}\\photos (added files)`, not_in_archive: "photos.zip is read-only" }))).toBe(
-      `2 files you added or changed were moved to ${ROOT}\\photos (added files), since they couldn't go into photos.zip: photos.zip is read-only`,
+      `2 files you added or changed were moved to ${ROOT}\\photos (added files) instead of into photos.zip: photos.zip is read-only`,
     );
   });
 });
@@ -529,7 +529,7 @@ describe("putting the files into the archive", () => {
     expect(useToasts.getState().toasts.at(-1)).toMatchObject({
       tone: "error",
       title: "Closed photos, but the archive didn't change",
-      body: `2 files you added or changed were moved to ${ROOT}\\photos (added files), since they couldn't go into photos.zip: you cancelled it.`,
+      body: `2 files you added or changed were moved to ${ROOT}\\photos (added files) instead of into photos.zip: you cancelled it.`,
     });
   });
 });

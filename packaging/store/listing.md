@@ -4,6 +4,13 @@ The text for Partner Center (docs/M12.md §5), for the user to enter. Partner Ce
 listing, not this file: change both together. The product is reserved as "BeeZip", an MSIX app,
 Store ID 9P9HHSVMM3M3.
 
+The listing in each of BeeZip's languages is in `listing/<tag>.md`, English's in
+`listing/en.md` (docs/M19.md §4); the others are translated by Claude (AI). To put them all in
+Partner Center at once: on the app's Store listings page, export the listings, run
+`cargo xtask store-listing <the exported .csv>`, and import the `-beezip.csv` it writes beside it.
+A language Partner Center has no listing in yet gets a column of its own, which adds it. Change
+`listing/en.md` and this page together, and each translation when its English changes.
+
 ## Properties
 
 - **Category:** Utilities & tools. **Subcategory:** File managers.
@@ -39,8 +46,9 @@ anyone. Expect the lowest rating everywhere (IARC 3+ / Everyone).
 **Short description** (up to 1,000 characters):
 
 > Open, extract and create archives from Explorer's right-click menu or a fast desktop app: zip,
-> 7z, RAR, tar, ISO, CAB, MSI, WIM, virtual disks and dozens more. A `beezip` command line and an
-> MCP server for AI assistants come with it.
+> 7z, RAR, tar, ISO, CAB, MSI, WIM, virtual disks and dozens more, and BeeZip's own .bhive, with
+> encryption, signatures and recovery data. In 15 languages. A `beezip` command line and an MCP
+> server for AI assistants come with it.
 
 **Description** (up to 10,000 characters). Partner Center takes plain text, so type the bold
 lines as plain headings and keep each paragraph on one line:
@@ -54,16 +62,25 @@ lines as plain headings and keep each paragraph on one line:
 > Add to "a.tar.zst" and Compress to…, on files and folders, one or many. Extract here is smart:
 > an archive holding more than one item goes into a folder named after it. Each job gets a small
 > window with its progress, the password when one is needed, and what to do with files already
-> there. Choose which items show in Settings.
+> there. Choose which items show in Settings. With Explorer's preview pane open, selecting an
+> archive shows what's inside it.
 >
 > **A desktop app for big archives**
 > Tabs, one per archive, with a folder tree, the entries and a preview of text, hex or images. A
 > million entries list without a pause. Extract everything or what you select, drag entries out
 > onto Explorer, open an entry in its app and put your changes back. Edit zip, 7z, tar, cpio and
-> ar archives in place. Test, Info, Convert and Benchmark. Light and dark themes.
+> ar archives in place. Test, Info, Convert and Benchmark. Light and dark themes. Open an archive
+> as a folder that any program can use, and put your changes back into it when you close it.
+>
+> **BeeZip's own format: .bhive**
+> A .bhive can be encrypted, names and all, with any number of ways in: a password, a 48-digit
+> recovery key, someone's public key, a certificate, or a key kept in this PC's TPM. It can be
+> signed, to show who made it. It can carry recovery data that mends damage. Adding to it writes
+> only what you add, and each edit is kept as a version. Every file has a SHA-256, and a file the
+> archive already holds is stored once.
 >
 > **Formats**
-> Reads and writes zip (with AES-256), 7z (with AES-256 that hides the names), tar, cpio, ar,
+> Reads and writes .bhive, zip (with AES-256), 7z (with AES-256 that hides the names), tar, cpio, ar,
 > CAB, ISO 9660, squashfs and DMG, and tar under gzip, bzip2, xz, Zstandard, LZ4, Brotli and more.
 > Reads RAR 1.5 to 7, Debian packages, RPMs, LHA, UDF and XAR, Windows' WIM and ESD images, MSI
 > installers and their patches, transforms and merge modules, NSIS installers, CHM help files,
@@ -75,6 +92,12 @@ lines as plain headings and keep each paragraph on one line:
 > Paths that try to escape the folder you extract to are refused, partly written files are
 > removed when a job is cancelled, files you download keep Windows' mark of the web when they're
 > extracted, and limits you can change stop archives that expand out of all proportion.
+>
+> **In your language**
+> The app, Explorer's menu and the preview pane follow Windows' display language, or the one you
+> choose in Settings: English, Chinese (Simplified and Traditional), Dutch, French, German,
+> Italian, Japanese, Korean, Polish, Portuguese (Brazil), Russian, Spanish, Turkish and Ukrainian.
+> The command line stays in English.
 >
 > **For the command line and AI assistants**
 > `beezip` works in any terminal: list, extract, create, test and convert, with JSON output for
@@ -88,18 +111,28 @@ lines as plain headings and keep each paragraph on one line:
 1. Extract and compress from Explorer's right-click menu, on Windows 10 and 11
 2. Smart Extract here: one folder per archive when it holds more than one item
 3. Opens zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, ESD, DMG, virtual disks and dozens more
-4. Creates zip and 7z with AES-256, and tar with gzip, xz, Zstandard and more
+4. Creates .bhive, zip and 7z with encryption, and tar with gzip, xz, Zstandard and more
 5. A desktop app with tabs, a folder tree, previews and a million entries without a pause
-6. Edit zip, 7z and tar archives: add, delete and rename entries in place
+6. Edit .bhive, zip, 7z and tar archives: add, delete and rename entries in place
 7. Drag entries out onto Explorer, or open one in its app and put your changes back
 8. The `beezip` command line in any terminal, with JSON output for scripts
 9. An MCP server for AI assistants, confined to the folders you allow
 10. Safe by default: escaping paths refused, the mark of the web kept, cancelled jobs cleaned up
 11. Light and dark themes, a command palette, and Copy as CLI on every dialog
 12. Open source, with no ads, no accounts and no data collected
+13. Encrypt a .bhive with a password, public keys, certificates or this PC's TPM, and sign it
+14. Recovery data that mends a damaged .bhive, and a version kept for every edit
+15. See what's in an archive in Explorer's preview pane
+16. Open an archive as a folder that any program can use
+17. In 15 languages, following Windows' display language or your choice in Settings
 
 **What's new in this version:** 0.7.1's was "The first release in the Microsoft Store." For
-each later version, use that version's section of `CHANGELOG.md`.
+each later version, use that version's section of `CHANGELOG.md`. For 1.0.0:
+
+> BeeZip in 15 languages. Archives open as folders that any program can use. Explorer's preview
+> pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit
+> as a version, and a .bhive can carry recovery data that mends damage. Update an archive from
+> folders on disk.
 
 **Search terms** (up to 7): zip, 7z, rar, archive, extract, compress, unzip
 

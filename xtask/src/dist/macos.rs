@@ -312,8 +312,20 @@ mod tests {
             "/x/target/dist-cli/release/beezip"
         );
         let resources = c["bundle"]["resources"].as_object().unwrap();
-        assert_eq!(resources.len(), 1);
-        assert!(resources.values().all(|v| v == "THIRD_PARTY_NOTICES.md"));
+        // The notices, and each other language's names for the document types.
+        assert_eq!(resources.len(), locales::languages().len());
+        assert_eq!(
+            resources
+                .values()
+                .filter(|v| *v == "THIRD_PARTY_NOTICES.md")
+                .count(),
+            1
+        );
+        assert!(
+            resources
+                .values()
+                .any(|v| v == "de.lproj/InfoPlist.strings")
+        );
         let list = c["bundle"]["fileAssociations"].as_array().unwrap();
         let exts: Vec<&str> = list.iter().map(|a| a["ext"][0].as_str().unwrap()).collect();
         for want in [

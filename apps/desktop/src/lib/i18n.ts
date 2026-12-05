@@ -5,6 +5,8 @@ import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundl
 import { create } from "zustand";
 import type { CmdError, Text } from "../gen/commands";
 import english from "../../../../locales/en/app.ftl?raw";
+// format.ts imports this module too; each only calls the other's functions after both loaded.
+import { formatSize } from "./format";
 import languageList from "../../../../locales/languages.json";
 
 export const ENGLISH = "en";
@@ -117,10 +119,15 @@ export function errorParts(e: Pick<CmdError, "code" | "message" | "text">): { te
   return { text: t(`error-${e.code}`), detail: e.message };
 }
 
+/** Values a phrase from Rust gives in bytes, written as sizes the language's way. */
+const SIZES = new Set(["size", "run"]);
+
 /** A phrase from Rust, with any phrase among its values (an error's own, which the recovery
- * data's words add to) shown in its place. */
-function phrase(text: Text): string {
-  const values = Object.fromEntries(Object.entries(text.args).map(([k, v]) => [k, typeof v === "object" ? phrase(v) : v]));
+ * data's words add to) shown in its place, and its sizes written as the language writes them. */
+export function phrase(text: Text): string {
+  const values = Object.fromEntries(
+    Object.entries(text.args).map(([k, v]) => [k, typeof v === "object" ? phrase(v) : SIZES.has(k) && typeof v === "number" ? formatSize(v) : v]),
+  );
   return t(text.id, values);
 }
 
@@ -154,6 +161,12 @@ function locale(): string {
  * comma before "and", as BeeZip writes it). */
 export function listOf(items: string[]): string {
   return new Intl.ListFormat(locale(), { style: "long", type: "conjunction" }).format(items);
+}
+
+/** Sentences one after another: a space between them, except after a full-width full stop,
+ * question or exclamation mark, as Chinese and Japanese write them ("…。…"). */
+export function sentences(items: string[]): string {
+  return items.reduce((all, s) => (all === "" ? s : /[。！？]$/u.test(all) ? all + s : `${all} ${s}`), "");
 }
 
 /** "a or b", "a, b or c", likewise. */

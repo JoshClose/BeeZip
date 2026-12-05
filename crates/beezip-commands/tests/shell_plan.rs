@@ -44,9 +44,13 @@ fn extract_here_is_smart_and_extract_folder_uses_the_stem() {
     assert_eq!(
         steps,
         [
-            json!({ "kind": "run", "title": "Extracting a.zip", "command": "archive.extract",
+            json!({ "kind": "run", "title": "Extracting a.zip",
+                    "title_text": { "id": "job-extracting", "args": { "name": "a.zip" } },
+                    "command": "archive.extract",
                     "args": { "archive": p(&a), "dest": p(dir.path()), "smart": true } }),
-            json!({ "kind": "run", "title": "Extracting photos.tar.zst", "command": "archive.extract",
+            json!({ "kind": "run", "title": "Extracting photos.tar.zst",
+                    "title_text": { "id": "job-extracting", "args": { "name": "photos.tar.zst" } },
+                    "command": "archive.extract",
                     "args": { "archive": p(&b), "dest": p(dir.path()), "smart": true } }),
         ]
     );
@@ -60,6 +64,10 @@ fn extract_here_is_smart_and_extract_folder_uses_the_stem() {
     let steps = plan("test", &[&a, &b]).unwrap();
     assert_eq!(steps.len(), 2);
     assert_eq!(steps[1]["title"], "Testing photos.tar.zst");
+    assert_eq!(
+        steps[1]["title_text"],
+        json!({ "id": "job-testing", "args": { "name": "photos.tar.zst" } })
+    );
     assert_eq!(steps[1]["command"], "archive.test");
     assert_eq!(steps[1]["args"], json!({ "archive": p(&b) }));
 }
@@ -153,8 +161,12 @@ fn folders_open_and_close_in_a_job_window() {
     assert_eq!(
         steps,
         [
-            json!({ "kind": "open_folder", "title": "Opening a.7z as a folder", "archive": p(&parts[0]) }),
-            json!({ "kind": "open_folder", "title": "Opening photos.zip as a folder", "archive": p(&zip) }),
+            json!({ "kind": "open_folder", "title": "Opening a.7z as a folder",
+                    "title_text": { "id": "folders-opening-as", "args": { "name": "a.7z" } },
+                    "archive": p(&parts[0]) }),
+            json!({ "kind": "open_folder", "title": "Opening photos.zip as a folder",
+                    "title_text": { "id": "folders-opening-as", "args": { "name": "photos.zip" } },
+                    "archive": p(&zip) }),
             steps[2].clone(),
         ]
     );
@@ -166,7 +178,9 @@ fn folders_open_and_close_in_a_job_window() {
     let steps = plan("close-folder", &[&folder, &open.join("gone")]).unwrap();
     assert_eq!(
         steps[0],
-        json!({ "kind": "close_folder", "title": "Closing photos", "folder": p(&folder) })
+        json!({ "kind": "close_folder", "title": "Closing photos",
+                "title_text": { "id": "folders-closing", "args": { "name": "photos" } },
+                "folder": p(&folder) })
     );
     assert_eq!(steps[1]["kind"], "failed");
     assert_eq!(steps[1]["error"]["code"], "NotFound");
@@ -185,10 +199,10 @@ fn add_items_name_the_archive_as_the_menu_does() {
     let steps = plan("add-zip", &[&a]).unwrap();
     assert_eq!(
         steps,
-        [
-            json!({ "kind": "run", "title": "Creating a.zip", "command": "archive.create",
-                 "args": { "output": p(&work.join("a.zip")), "inputs": [p(&a)] } })
-        ]
+        [json!({ "kind": "run", "title": "Creating a.zip",
+                 "title_text": { "id": "job-creating", "args": { "name": "a.zip" } },
+                 "command": "archive.create",
+                 "args": { "output": p(&work.join("a.zip")), "inputs": [p(&a)] } })]
     );
     // One folder: its name.
     let steps = plan("add-7z", &[&b]).unwrap();

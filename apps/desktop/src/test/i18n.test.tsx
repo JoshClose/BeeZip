@@ -3,7 +3,7 @@
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Welcome } from "../features/welcome/Welcome";
-import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, PSEUDO, pseudoText, pseudoWrap, setLanguage, t } from "../lib/i18n";
+import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, PSEUDO, pseudoText, pseudoWrap, sentences, setLanguage, t } from "../lib/i18n";
 import { withoutHint } from "../lib/recovery";
 import { untranslated } from "./pseudo";
 
@@ -94,5 +94,23 @@ describe("errors", () => {
     await setLanguage(PSEUDO);
     // The error's own phrase, bracketed, inside the recovery data's.
     expect(errorText(e)).toMatch(/^\[\[1 ðáɱáĝéð éñţŕý \(a\.txt: bad CRC\)·+\]\. Ţĥé /);
+  });
+});
+
+describe("sentences", () => {
+  it("puts a space between sentences, but none after a full-width full stop", () => {
+    expect(sentences([])).toBe("");
+    expect(sentences(["One.", "Two."])).toBe("One. Two.");
+    expect(sentences(["一。", "二。", "Three."])).toBe("一。二。Three.");
+    expect(sentences(["何？", "はい！", "x"])).toBe("何？はい！x");
+  });
+});
+
+describe("a phrase from Rust", () => {
+  it("writes its sizes, given in bytes, as the language writes sizes", () => {
+    const text = { id: "error-recovery-mends", args: { error: "Bad", places: 2, size: 480 * 1024, command: "`beezip repair a.bhive`" } };
+    expect(errorText({ code: "Corrupt", message: "Bad. It is damaged…", text })).toBe(
+      "Bad. It is damaged in 2 places (480 KiB), and the recovery data can mend it: `beezip repair a.bhive`",
+    );
   });
 });

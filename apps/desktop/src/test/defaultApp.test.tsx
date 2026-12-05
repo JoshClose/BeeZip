@@ -5,8 +5,10 @@ import { DefaultAppSettings } from "../features/settings/DefaultAppSettings";
 import { Welcome } from "../features/welcome/Welcome";
 import type { AssociationsStatusOutput } from "../gen/commands";
 import { chooseLine, defaultAppAsked, groupTypes, worthAsking } from "../lib/defaultApp";
+import { t } from "../lib/i18n";
 import { useToasts } from "../lib/toasts";
 import { fake } from "./fakeEngine";
+import { inPseudo } from "./pseudo";
 
 vi.mock("../lib/engine", () => import("./fakeEngine"));
 
@@ -129,6 +131,17 @@ describe("asking once to open archives (pre-1.0 item 9)", () => {
       { app: "Windows Explorer", exts: [".zip", ".gz"] },
       { app: "Comics", exts: [".cbz"] },
     ]);
+  });
+
+  it("names another copy of BeeZip in the language shown", async () => {
+    await inPseudo();
+    const groups = groupTypes([
+      { ext: "zip", opener: "other", app: String.raw`BeeZip in C:\Tools`, app_text: { id: "opening-copy-in", args: { folder: String.raw`C:\Tools` } } },
+      { ext: "7z", opener: "other", app: "BeeZip from the Microsoft Store", app_text: { id: "opening-store-copy", args: {} } },
+    ]);
+    const copyIn = t("opening-copy-in", { folder: String.raw`C:\Tools` });
+    expect(groups.others.map((o) => o.app).sort()).toEqual([copyIn, t("opening-store-copy")].sort());
+    expect(copyIn).toMatch(/^\[.*C:\\Tools.*\]$/);
   });
 });
 

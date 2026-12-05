@@ -16,7 +16,7 @@ use std::path::Path;
 
 use crate::commands::{AssociationsChooseOutput, FormatsListOutput, Opener, TypeOpener};
 use crate::shell::Hive;
-use crate::{CmdError, ErrorCode};
+use crate::{CmdError, ErrorCode, Text};
 
 #[cfg(target_os = "macos")]
 mod mac;
@@ -322,8 +322,36 @@ pub fn types(app: Option<&Path>) -> Vec<TypeOpener> {
     };
     found
         .into_iter()
-        .map(|(ext, (opener, app))| TypeOpener { ext, opener, app })
+        .map(|(ext, (opener, app))| TypeOpener {
+            app_text: app.as_deref().and_then(app_text),
+            ext,
+            opener,
+            app,
+        })
         .collect()
+}
+
+/// The names BeeZip gives an app that opens a type, when the system's name won't do: another
+/// copy of BeeZip, or an app with no name.
+const STORE_COPY: &str = "BeeZip from the Microsoft Store";
+const COPY_IN: &str = "BeeZip in ";
+const ANOTHER_COPY: &str = "another copy of BeeZip";
+const ANOTHER_APP: &str = "another app";
+
+/// One of those names as the app shows it, in the person's language (docs/M19.md §3.3).
+fn app_text(name: &str) -> Option<Text> {
+    let none = std::iter::empty();
+    match name {
+        STORE_COPY => Some(Text::new("opening-store-copy", none)),
+        ANOTHER_COPY => Some(Text::new("opening-another-copy", none)),
+        ANOTHER_APP => Some(Text::new("default-app-another", none)),
+        _ => name.strip_prefix(COPY_IN).map(|folder| {
+            Text::new(
+                "opening-copy-in",
+                [("folder", serde_json::Value::from(folder))],
+            )
+        }),
+    }
 }
 
 /// Makes BeeZip the app for archives, as far as the system lets it: Windows' Settings page, where
@@ -433,13 +461,13 @@ pub(crate) fn classify_windows(
         .as_deref()
         .is_some_and(|a| a.to_lowercase().starts_with(&store))
     {
-        "BeeZip from the Microsoft Store".to_owned()
+        STORE_COPY.to_owned()
     } else if let Some(other) = found
         .exe
         .as_deref()
         .filter(|e| file_name(e).eq_ignore_ascii_case("BeeZip.exe"))
     {
-        format!("BeeZip in {}", parent(other))
+        format!("{COPY_IN}{}", parent(other))
     } else {
         found
             .name
@@ -447,7 +475,7 @@ pub(crate) fn classify_windows(
             .filter(|n| !n.trim().is_empty())
             .or_else(|| program.map(|p| p.rsplit_once('.').map_or(p, |(stem, _)| stem).to_owned()))
             .or_else(|| found.progid.clone())
-            .unwrap_or_else(|| "another app".into())
+            .unwrap_or_else(|| ANOTHER_APP.into())
     };
     (Opener::Other, Some(name))
 }
@@ -465,11 +493,7 @@ pub(crate) fn classify_linux(id: Option<&str>, name: Option<&str>) -> (Opener, O
                 .map(str::trim)
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| id.trim_end_matches(".desktop"));
-            let name = if name == "BeeZip" {
-                "another copy of BeeZip"
-            } else {
-                name
-            };
+            let name = if name == "BeeZip" { ANOTHER_COPY } else { name };
             (Opener::Other, Some(name.to_owned()))
         }
     }
@@ -490,7 +514,7 @@ pub(crate) fn classify_macos(app: Option<&Path>, me: Option<&Path>) -> (Opener, 
     let file = file_name(path.trim_end_matches('/'));
     let stem = file.strip_suffix(".app").unwrap_or(file);
     let name = if stem == "BeeZip" {
-        format!("BeeZip in {}", parent(path.trim_end_matches('/')))
+        format!("{COPY_IN}{}", parent(path.trim_end_matches('/')))
     } else {
         stem.to_owned()
     };
@@ -500,6 +524,17 @@ pub(crate) fn classify_macos(app: Option<&Path>, me: Option<&Path>) -> (Opener, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_names_beezip_gives_an_app_are_phrases() {
+        let copy = app_text(r"BeeZip in C:\Tools").unwrap();
+        assert_eq!(copy.id, "opening-copy-in");
+        assert_eq!(copy.args["folder"], r"C:\Tools");
+        assert_eq!(app_text(STORE_COPY).unwrap().id, "opening-store-copy");
+        assert_eq!(app_text(ANOTHER_COPY).unwrap().id, "opening-another-copy");
+        assert_eq!(app_text(ANOTHER_APP).unwrap().id, "default-app-another");
+        assert_eq!(app_text("Windows Explorer"), None);
+    }
 
     #[test]
     fn the_archives_but_not_documents_or_what_windows_opens() {

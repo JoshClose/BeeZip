@@ -185,7 +185,8 @@ export function ChoiceSetting<T extends string>({
   onCommit: (value: T) => void;
 }) {
   return (
-    <Select id={id} className="w-80 max-w-full" value={value} onChange={(e) => onCommit(e.target.value as T)}>
+    // As wide as its longest option, which some languages write much longer than English.
+    <Select id={id} className="w-auto min-w-80 max-w-full self-start" value={value} onChange={(e) => onCommit(e.target.value as T)}>
       {options.map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}

@@ -396,6 +396,15 @@ fn titles_are_in_the_settings_language() {
         let add = command(Item::AddZip.clsid());
         let title = text(unsafe { add.GetTitle(&txt) }.unwrap());
         assert!(title.starts_with("[Åðð ţö \"notes.zip\""), "{title}");
+        // Two of the translations, as their shell.ftl words it.
+        for (language, want) in [
+            ("de", "Zu „notes.zip“ hinzufügen"),
+            ("ja", "「notes.zip」に追加"),
+        ] {
+            settings().set_string("Language", language).unwrap();
+            let add = command(Item::AddZip.clsid());
+            assert_eq!(text(unsafe { add.GetTitle(&txt) }.unwrap()), want);
+        }
         settings().set_string("Language", "en").unwrap();
         let add = command(Item::AddZip.clsid());
         assert_eq!(

@@ -13,7 +13,7 @@ import { Checkbox } from "../../components/ui/checkbox";
 import type { MenuItem, OtherCopy, ShellConfig, ShellInstallInput, ShellStatusOutput } from "../../gen/commands";
 import { run } from "../../lib/engine";
 import { describeError, showError } from "../../lib/format";
-import { errorText, t, useT } from "../../lib/i18n";
+import { errorText, listOf, t, useT } from "../../lib/i18n";
 import { CheckSetting, Section, Setting } from "./fields";
 
 /** The menu's items in menu order; each is titled by `menu-item-<id>` in app.ftl, as Explorer
@@ -232,7 +232,7 @@ export function ExplorerSettings({
         />
         {shell.preview && skipped.length > 0 && (
           <p className="selectable text-[12px] text-muted">
-            {t("explorer-preview-skipped", { count: skipped.length, types: skipped.join(", ") })}
+            {t("explorer-preview-skipped", { count: skipped.length, types: listOf(skipped) })}
           </p>
         )}
       </Setting>

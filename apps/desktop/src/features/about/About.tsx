@@ -6,7 +6,7 @@ import { Dialog } from "../../components/ui/dialog";
 import type { AppVersionOutput } from "../../gen/commands";
 import { run } from "../../lib/engine";
 import { useFormats } from "../../lib/formats";
-import { t, useT } from "../../lib/i18n";
+import { listOf, t, useT } from "../../lib/i18n";
 import { startup } from "../../lib/startup";
 import { useUpdate } from "../../lib/updates";
 
@@ -112,7 +112,7 @@ export function About({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
           {formats && (
-            <p className="mt-1.5 text-muted">{t("about-codecs", { codecs: formats.codecs.map((c) => c.name).join(", ") })}</p>
+            <p className="mt-1.5 text-muted">{t("about-codecs", { codecs: listOf(formats.codecs.map((c) => c.name)) })}</p>
           )}
         </section>
         <section>
