@@ -6,6 +6,7 @@
 import { useMemo, useState } from "react";
 import type { BenchCell, CodecName } from "../../gen/commands";
 import { formatSize } from "../../lib/format";
+import { formatNumber, t, useT } from "../../lib/i18n";
 
 /** A codec family shares a colour, since its levels are one algorithm: eight slots in a fixed
  * order, by codec, never by rank. Unix compress has none of its own. */
@@ -32,26 +33,37 @@ export function codecColor(codec: CodecName): string {
 
 export type Axis = "compress" | "decompress";
 
-/** `1`, `4` or `all`. */
-export function threadsLabel(threads: number, cpus: number): string {
-  return threads > 1 && threads === cpus ? "all" : String(threads);
+/** Whether a cell ran on every logical CPU. */
+function allThreads(threads: number, cpus: number): boolean {
+  return threads > 1 && threads === cpus;
 }
 
-/** `xz -6, all threads`; `lz4`. Threads are named only past one. */
+/** `1`, `4` or `all`. */
+export function threadsLabel(threads: number, cpus: number): string {
+  return allThreads(threads, cpus) ? t("bench-all") : String(threads);
+}
+
+/** `xz -6, all threads`; `lz4`. Threads are named only past one. The codec and its level read
+ * as on a command line. */
 export function cellLabel(c: BenchCell, cpus: number): string {
-  const level = c.level === null ? "" : ` -${c.level}`;
-  const t = threadsLabel(c.threads, cpus);
-  const threads = c.threads === 1 ? "" : t === "all" ? ", all threads" : `, ${t} threads`;
-  return `${c.codec}${level}${threads}`;
+  const cell = `${c.codec}${c.level === null ? "" : ` -${c.level}`}`;
+  if (c.threads === 1) return cell;
+  return allThreads(c.threads, cpus) ? t("bench-cell-all-threads", { cell }) : t("bench-cell-threads", { cell, count: c.threads });
 }
 
 export function formatMbps(v: number): string {
   if (v <= 0) return "";
-  return v >= 100 ? `${Math.round(v).toLocaleString()} MB/s` : `${v.toFixed(1)} MB/s`;
+  const digits = v >= 100 ? 0 : 1;
+  return t("bench-mbps", { speed: formatNumber(v, { minimumFractionDigits: digits, maximumFractionDigits: digits }) });
 }
 
 export function formatPercent(ratio: number): string {
-  return `${(ratio * 100).toFixed(1)}%`;
+  return formatNumber(ratio, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+/** Seconds, to `digits` places: "1.25". */
+function seconds(ms: number, digits: number): string {
+  return formatNumber(ms / 1000, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 const W = 640;
@@ -76,6 +88,7 @@ function Marker({ threads, cpus, x, y, color }: { threads: number; cpus: number;
 }
 
 export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }) {
+  const t = useT();
   const [axis, setAxis] = useState<Axis>("compress");
   const [hover, setHover] = useState<number>();
 
@@ -115,7 +128,7 @@ export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <div className="flex rounded-[5px] border border-rule" role="group" aria-label="Speed across">
+        <div className="flex rounded-[5px] border border-rule" role="group" aria-label={t("bench-speed-across")}>
           {(["compress", "decompress"] as const).map((a) => (
             <button
               key={a}
@@ -124,11 +137,11 @@ export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }
               onClick={() => setAxis(a)}
               className={axis === a ? "h-7 bg-amber-wash px-2.5 font-semibold" : "h-7 px-2.5 text-muted hover:bg-sunken"}
             >
-              {a === "compress" ? "Compression speed" : "Decompression speed"}
+              {t(a === "compress" ? "bench-compression-speed" : "bench-decompression-speed")}
             </button>
           ))}
         </div>
-        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px]" aria-label="Codecs">
+        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[12px]" aria-label={t("bench-codecs")}>
           {codecs.map((c) => (
             <li key={c} className="flex items-center gap-1">
               <span className="inline-block size-2.5 rounded-full" style={{ background: codecColor(c) }} />
@@ -136,39 +149,39 @@ export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }
             </li>
           ))}
         </ul>
-        {threaded && <p className="text-[12px] text-muted">● 1 thread · ■ some threads · ◆ all threads</p>}
+        {threaded && <p className="text-[12px] text-muted">{t("bench-markers")}</p>}
       </div>
 
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" aria-hidden="true" data-testid="bench-chart">
           {!plot && (
             <text x={W / 2} y={H / 2} textAnchor="middle" fill="var(--muted)" fontSize={13}>
-              Each cell shows here as it finishes.
+              {t("bench-empty")}
             </text>
           )}
           {plot && (
             <>
-              {plot.yTicks.map((t) => (
-                <g key={`y${t}`}>
-                  <line x1={M.left} x2={W - M.right} y1={plot.sy(t)} y2={plot.sy(t)} stroke="var(--rule)" />
-                  <text x={M.left - 6} y={plot.sy(t) + 4} textAnchor="end" fontSize={11} fill="var(--muted)">
-                    {t}%
+              {plot.yTicks.map((v) => (
+                <g key={`y${v}`}>
+                  <line x1={M.left} x2={W - M.right} y1={plot.sy(v)} y2={plot.sy(v)} stroke="var(--rule)" />
+                  <text x={M.left - 6} y={plot.sy(v) + 4} textAnchor="end" fontSize={11} fill="var(--muted)">
+                    {formatNumber(v / 100, { style: "percent" })}
                   </text>
                 </g>
               ))}
-              {plot.xTicks.map((t) => (
-                <g key={`x${t}`}>
-                  <line x1={plot.sx(t)} x2={plot.sx(t)} y1={M.top} y2={H - M.bottom} stroke="var(--rule)" />
-                  <text x={plot.sx(t)} y={H - M.bottom + 15} textAnchor="middle" fontSize={11} fill="var(--muted)">
-                    {t.toLocaleString()}
+              {plot.xTicks.map((v) => (
+                <g key={`x${v}`}>
+                  <line x1={plot.sx(v)} x2={plot.sx(v)} y1={M.top} y2={H - M.bottom} stroke="var(--rule)" />
+                  <text x={plot.sx(v)} y={H - M.bottom + 15} textAnchor="middle" fontSize={11} fill="var(--muted)">
+                    {formatNumber(v)}
                   </text>
                 </g>
               ))}
               <text x={(M.left + W - M.right) / 2} y={H - 6} textAnchor="middle" fontSize={12} fill="var(--muted)">
-                {axis === "compress" ? "Compression" : "Decompression"} speed, MB/s (log scale)
+                {t(axis === "compress" ? "bench-axis-compression" : "bench-axis-decompression")}
               </text>
               <text transform={`translate(13 ${(M.top + H - M.bottom) / 2}) rotate(-90)`} textAnchor="middle" fontSize={12} fill="var(--muted)">
-                Size after compression (smaller is higher)
+                {t("bench-axis-size")}
               </text>
               {plot.series.map((line) => {
                 const first = line[0];
@@ -228,15 +241,9 @@ export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }
             }}
           >
             <p className="font-semibold">{cellLabel(hovered.cell, cpus)}</p>
-            <p>
-              {formatPercent(hovered.cell.ratio)} of the size ({formatSize(hovered.cell.packed_bytes)})
-            </p>
-            <p>
-              Compressing: {formatMbps(hovered.cell.compress_mbps)}, {formatSize(hovered.cell.compress_mem)} of memory
-            </p>
-            <p>
-              Decompressing: {formatMbps(hovered.cell.decompress_mbps)}, {formatSize(hovered.cell.decompress_mem)} of memory
-            </p>
+            <p>{t("bench-tip-size", { percent: formatPercent(hovered.cell.ratio), size: formatSize(hovered.cell.packed_bytes) })}</p>
+            <p>{t("bench-tip-compressing", { speed: formatMbps(hovered.cell.compress_mbps), memory: formatSize(hovered.cell.compress_mem) })}</p>
+            <p>{t("bench-tip-decompressing", { speed: formatMbps(hovered.cell.decompress_mbps), memory: formatSize(hovered.cell.decompress_mem) })}</p>
           </div>
         )}
       </div>
@@ -248,23 +255,24 @@ export function BenchChart({ cells, cpus }: { cells: BenchCell[]; cpus: number }
 
 /** The chart's numbers, one row a cell, failures included. */
 export function BenchTable({ cells, cpus }: { cells: BenchCell[]; cpus: number }) {
+  const t = useT();
   const th = "px-2 py-1 text-left font-normal text-muted";
   const td = "px-2 py-0.5 tabular whitespace-nowrap";
   return (
     <div className="max-h-56 overflow-auto rounded-[5px] border border-rule">
       <table className="selectable w-full text-[12px]">
-        <caption className="sr-only">Benchmark results</caption>
+        <caption className="sr-only">{t("bench-results")}</caption>
         <thead className="sticky top-0 bg-panel">
           <tr className="border-b border-rule">
-            <th className={th}>Codec</th>
-            <th className={th}>Level</th>
-            <th className={th}>Threads</th>
-            <th className={th}>Size</th>
-            <th className={th}>Compressing</th>
-            <th className={th}>Decompressing</th>
-            <th className={th}>Memory compressing</th>
-            <th className={th}>Memory decompressing</th>
-            <th className={th}>Time</th>
+            <th className={th}>{t("bench-codec")}</th>
+            <th className={th}>{t("create-level")}</th>
+            <th className={th}>{t("settings-threads")}</th>
+            <th className={th}>{t("column-size")}</th>
+            <th className={th}>{t("bench-compressing")}</th>
+            <th className={th}>{t("bench-decompressing")}</th>
+            <th className={th}>{t("bench-memory-compressing")}</th>
+            <th className={th}>{t("bench-memory-decompressing")}</th>
+            <th className={th}>{t("bench-time")}</th>
           </tr>
         </thead>
         <tbody>
@@ -278,7 +286,7 @@ export function BenchTable({ cells, cpus }: { cells: BenchCell[]; cpus: number }
               <td className={td}>{threadsLabel(c.threads, cpus)}</td>
               {c.error !== null ? (
                 <td className={`${td} whitespace-normal text-danger`} colSpan={6}>
-                  Failed: {c.error}
+                  {t("bench-cell-failed", { error: c.error })}
                 </td>
               ) : (
                 <>
@@ -287,7 +295,7 @@ export function BenchTable({ cells, cpus }: { cells: BenchCell[]; cpus: number }
                   <td className={td}>{formatMbps(c.decompress_mbps)}</td>
                   <td className={td}>{formatSize(c.compress_mem)}</td>
                   <td className={td}>{formatSize(c.decompress_mem)}</td>
-                  <td className={td}>{(c.ms / 1000).toFixed(2)} s</td>
+                  <td className={td}>{t("bench-seconds", { seconds: seconds(c.ms, 2) })}</td>
                 </>
               )}
             </tr>

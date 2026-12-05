@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CmdError, EntryInfo } from "../../gen/commands";
 import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
+import { t } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 
 export const PAGE = 1000;
@@ -67,7 +68,7 @@ export function useListing(tab: Tab): Listing {
             ...versionArgs(tab),
             ...(wantsHashes(tab) ? { hashes: true } : {}),
           },
-          { title: `Listing ${tab.name}`, quiet: true, tab: tab.id },
+          { title: t("job-listing", { name: tab.name }), quiet: true, tab: tab.id },
         )
         .then(
           (out) => {

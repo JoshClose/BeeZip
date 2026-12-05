@@ -9,7 +9,8 @@ import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archi
 import { startDrag } from "../../lib/drag";
 import { editBlocked, registerBrowser, type SelectionByPath } from "../../lib/edit";
 import { foldersHere, openTabAsFolder } from "../../lib/folders";
-import { archiveParent, describeError, formatSize, normalize } from "../../lib/format";
+import { archiveParent, describeError, formatSize, normalize, showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { openEntry } from "../../lib/opened";
 import { fit, MIN_WIDTHS, PREVIEW_FROM, usePanes, widest } from "../../lib/panes";
@@ -41,7 +42,7 @@ export function selectedPaths(tab: Tab, loaded: Map<number, EntryInfo>): string[
 
 /** Picks files or a folder, then opens the add dialog with them, into the folder shown. */
 export async function pickAndAdd(tab: Tab, directory: boolean) {
-  const picked = await pickFiles({ multiple: true, directory, title: directory ? `Add a folder to ${tab.name}` : `Add files to ${tab.name}` });
+  const picked = await pickFiles({ multiple: true, directory, title: t(directory ? "browser-pick-folder-title" : "browser-pick-files-title", { name: tab.name }) });
   const inputs = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
   if (inputs.length > 0) useUi.getState().show({ kind: "add", tab: tab.id, inputs, dir: tab.dir });
 }
@@ -49,7 +50,7 @@ export async function pickAndAdd(tab: Tab, directory: boolean) {
 /** A tab's entry, opened with its app or as a tab (docs/M5.md §8.3); an earlier version's
  * tab opens that version's (docs/M15.md §5). */
 export function openFile(tab: Tab, entry: EntryInfo) {
-  openEntry(tab, entry).catch((e) => toastError(e, `Opening ${entry.path}`));
+  openEntry(tab, entry).catch((e) => toastError(e, t("job-opening", { name: entry.path })));
 }
 
 /** A disabled command still says why on hover: a disabled button gets no pointer events. */
@@ -69,37 +70,36 @@ function Why({ reason, children }: { reason?: string; children: ReactNode }) {
 export function testArchive(tab: Tab) {
   useJobs
     .getState()
-    .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Testing ${tab.name}`, tab: tab.id })
+    .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-testing", { name: tab.name }), tab: tab.id })
     .then(
       (out) => {
         const check = out.recovery_data;
         if (check?.damaged) {
           useArchives.getState().update(tab.id, { damage: { check } });
-          useToasts.getState().push({ tone: "error", title: `${tab.name} is damaged`, body: `${damageLine(check)} Every entry still reads.` });
+          useToasts.getState().push({ tone: "error", title: t("browser-test-damaged", { name: tab.name }), body: t("browser-test-damaged-body", { damage: damageLine(check) }) });
           return;
         }
         clearDamage(tab.path);
         // A format that stores no checksums (a CHM, a compound file): the note says what was checked.
-        toastInfo(
-          `${tab.name} is OK`,
-          `${out.entries.toLocaleString()} ${out.entries === 1 ? "entry" : "entries"}, ${formatSize(out.bytes)} checked.${out.note ? ` ${out.note}` : ""}`,
-        );
+        const checked = t("browser-test-checked", { count: out.entries, size: formatSize(out.bytes) });
+        toastInfo(t("browser-test-ok", { name: tab.name }), out.note ? t("browser-test-checked-note", { checked, note: out.note }) : checked);
       },
       (e) => {
         // A .bhive with recovery data: the tab's line says what it can do, with Repair… for the
         // engine's `beezip repair`.
         const damaged = noteDamage(tab, e);
-        toastError(damaged ? withoutHint(e) : e, `Testing ${tab.name}`);
+        toastError(damaged ? withoutHint(e) : e, t("job-testing", { name: tab.name }));
       },
     );
 }
 
 function Breadcrumb({ tab }: { tab: Tab }) {
+  const t = useT();
   const setDir = useArchives((s) => s.setDir);
   const parts = tab.dir ? tab.dir.split("/") : [];
   return (
-    <nav className="flex min-w-0 items-center gap-0.5" aria-label="Path">
-      <Button size="icon" variant="ghost" disabled={!tab.dir} onClick={() => setDir(tab.id, archiveParent(tab.dir))} aria-label="Up one folder" title="Up one folder (Backspace)">
+    <nav className="flex min-w-0 items-center gap-0.5" aria-label={t("browser-path")}>
+      <Button size="icon" variant="ghost" disabled={!tab.dir} onClick={() => setDir(tab.id, archiveParent(tab.dir))} aria-label={t("browser-up")} title={t("browser-up-title")}>
         <ArrowUp />
       </Button>
       <button className="truncate rounded px-1.5 py-0.5 font-semibold hover:bg-sunken" onClick={() => setDir(tab.id, "")}>
@@ -118,6 +118,7 @@ function Breadcrumb({ tab }: { tab: Tab }) {
 }
 
 export function Browser({ tab }: { tab: Tab }) {
+  const t = useT();
   const update = useArchives((s) => s.update);
   const setDir = useArchives((s) => s.setDir);
   const setSort = useArchives((s) => s.setSort);
@@ -131,9 +132,9 @@ export function Browser({ tab }: { tab: Tab }) {
     if (!ready || tab.info) return;
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
       .then((info) => update(tab.id, { info }), () => {});
-  }, [ready, tab.id, tab.path, tab.name, tab.info, tab.password, tab.encoding, tab.atVersion, update]);
+  }, [ready, tab.id, tab.path, tab.name, tab.info, tab.password, tab.encoding, tab.atVersion, update, t]);
 
   const selection: Selection = { selected: tab.selected, all: tab.all, anchor: tab.anchor, focus: tab.focus };
 
@@ -149,11 +150,11 @@ export function Browser({ tab }: { tab: Tab }) {
 
   // The selection by path, for an edit to find again afterwards.
   const byPath = useCallback((): SelectionByPath => {
-    const t = useArchives.getState().tabs.find((x) => x.id === tab.id);
-    if (!t) return { all: false, paths: [] };
+    const current = useArchives.getState().tabs.find((x) => x.id === tab.id);
+    if (!current) return { all: false, paths: [] };
     const rows = listing.loaded();
-    const paths = t.selected.map((i) => rows.get(i)).filter((e): e is EntryInfo => e !== undefined).map((e) => normalize(e.path));
-    return { all: t.all, paths };
+    const paths = current.selected.map((i) => rows.get(i)).filter((e): e is EntryInfo => e !== undefined).map((e) => normalize(e.path));
+    return { all: current.all, paths };
   }, [listing, tab.id]);
 
   // After an edit, the listing comes back with the rows that were selected (docs/M5.md §8.1).
@@ -262,11 +263,11 @@ export function Browser({ tab }: { tab: Tab }) {
 
   /** A `dragstart` on row `index`: the selection, as it is now, goes out to Explorer (docs/M6.md §8.4). */
   const dragOut = (index: number) => {
-    const t = useArchives.getState().tabs.find((x) => x.id === tab.id);
-    if (!t || !(t.all || t.selected.includes(index))) return;
+    const current = useArchives.getState().tabs.find((x) => x.id === tab.id);
+    if (!current || !(current.all || current.selected.includes(index))) return;
     const rows = listing.loaded();
-    const picked = t.selected.map((i) => rows.get(i)).filter((e): e is EntryInfo => e !== undefined);
-    void startDrag(t, t.all ? { all: true } : { all: false, rows: picked });
+    const picked = current.selected.map((i) => rows.get(i)).filter((e): e is EntryInfo => e !== undefined);
+    void startDrag(current, current.all ? { all: true } : { all: false, rows: picked });
   };
   // Explorer is Windows's; elsewhere rows don't drag.
   const canDrag = startup().platform === "windows";
@@ -281,25 +282,22 @@ export function Browser({ tab }: { tab: Tab }) {
   let table;
   if (listing.error && !ready) {
     // A .bhive with recovery data offers Repair… below, rather than `beezip repair`.
-    const { code, message } = describeError(withoutHint(listing.error));
+    const shownError = withoutHint(listing.error);
+    const { code } = describeError(shownError);
     table = (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="font-semibold">{code === "Cancelled" ? "Listing was cancelled." : `Couldn't open ${tab.name}`}</p>
-        {code !== "Cancelled" && (
-          <p className="selectable max-w-[60ch] text-muted">
-            {code}: {message}
-          </p>
-        )}
+        <p className="font-semibold">{code === "Cancelled" ? t("browser-listing-cancelled") : t("browser-couldnt-open", { name: tab.name })}</p>
+        {code !== "Cancelled" && <p className="selectable max-w-[60ch] text-muted">{showError(shownError)}</p>}
         <div className="flex gap-2">
-          <Button onClick={() => update(tab.id, (t) => ({ version: t.version + 1 }))}>
-            <RotateCw /> List again
+          <Button onClick={() => update(tab.id, (x) => ({ version: x.version + 1 }))}>
+            <RotateCw /> {t("browser-list-again")}
           </Button>
         </div>
         <OpenFailedRepair tab={tab} error={listing.error} />
       </div>
     );
   } else if (!ready) {
-    table = <p className="p-4 text-muted">Opening {tab.name}…</p>;
+    table = <p className="p-4 text-muted">{t("browser-opening", { name: tab.name })}</p>;
   } else {
     table = (
       <EntryTable
@@ -326,66 +324,60 @@ export function Browser({ tab }: { tab: Tab }) {
       <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-rule px-2">
         <Breadcrumb tab={tab} />
         <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="primary" onClick={extract} disabled={!ready} title="Extract (Ctrl+E)">
-            <FolderOutput /> {selected > 0 ? `Extract ${selected === 1 ? "1 item" : `${selected.toLocaleString()} items`}` : "Extract all"}
+          <Button variant="primary" onClick={extract} disabled={!ready} title={t("browser-extract-title")}>
+            <FolderOutput /> {selected > 0 ? t("browser-extract-selected", { count: selected }) : t("browser-extract-all")}
           </Button>
-          <Button onClick={() => testArchive(tab)} disabled={!ready} title="Test the archive's integrity">
-            <ShieldCheck /> Test
+          <Button onClick={() => testArchive(tab)} disabled={!ready} title={t("browser-test-title")}>
+            <ShieldCheck /> {t("browser-test")}
           </Button>
           {/* Windows only, and the archive as it is now, not an earlier version (docs/M18.md §4). */}
           {foldersHere() && !earlier && (
-            <Button size="icon" onClick={() => void openTabAsFolder(tab)} disabled={!ready} aria-label="Open as folder" title="Open as folder: Explorer shows the archive's files, and any program can open them">
+            <Button size="icon" onClick={() => void openTabAsFolder(tab)} disabled={!ready} aria-label={t("browser-open-folder")} title={t("browser-open-folder-title")}>
               <FolderSymlink />
             </Button>
           )}
-          <Button size="icon" onClick={() => show({ kind: "info", tab: tab.id })} disabled={!ready} aria-label="Archive info" title="Archive info">
+          <Button size="icon" onClick={() => show({ kind: "info", tab: tab.id })} disabled={!ready} aria-label={t("browser-info")} title={t("browser-info")}>
             <Info />
           </Button>
           <span className="mx-1 h-5 w-px bg-rule" aria-hidden />
           <Why reason={blocked}>
-            <Button size="icon" onClick={() => void pickAndAdd(tab, false)} disabled={!!blocked} aria-label="Add files…" title="Add files…">
+            <Button size="icon" onClick={() => void pickAndAdd(tab, false)} disabled={!!blocked} aria-label={t("browser-add-files")} title={t("browser-add-files")}>
               <FilePlus2 />
             </Button>
           </Why>
           <Why reason={blocked}>
-            <Button size="icon" onClick={() => void pickAndAdd(tab, true)} disabled={!!blocked} aria-label="Add folder…" title="Add folder…">
+            <Button size="icon" onClick={() => void pickAndAdd(tab, true)} disabled={!!blocked} aria-label={t("browser-add-folder")} title={t("browser-add-folder")}>
               <FolderPlus />
             </Button>
           </Why>
           <Why reason={blocked}>
-            <Button
-              size="icon"
-              onClick={() => void pickAndUpdate(tab)}
-              disabled={!!blocked}
-              aria-label="Update from folder…"
-              title="Update from folder…"
-            >
+            <Button size="icon" onClick={() => void pickAndUpdate(tab)} disabled={!!blocked} aria-label={t("browser-update")} title={t("browser-update")}>
               <FolderSync />
             </Button>
           </Why>
           <Why reason={blocked}>
-            <Button size="icon" onClick={rename} disabled={!!blocked || renameRow() === undefined} aria-label="Rename" title="Rename (F2)">
+            <Button size="icon" onClick={rename} disabled={!!blocked || renameRow() === undefined} aria-label={t("browser-rename")} title={t("browser-rename-title")}>
               <PencilLine />
             </Button>
           </Why>
           <Why reason={blocked}>
-            <Button size="icon" variant="danger" onClick={remove} disabled={!!blocked || selected === 0} aria-label="Delete" title="Delete (Del)">
+            <Button size="icon" variant="danger" onClick={remove} disabled={!!blocked || selected === 0} aria-label={t("browser-delete")} title={t("browser-delete-title")}>
               <Trash2 />
             </Button>
           </Why>
-          <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready} aria-label="Convert…" title="Convert to another format…">
+          <Button size="icon" onClick={() => show({ kind: "convert", tab: tab.id })} disabled={!ready} aria-label={t("browser-convert")} title={t("browser-convert-title")}>
             <ArrowRightLeft />
           </Button>
           {tab.info?.format === "bhive" && (
             <>
               <span className="mx-1 h-5 w-px bg-rule" aria-hidden />
               {encryptedBhive(tab.info) && !earlier && (
-                <Button size="icon" onClick={() => show({ kind: "protection", tab: tab.id })} aria-label="Who can open this" title="Who can open this">
+                <Button size="icon" onClick={() => show({ kind: "protection", tab: tab.id })} aria-label={t("app-protection-title")} title={t("app-protection-title")}>
                   <LockKeyhole />
                 </Button>
               )}
               <Why reason={blocked}>
-                <Button size="icon" onClick={() => show({ kind: "sign", tab: tab.id })} disabled={!!blocked} aria-label="Sign…" title="Sign, or remove signatures…">
+                <Button size="icon" onClick={() => show({ kind: "sign", tab: tab.id })} disabled={!!blocked} aria-label={t("browser-sign")} title={t("browser-sign-title")}>
                   <Signature />
                 </Button>
               </Why>
@@ -400,7 +392,7 @@ export function Browser({ tab }: { tab: Tab }) {
           {ready && <FolderTree tab={tab} ready={ready} />}
         </aside>
         <Splitter
-          label="Resize the folder tree"
+          label={t("browser-resize-tree")}
           size={shown.tree}
           min={MIN_WIDTHS.tree}
           max={widest("tree", shown, row, hasPreview)}
@@ -419,7 +411,7 @@ export function Browser({ tab }: { tab: Tab }) {
         {hasPreview && (
           <>
             <Splitter
-              label="Resize the preview"
+              label={t("browser-resize-preview")}
               size={shown.preview}
               min={MIN_WIDTHS.preview}
               max={widest("preview", shown, row, hasPreview)}
@@ -435,24 +427,32 @@ export function Browser({ tab }: { tab: Tab }) {
         )}
       </div>
       <div className="tabular flex h-6 shrink-0 items-center gap-4 border-t border-rule px-3 text-[12px] text-muted">
-        <span>{ready ? `${total.toLocaleString()} ${total === 1 ? "item" : "items"}` : ""}</span>
-        {selected > 0 && <span>{selected.toLocaleString()} selected</span>}
-        {earlier && <span className="shrink-0">{history ? `Version ${history.version} of ${history.versions}` : `Version ${tab.atVersion}`}, read-only</span>}
+        <span>{ready ? t("browser-items", { count: total }) : ""}</span>
+        {selected > 0 && <span>{t("browser-selected", { count: selected })}</span>}
+        {earlier && (
+          <span className="shrink-0">
+            {history ? t("browser-version-of", { version: history.version, versions: history.versions }) : t("browser-version", { version: tab.atVersion ?? 0 })}
+          </span>
+        )}
         {history?.cut_short !== undefined && (
           <button className="flex shrink-0 items-center gap-1 text-danger hover:underline" onClick={() => show({ kind: "info", tab: tab.id })}>
-            <TriangleAlert className="size-3.5" /> The last edit was cut short
+            <TriangleAlert className="size-3.5" /> {t("browser-cut-short")}
           </button>
         )}
         {tab.info?.not_editable && (
           <span className="min-w-0 truncate" title={tab.info.not_editable}>
-            Can't be edited: {tab.info.not_editable}
+            {t("browser-not-editable", { reason: tab.info.not_editable })}
           </span>
         )}
         {tab.info && (
           <span className="ml-auto truncate">
-            {tab.info.chain}, {formatSize(tab.info.size)} in {formatSize(tab.info.packed_size)}
-            {tab.info.encryption !== "none" ? ", encrypted" : ""}
-            {tab.info.solid ? ", solid" : ""}
+            {t("browser-summary", {
+              chain: tab.info.chain,
+              size: formatSize(tab.info.size),
+              packed: formatSize(tab.info.packed_size),
+              encrypted: tab.info.encryption !== "none" ? "yes" : "no",
+              solid: tab.info.solid ? "yes" : "no",
+            })}
           </span>
         )}
       </div>

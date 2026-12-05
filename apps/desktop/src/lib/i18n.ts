@@ -3,7 +3,7 @@
 // is loaded when chosen. A phrase that language lacks shows in English.
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
 import { create } from "zustand";
-import type { CmdError } from "../gen/commands";
+import type { CmdError, Text } from "../gen/commands";
 import english from "../../../../locales/en/app.ftl?raw";
 import languageList from "../../../../locales/languages.json";
 
@@ -25,8 +25,16 @@ export type Language = { tag: string; name: string };
 /** The languages in `locales/`, English first. */
 export const LANGUAGES: Language[] = languageList;
 
-/** A phrase's values: `{ $name }`, `{ $count }`. */
-export type Values = Record<string, FluentVariable>;
+/** A phrase's values: `{ $name }`, `{ $count }`. One given as `undefined` or `null` (a field the
+ * engine left out) shows as nothing; one not given at all is a mistake, which fails a test. */
+export type Values = Record<string, FluentVariable | null | undefined>;
+
+function given(values: Values | undefined): Record<string, FluentVariable> | undefined {
+  if (!values) return undefined;
+  const out: Record<string, FluentVariable> = {};
+  for (const [k, v] of Object.entries(values)) out[k] = v ?? "";
+  return out;
+}
 
 function bundleOf(tag: string, text: string, pseudo = false): FluentBundle {
   // Left to right only, for now (decision 12): no isolation marks around values.
@@ -56,7 +64,7 @@ export function t(id: string, values?: Values): string {
     const message = bundle.getMessage(id);
     if (!message?.value) continue;
     const errors: Error[] = [];
-    const text = bundle.formatPattern(message.value, values, errors);
+    const text = bundle.formatPattern(message.value, given(values), errors);
     if (testing && errors.length > 0) throw new Error(`${id}: ${errors.map(String).join("; ")}`);
     return pseudo ? pseudoWrap(text) : text;
   }
@@ -104,9 +112,16 @@ export async function setLanguage(tag: string): Promise<void> {
 /** What an error shows (§3.3): its phrase, or else its message in English, or else, in
  * another language, the sentence for its code with the English message as the detail. */
 export function errorParts(e: Pick<CmdError, "code" | "message" | "text">): { text: string; detail?: string } {
-  if (e.text && has(e.text.id)) return { text: t(e.text.id, e.text.args) };
+  if (e.text && has(e.text.id)) return { text: phrase(e.text) };
   if (language() === ENGLISH) return { text: e.message };
   return { text: t(`error-${e.code}`), detail: e.message };
+}
+
+/** A phrase from Rust, with any phrase among its values (an error's own, which the recovery
+ * data's words add to) shown in its place. */
+function phrase(text: Text): string {
+  const values = Object.fromEntries(Object.entries(text.args).map(([k, v]) => [k, typeof v === "object" ? phrase(v) : v]));
+  return t(text.id, values);
 }
 
 /** {@link errorParts} on one line. */
@@ -128,10 +143,32 @@ export function pseudoWrap(s: string): string {
   return `[${s}${"·".repeat(Math.ceil(([...s].length * 2) / 5))}]`;
 }
 
+/** The locale lists and numbers are written in: the language shown, and British English for
+ * English and the pseudo-language, which BeeZip's English follows. */
+function locale(): string {
+  const shown = language();
+  return shown === ENGLISH || shown === PSEUDO ? "en-GB" : shown;
+}
+
 /** "a", "a and b", "a, b and c", as the language shown joins a list (English without the
  * comma before "and", as BeeZip writes it). */
 export function listOf(items: string[]): string {
+  return new Intl.ListFormat(locale(), { style: "long", type: "conjunction" }).format(items);
+}
+
+/** "a or b", "a, b or c", likewise. */
+export function listOr(items: string[]): string {
+  return new Intl.ListFormat(locale(), { style: "long", type: "disjunction" }).format(items);
+}
+
+/** A number as the language shown writes it: `1,234.5` in English, `1 234,5` in French. */
+export function formatNumber(n: number, options?: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat(locale(), options).format(n);
+}
+
+/** The locale dates are written in: in English, the system's own (as before translations), and
+ * otherwise the language shown. */
+export function dateLocale(): string | undefined {
   const shown = language();
-  const locale = shown === ENGLISH || shown === PSEUDO ? "en-GB" : shown;
-  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+  return shown === ENGLISH || shown === PSEUDO ? undefined : shown;
 }

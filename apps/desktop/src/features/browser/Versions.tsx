@@ -13,14 +13,15 @@ import { Field, Input, Select } from "../../components/ui/input";
 import type { ArchiveCompactInput, ArchiveRepairInput, ArchiveVersionsOutput, CmdError, HistoryInfo, RecoveryDataInfo, VersionInfo } from "../../gen/commands";
 import { keptWayIn, type Tab, useArchives } from "../../lib/archives";
 import { editBlocked, relistFile } from "../../lib/edit";
-import { describeError, formatSize, formatTime } from "../../lib/format";
+import { formatSize, formatTime, showError } from "../../lib/format";
+import { formatNumber, t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { AMOUNTS, amountLabel } from "../../lib/recovery";
 import { toastError } from "../../lib/toasts";
 
 /** "3 of 5": the version a tab shows, among the archive's. */
 export function versionOf(h: HistoryInfo): string {
-  return `${h.version.toLocaleString()} of ${h.versions.toLocaleString()}`;
+  return t("versions-of", { version: h.version, versions: h.versions });
 }
 
 /** Whether the archive has earlier versions, or bytes only they use, to show and compact. */
@@ -50,7 +51,7 @@ export function openVersion(tab: Tab, v: Pick<VersionInfo, "number" | "current">
 
 /** Compacts the tab's archive as a job; every tab on it lists again once it's done. */
 export async function compact(tab: Tab, keep: number, recovery?: string): Promise<void> {
-  const title = `Compacting ${tab.name}`;
+  const title = t("job-compacting", { name: tab.name });
   try {
     await useJobs.getState().track("archive.compact", compactArgs(tab, keep, recovery), { title, tab: tab.id });
     relistFile(tab.path);
@@ -61,15 +62,16 @@ export async function compact(tab: Tab, keep: number, recovery?: string): Promis
 
 /** "Repair a.bhive?", in Windows' own dialog: what the cut-short edit wrote is lost. */
 export function repairQuestion(name: string, h: HistoryInfo): string {
-  const left = h.cut_short ? ` (${formatSize(h.cut_short)})` : "";
-  return `Repair ${name}?\n\nAn edit of it was cut short. BeeZip cuts it back to version ${h.version}, the last complete one, as it was before that edit. What the edit wrote${left} is lost.`;
+  const question = t("versions-repair-question", { name });
+  const body = h.cut_short ? t("versions-repair-body-size", { version: h.version, size: formatSize(h.cut_short) }) : t("versions-repair-body", { version: h.version });
+  return `${question}\n\n${body}`;
 }
 
 /** Repairs the tab's archive once the person agrees; every tab on it lists again afterwards. */
 export async function repair(tab: Tab, h: HistoryInfo): Promise<void> {
-  const sure = await ask(repairQuestion(tab.name, h), { title: "BeeZip", kind: "warning", okLabel: "Repair", cancelLabel: "Cancel" });
+  const sure = await ask(repairQuestion(tab.name, h), { title: "BeeZip", kind: "warning", okLabel: t("versions-repair"), cancelLabel: t("dialog-cancel") });
   if (!sure) return;
-  const title = `Repairing ${tab.name}`;
+  const title = t("job-repairing", { name: tab.name });
   try {
     await useJobs.getState().track("archive.repair", repairArgs(tab), { title, tab: tab.id });
     relistFile(tab.path);
@@ -81,16 +83,15 @@ export async function repair(tab: Tab, h: HistoryInfo): Promise<void> {
 /** The warning an edit cut short leaves, with Repair in the archive's own tab. `onRepair` runs
  * as the repair starts. */
 export function CutShort({ tab, history, onRepair }: { tab: Tab; history: HistoryInfo; onRepair: () => void }) {
+  const t = useT();
   if (history.cut_short === undefined) return null;
+  const values = { version: history.version, size: formatSize(history.cut_short) };
   return (
     <div role="alert" className="mb-2 flex items-start gap-3 rounded-[5px] border border-danger/40 px-3 py-2">
       <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
       <div className="min-w-0 flex-1">
-        <p className="text-danger">An edit of {tab.name} was cut short.</p>
-        <p className="text-[12px] text-muted">
-          BeeZip shows version {history.version}, the last complete one. The {formatSize(history.cut_short)} the edit left after it can be cut off.
-          {tab.atVersion !== undefined && " Open the archive's own tab to repair it."}
-        </p>
+        <p className="text-danger">{t("versions-cut-short", { name: tab.name })}</p>
+        <p className="text-[12px] text-muted">{tab.atVersion !== undefined ? t("versions-cut-short-shown-earlier", values) : t("versions-cut-short-shown", values)}</p>
       </div>
       {tab.atVersion === undefined && (
         <Button
@@ -100,7 +101,7 @@ export function CutShort({ tab, history, onRepair }: { tab: Tab; history: Histor
             void repair(tab, history);
           }}
         >
-          <Wrench /> Repair…
+          <Wrench /> {t("versions-repair-button")}
         </Button>
       )}
     </div>
@@ -110,8 +111,8 @@ export function CutShort({ tab, history, onRepair }: { tab: Tab; history: Histor
 /** The recovery data Compact offers: the archive's own (`""`), none, or another amount. */
 export function compactRecoveryOptions(own: RecoveryDataInfo | undefined): { id: string; label: string }[] {
   return [
-    { id: "", label: own ? `Keep its own: ${own.amount ?? formatSize(own.bytes)}` : "None, as now" },
-    ...(own ? [{ id: "off", label: "Off: leave it out" }] : []),
+    { id: "", label: own ? t("compact-recovery-own", { amount: own.amount ?? formatSize(own.bytes) }) : t("compact-recovery-none") },
+    ...(own ? [{ id: "off", label: t("compact-recovery-off") }] : []),
     ...AMOUNTS.map((a) => ({ id: a, label: amountLabel(a) })),
   ];
 }
@@ -129,32 +130,28 @@ function CompactDialog({
   onCancel: () => void;
   onConfirm: (keep: number, recovery?: string) => void;
 }) {
+  const t = useT();
   const most = Math.max(0, history.versions - 1);
   const [keep, setKeep] = useState(0);
   const [recovery, setRecovery] = useState("");
   const own = tab.info?.recovery_data ?? undefined;
-  const freed = history.earlier_bytes > 0 ? ` (${formatSize(history.earlier_bytes)} if it keeps none)` : "";
   return (
     <Dialog
       open
       onClose={onCancel}
-      title={`Compact ${tab.name}?`}
-      description={`BeeZip writes it again without what only its earlier versions use${freed}. The versions it doesn't keep can't be opened afterwards.`}
+      title={t("compact-title", { name: tab.name })}
+      description={history.earlier_bytes > 0 ? t("compact-description-size", { size: formatSize(history.earlier_bytes) }) : t("compact-description")}
       footer={
         <>
-          <Button onClick={onCancel}>Cancel</Button>
+          <Button onClick={onCancel}>{t("dialog-cancel")}</Button>
           <Button variant="danger" onClick={() => onConfirm(keep, recovery || undefined)}>
-            <Shrink /> Compact
+            <Shrink /> {t("compact")}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
-        <Field
-          label="Earlier versions to keep"
-          htmlFor="compact-keep"
-          hint={keep === 0 ? "Only the current version stays." : `The current version stays, with the ${keep === 1 ? "one" : `${keep.toLocaleString()}`} before it.`}
-        >
+        <Field label={t("compact-keep")} htmlFor="compact-keep" hint={keep === 0 ? t("compact-keep-none") : t("compact-keep-some", { count: keep })}>
           <Input
             id="compact-keep"
             type="number"
@@ -166,9 +163,9 @@ function CompactDialog({
           />
         </Field>
         <Field
-          label="Recovery data"
+          label={t("settings-recovery")}
           htmlFor="compact-recovery"
-          hint={recovery === "off" ? "The compacted archive has none." : recovery === "" && own ? "One block for the whole compacted archive, at its amount." : undefined}
+          hint={recovery === "off" ? t("compact-recovery-off-hint") : recovery === "" && own ? t("compact-recovery-own-hint") : undefined}
         >
           <Select id="compact-recovery" className="w-56" value={recovery} onChange={(e) => setRecovery(e.target.value)}>
             {compactRecoveryOptions(own).map((o) => (
@@ -186,6 +183,7 @@ function CompactDialog({
 /** The archive's versions, from `archive.versions`, each with Open; what only earlier ones use,
  * with Compact. `onLeave` closes the info: a version opened, or a compact started. */
 export function Versions({ tab, history, onLeave }: { tab: Tab; history: HistoryInfo; onLeave: () => void }) {
+  const t = useT();
   const [listed, setListed] = useState<ArchiveVersionsOutput>();
   const [error, setError] = useState<CmdError>();
   const [compacting, setCompacting] = useState(false);
@@ -199,7 +197,7 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
     setError(undefined);
     useJobs
       .getState()
-      .track("archive.versions", { archive: tab.path, ...keptWayIn({ id: tab.id }) }, { title: `Reading ${tab.name}'s versions`, quiet: true, tab: tab.id })
+      .track("archive.versions", { archive: tab.path, ...keptWayIn({ id: tab.id }) }, { title: t("job-reading-versions", { name: tab.name }), quiet: true, tab: tab.id })
       .then(
         (out) => live && setListed(out),
         (e) => live && setError(e),
@@ -207,7 +205,7 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
     return () => {
       live = false;
     };
-  }, [many, tab.id, tab.path, tab.name, history.versions]);
+  }, [many, tab.id, tab.path, tab.name, history.versions, t]);
 
   const own = tab.atVersion === undefined;
   const blocked = editBlocked(tab);
@@ -215,32 +213,32 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
   return (
     <section aria-labelledby="versions-heading" className="border-t border-rule pt-2 pb-2">
       <h3 id="versions-heading" className="pb-1.5 font-semibold">
-        Versions
+        {t("versions-title")}
       </h3>
-      <p className="pb-2 text-[12px] text-muted">Each edit adds to the file and keeps the version before it, which can be opened read-only until the archive is compacted.</p>
-      {many && error && <p className="selectable text-danger">{`${describeError(error).code}: ${describeError(error).message}`}</p>}
-      {many && !listed && !error && <p className="text-muted">Reading…</p>}
+      <p className="pb-2 text-[12px] text-muted">{t("versions-description")}</p>
+      {many && error && <p className="selectable text-danger">{showError(error)}</p>}
+      {many && !listed && !error && <p className="text-muted">{t("info-reading")}</p>}
       {listed && (
         <table className="tabular w-full text-left">
           <thead className="text-[12px] text-muted">
             <tr>
               <th scope="col" className="py-1 pr-3 font-normal">
-                Version
+                {t("info-version")}
               </th>
               <th scope="col" className="py-1 pr-3 font-normal">
-                Written
+                {t("versions-written")}
               </th>
               <th scope="col" className="py-1 pr-3 text-right font-normal">
-                Entries
+                {t("info-entries")}
               </th>
               <th scope="col" className="py-1 pr-3 text-right font-normal">
-                Size
+                {t("info-size")}
               </th>
               <th scope="col" className="py-1 pr-3 font-normal">
-                Signed
+                {t("versions-signed")}
               </th>
               <th scope="col" className="py-1">
-                <span className="sr-only">Open</span>
+                <span className="sr-only">{t("versions-open")}</span>
               </th>
             </tr>
           </thead>
@@ -250,28 +248,28 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
               return (
                 <tr key={v.number} className="border-t border-rule" aria-current={shown ? "true" : undefined}>
                   <td className="py-1 pr-3">
-                    {v.number.toLocaleString()}
-                    {v.current && <span className="text-muted"> (current)</span>}
+                    {formatNumber(v.number)}
+                    {v.current && <span className="text-muted"> {t("versions-current")}</span>}
                   </td>
-                  <td className="py-1 pr-3">{formatTime(v.written) || <span className="text-muted">Not recorded</span>}</td>
-                  <td className="py-1 pr-3 text-right">{v.entries.toLocaleString()}</td>
+                  <td className="py-1 pr-3">{formatTime(v.written) || <span className="text-muted">{t("versions-not-recorded")}</span>}</td>
+                  <td className="py-1 pr-3 text-right">{formatNumber(v.entries)}</td>
                   <td className="py-1 pr-3 text-right">{formatSize(v.length)}</td>
-                  <td className="py-1 pr-3">{v.signed ? "Yes" : "No"}</td>
+                  <td className="py-1 pr-3">{t(v.signed ? "info-yes" : "info-no")}</td>
                   <td className="py-1 text-right">
                     {shown ? (
-                      <span className="text-[12px] text-muted">Shown here</span>
+                      <span className="text-[12px] text-muted">{t("versions-shown-here")}</span>
                     ) : (
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={v.current ? "Open the current version" : `Open version ${v.number}`}
-                        title={v.current ? "Open the current version" : `Open version ${v.number}, read-only, in a tab`}
+                        aria-label={v.current ? t("versions-open-current") : t("versions-open-version", { version: v.number })}
+                        title={v.current ? t("versions-open-current") : t("versions-open-version-title", { version: v.number })}
                         onClick={() => {
                           openVersion(tab, v);
                           onLeave();
                         }}
                       >
-                        <FolderOpen /> Open
+                        <FolderOpen /> {t("versions-open")}
                       </Button>
                     )}
                   </td>
@@ -283,13 +281,12 @@ export function Versions({ tab, history, onLeave }: { tab: Tab; history: History
       )}
       <div className="flex items-center gap-3 pt-2">
         <p className="min-w-0 flex-1">
-          <span className="text-muted">Earlier versions use </span>
-          {formatSize(history.earlier_bytes)}
+          <span className="text-muted">{t("versions-earlier-use")}</span> {formatSize(history.earlier_bytes)}
         </p>
         {own && (
           <span title={blocked} className="inline-flex">
             <Button size="sm" onClick={() => setCompacting(true)} disabled={!!blocked}>
-              <Shrink /> Compact…
+              <Shrink /> {t("versions-compact")}
             </Button>
           </span>
         )}

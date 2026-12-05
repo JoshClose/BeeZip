@@ -235,6 +235,10 @@ pub(crate) fn test(
             ErrorCode::Corrupt,
             format!("{} damaged {noun} ({what})", report.errors_total),
         )
+        .with_text(
+            "error-test-damaged",
+            [("count", json!(report.errors_total)), ("what", json!(what))],
+        )
         .with_details(json!({
             "errors": errors,
             "errors_total": report.errors_total,

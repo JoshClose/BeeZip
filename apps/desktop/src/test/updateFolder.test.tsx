@@ -281,7 +281,7 @@ describe("the update dialog", () => {
     expect(button).toHaveAccessibleDescription("Choose the folder to update it from.");
     expect(screen.queryByRole("region", { name: "What would change" })).toBeNull();
     await user.type(screen.getByLabelText("Folder"), "C:\\data\\gone");
-    expect(await screen.findByText("NotFound: C:\\data\\gone doesn't exist")).toBeInTheDocument();
+    expect(await screen.findByText("C:\\data\\gone doesn't exist")).toBeInTheDocument();
     // One check once typing stopped, not one a key.
     expect(updates().filter((a) => a.inputs[0] === "C:\\data\\gone")).toHaveLength(1);
     expect(button).toBeEnabled();

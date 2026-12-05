@@ -8,61 +8,58 @@ import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select, Textarea } from "../../components/ui/input";
 import type { CertificateInfo, KeyInfo, KeyKindName } from "../../gen/commands";
-import { describeError } from "../../lib/format";
+import { formatDate, showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { useKeyring, useKeys } from "../../lib/keyring";
 import { startup } from "../../lib/startup";
 import { toastError, toastInfo } from "../../lib/toasts";
 import { Section } from "./fields";
 
-export const KEY_KINDS: { id: KeyKindName; label: string }[] = [
-  { id: "post-quantum", label: "Opens archives, post-quantum (age1pq1…)" },
-  { id: "classic", label: "Opens archives, classic (age1…), for older age tools" },
-  { id: "signing", label: "Signs archives (bzsig1…)" },
-];
-
-const KIND_SHORT: Record<KeyKindName, string> = { "post-quantum": "Opens archives, post-quantum", classic: "Opens archives, classic", signing: "Signs archives", certificate: "Certificate" };
+/** The kinds of key Make a key makes, each described by `key-kind-<id>` in app.ftl. */
+export const KEY_KINDS: KeyKindName[] = ["post-quantum", "classic", "signing"];
 
 /** A contact's certificate in a line: whose it says it is, who issued it, and until when. */
 export function contactCertificate(k: KeyInfo, now = Date.now()): string {
-  const issuer = k.issuer && k.issuer !== k.subject ? `, issued by ${k.issuer}` : ", self-signed";
-  const day = k.not_after === undefined ? "" : new Date(k.not_after * 1000).toLocaleDateString();
-  const until = k.not_after === undefined ? "" : k.not_after * 1000 < now ? `, expired ${day}` : `, until ${day}`;
-  return `${k.subject ?? k.name}${issuer}${until}`;
+  const who = k.subject ?? k.name;
+  const text = k.issuer && k.issuer !== k.subject ? t("contact-certificate-issued", { who, issuer: k.issuer }) : t("contact-certificate-self", { who });
+  if (k.not_after === undefined) return text;
+  const day = formatDate(new Date(k.not_after * 1000));
+  return t(k.not_after * 1000 < now ? "contact-certificate-expired" : "contact-certificate-until", { text, day });
 }
 
 /** Where this system keeps your private keys (decision 14). */
 export function sealedBy(platform: string): string {
-  if (platform === "windows") return "Private keys are kept sealed by Windows for your account, and never leave this PC unless you back them up.";
-  if (platform === "macos") return "Private keys are kept in your login Keychain, and never leave this Mac unless you back them up.";
-  return "Private keys are kept in files only you can read, as age and ssh keep theirs.";
+  return t(`keys-sealed-${platform === "windows" || platform === "macos" ? platform : "other"}`);
 }
 
-async function copyText(text: string, what: string) {
+/** Copies `text`, and says so: `copied` is the toast's title. */
+async function copyText(text: string, copied: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toastInfo(`${what} copied`);
+    toastInfo(copied);
   } catch {
-    toastInfo("Couldn't reach the clipboard", "Click the window and try again.");
+    toastInfo(t("job-no-clipboard"), t("keys-no-clipboard-body"));
   }
 }
 
 /** A key's private half, shown for a backup once the person has agreed. */
 function BackupDialog({ name, text, onClose }: { name: string; text: string; onClose: () => void }) {
+  const t = useT();
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Back up ${name}`}
-      description="Anyone who has this can open what the key opens, or sign as you. Keep it offline, somewhere safe."
+      title={t("keys-backup-title", { name })}
+      description={t("keys-backup-description")}
       className="w-[40rem]"
       footer={
         <>
-          <Button onClick={() => void copyText(text, "The private key")}>
-            <Copy /> Copy
+          <Button onClick={() => void copyText(text, t("keys-private-copied"))}>
+            <Copy /> {t("recovery-key-copy")}
           </Button>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t("dialog-done")}
           </Button>
         </>
       }
@@ -75,34 +72,38 @@ function BackupDialog({ name, text, onClose }: { name: string; text: string; onC
 }
 
 function KeyRow({ k, onChanged }: { k: KeyInfo; onChanged: () => void }) {
+  const t = useT();
   const [backup, setBackup] = useState<string>();
   const track = useJobs((s) => s.track);
   const exportKey = async (secret: boolean) => {
     try {
-      const out = await track("keys.export", { name: k.name, ...(secret ? { secret: true } : {}) }, { title: `Exporting ${k.name}`, quiet: true });
+      const out = await track("keys.export", { name: k.name, ...(secret ? { secret: true } : {}) }, { title: t("job-exporting", { name: k.name }), quiet: true });
       if (secret) setBackup(out.text);
-      else await copyText(out.text, k.kind === "certificate" ? `${k.name}'s certificate` : `${k.name}'s public key`);
+      else await copyText(out.text, t(k.kind === "certificate" ? "keys-certificate-copied" : "keys-public-copied", { name: k.name }));
     } catch (e) {
-      toastError(e, `Exporting ${k.name}`);
+      toastError(e, t("job-exporting", { name: k.name }));
     }
   };
   const backUp = async () => {
-    const yes = await ask(`Show ${k.name}'s private key?\n\nAnyone who has it can open what it opens${k.kind === "signing" ? ", or sign as you" : ""}.`, {
+    const question = t("keys-show-private-question", { name: k.name });
+    const body = t("keys-show-private-body", { signing: k.kind === "signing" ? "yes" : "no" });
+    const yes = await ask(`${question}\n\n${body}`, {
       title: "BeeZip",
       kind: "warning",
-      okLabel: "Show it",
-      cancelLabel: "Cancel",
+      okLabel: t("keys-show-it"),
+      cancelLabel: t("dialog-cancel"),
     });
     if (yes) await exportKey(true);
   };
   const remove = async () => {
-    const what = k.own ? (k.kind === "signing" ? "You won't be able to sign as this key again." : "Archives only this key opens can't be opened any more.") : "Archives you make won't offer it.";
-    if (!(await ask(`Delete ${k.name}?\n\n${what}`, { title: "BeeZip", kind: "warning", okLabel: "Delete", cancelLabel: "Cancel" }))) return;
+    const what = k.own ? (k.kind === "signing" ? t("keys-delete-own-signing") : t("keys-delete-own")) : t("keys-delete-contact");
+    const question = t("keys-delete-question", { name: k.name });
+    if (!(await ask(`${question}\n\n${what}`, { title: "BeeZip", kind: "warning", okLabel: t("browser-delete"), cancelLabel: t("dialog-cancel") }))) return;
     try {
-      await track("keys.delete", { name: k.name }, { title: `Deleting ${k.name}` });
+      await track("keys.delete", { name: k.name }, { title: t("job-deleting", { name: k.name }) });
       onChanged();
     } catch (e) {
-      toastError(e, `Deleting ${k.name}`);
+      toastError(e, t("job-deleting", { name: k.name }));
     }
   };
   return (
@@ -111,11 +112,10 @@ function KeyRow({ k, onChanged }: { k: KeyInfo; onChanged: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{k.name}</p>
         <p className="text-[12px] text-muted">
-          {KIND_SHORT[k.kind]}
-          {k.created > 0 ? `, added ${new Date(k.created * 1000).toLocaleDateString()}` : ""}
+          {k.created > 0 ? t("keys-kind-added", { kind: t(`key-kind-short-${k.kind}`), date: formatDate(new Date(k.created * 1000)) }) : t(`key-kind-short-${k.kind}`)}
         </p>
         {k.kind === "certificate" && <p className="text-[12px]">{contactCertificate(k)}</p>}
-        {k.refused && <p className="text-[12px] text-muted">Knows their signatures; archives can't be encrypted to it: {k.refused}</p>}
+        {k.refused && <p className="text-[12px] text-muted">{t("keys-refused", { reason: k.refused })}</p>}
         <p className="selectable font-mono text-[12px]">{k.fingerprint}</p>
         {k.kind !== "certificate" && (
           <p className="selectable truncate font-mono text-[11px] text-muted" title={k.public}>
@@ -127,17 +127,17 @@ function KeyRow({ k, onChanged }: { k: KeyInfo; onChanged: () => void }) {
         <Button
           size="sm"
           onClick={() => void exportKey(false)}
-          aria-label={k.kind === "certificate" ? `Copy ${k.name}'s certificate` : `Copy ${k.name}'s public key`}
-          title={k.kind === "certificate" ? "Copy the certificate (PEM)" : "Copy the public key, to share"}
+          aria-label={t(k.kind === "certificate" ? "keys-copy-certificate" : "keys-copy-public", { name: k.name })}
+          title={t(k.kind === "certificate" ? "keys-copy-certificate-hint" : "keys-copy-public-hint")}
         >
-          <Copy /> Copy
+          <Copy /> {t("recovery-key-copy")}
         </Button>
         {k.own && (
-          <Button size="sm" onClick={() => void backUp()} aria-label={`Back up ${k.name}`} title="Show the private key, for a backup">
-            Back up…
+          <Button size="sm" onClick={() => void backUp()} aria-label={t("keys-backup-title", { name: k.name })} title={t("keys-backup-hint")}>
+            {t("keys-backup")}
           </Button>
         )}
-        <Button size="sm" variant="danger" onClick={() => void remove()} aria-label={`Delete ${k.name}`}>
+        <Button size="sm" variant="danger" onClick={() => void remove()} aria-label={t("keys-delete-name", { name: k.name })}>
           <Trash2 />
         </Button>
       </div>
@@ -158,22 +158,23 @@ function KeyList({ keys, empty, label, onChanged }: { keys: KeyInfo[]; empty: st
 }
 
 function MakeKey({ onChanged }: { onChanged: () => void }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<KeyKindName>("post-quantum");
   const [error, setError] = useState<string>();
   const make = async () => {
     setError(undefined);
     try {
-      const k = await useJobs.getState().track("keys.create", { name: name.trim(), ...(kind !== "post-quantum" ? { kind } : {}) }, { title: `Making ${name.trim()}` });
+      const k = await useJobs.getState().track("keys.create", { name: name.trim(), ...(kind !== "post-quantum" ? { kind } : {}) }, { title: t("job-making", { name: name.trim() }) });
       setName("");
       onChanged();
-      toastInfo(`${k.name} is ready`, kind === "signing" ? "Pick it under Sign with." : "Share its public key so others can encrypt to you.");
+      toastInfo(t("keys-ready", { name: k.name }), kind === "signing" ? t("keys-ready-signing") : t("keys-ready-share"));
     } catch (e) {
-      setError(describeError(e).message);
+      setError(showError(e));
     }
   };
   return (
-    <Field label="Make a key" htmlFor="key-name">
+    <Field label={t("keys-make")} htmlFor="key-name">
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -181,16 +182,16 @@ function MakeKey({ onChanged }: { onChanged: () => void }) {
           if (name.trim()) void make();
         }}
       >
-        <Input id="key-name" className="w-48" placeholder="A name, such as Work" value={name} onChange={(e) => setName(e.target.value)} />
-        <Select aria-label="What it's for" value={kind} onChange={(e) => setKind(e.target.value as KeyKindName)}>
+        <Input id="key-name" className="w-48" placeholder={t("keys-name-placeholder")} value={name} onChange={(e) => setName(e.target.value)} />
+        <Select aria-label={t("keys-what-for")} value={kind} onChange={(e) => setKind(e.target.value as KeyKindName)}>
           {KEY_KINDS.map((k) => (
-            <option key={k.id} value={k.id}>
-              {k.label}
+            <option key={k} value={k}>
+              {t(`key-kind-${k}`)}
             </option>
           ))}
         </Select>
         <Button size="sm" type="submit" disabled={!name.trim()}>
-          <Plus /> Make
+          <Plus /> {t("keys-make-button")}
         </Button>
       </form>
       {error && (
@@ -203,13 +204,21 @@ function MakeKey({ onChanged }: { onChanged: () => void }) {
 }
 
 function ImportKey({ onChanged }: { onChanged: () => void }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<string>();
   const [error, setError] = useState<string>();
   const ready = name.trim().length > 0 && (text.trim().length > 0 || file !== undefined);
   const choose = async () => {
-    const picked = await pickFile({ multiple: false, title: "Add a key or certificate", filters: [{ name: "Keys and certificates", extensions: ["txt", "key", "age", "cer", "crt", "der", "pem"] }, { name: "All files", extensions: ["*"] }] });
+    const picked = await pickFile({
+      multiple: false,
+      title: t("keys-add"),
+      filters: [
+        { name: t("filter-keys-certificates"), extensions: ["txt", "key", "age", "cer", "crt", "der", "pem"] },
+        { name: t("filter-all-files"), extensions: ["*"] },
+      ],
+    });
     const path = Array.isArray(picked) ? picked[0] : picked;
     if (path) {
       setFile(path);
@@ -219,35 +228,35 @@ function ImportKey({ onChanged }: { onChanged: () => void }) {
   const add = async () => {
     setError(undefined);
     try {
-      const k = await useJobs.getState().track("keys.import", { name: name.trim(), ...(file ? { file } : { text: text.trim() }) }, { title: `Adding ${name.trim()}` });
+      const k = await useJobs.getState().track("keys.import", { name: name.trim(), ...(file ? { file } : { text: text.trim() }) }, { title: t("job-adding", { name: name.trim() }) });
       setName("");
       setText("");
       setFile(undefined);
       onChanged();
-      toastInfo(k.own ? `${k.name} is one of your keys` : `${k.name} is a contact`);
+      toastInfo(k.own ? t("keys-one-of-yours", { name: k.name }) : t("contact-added", { name: k.name }));
     } catch (e) {
-      setError(describeError(e).message);
+      setError(showError(e));
     }
   };
   return (
-    <Field label="Add a key or certificate" htmlFor="import-name" hint="A public key (age1…, age1pq1…, bzsig1…) or someone's certificate (.cer, .crt, .der, .pem) becomes a contact; a private key becomes yours.">
-      <Input id="import-name" className="w-48" placeholder="Whose it is" value={name} onChange={(e) => setName(e.target.value)} />
+    <Field label={t("keys-add")} htmlFor="import-name" hint={t("keys-add-hint")}>
+      <Input id="import-name" className="w-48" placeholder={t("keys-whose")} value={name} onChange={(e) => setName(e.target.value)} />
       {file ? (
         <p className="selectable flex items-center gap-2 text-[12px]">
           {file}
           <Button size="sm" variant="ghost" onClick={() => setFile(undefined)}>
-            Paste instead
+            {t("keys-paste-instead")}
           </Button>
         </p>
       ) : (
-        <Textarea aria-label="Key" rows={2} className="font-mono text-[12px]" placeholder="Paste the key or certificate here" value={text} onChange={(e) => setText(e.target.value)} />
+        <Textarea aria-label={t("keys-key")} rows={2} className="font-mono text-[12px]" placeholder={t("keys-paste-placeholder")} value={text} onChange={(e) => setText(e.target.value)} />
       )}
       <div className="flex gap-2">
         <Button size="sm" onClick={() => void choose()}>
-          <Upload /> From a file…
+          <Upload /> {t("keys-from-file")}
         </Button>
         <Button size="sm" disabled={!ready} onClick={() => void add()}>
-          <Plus /> Add
+          <Plus /> {t("add")}
         </Button>
       </div>
       {error && (
@@ -259,60 +268,64 @@ function ImportKey({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-const HOMES = { software: "here", "smart-card": "on a smart card", tpm: "in the TPM", file: "in a file" } as const;
-
-/** What a certificate can do here, in a few words. */
+/** What a certificate can do here, in a few words: "Can encrypt to; its private key is in the
+ * TPM; expired". Where its key is reads `certificate-key-<home>` in app.ftl. */
 export function certificateUse(c: CertificateInfo): string {
-  const can = [c.can_encrypt && "encrypt to", c.can_sign && c.key !== undefined && "sign with"].filter(Boolean).join(" and ");
-  const parts = [can ? `Can ${can}` : "Can't be used", c.key ? `its private key is ${HOMES[c.key]}` : "no private key here"];
-  if (!c.trusted) parts.push("not trusted by the system");
-  if (c.not_after * 1000 < Date.now()) parts.push("expired");
+  const sign = c.can_sign && c.key !== undefined;
+  const can = c.can_encrypt && sign ? "certificate-can-both" : c.can_encrypt ? "certificate-can-encrypt" : sign ? "certificate-can-sign" : "certificate-cant";
+  const parts = [t(can), c.key ? t(`certificate-key-${c.key}`) : t("certificate-no-key")];
+  if (!c.trusted) parts.push(t("certificate-untrusted"));
+  if (c.not_after * 1000 < Date.now()) parts.push(t("certificate-expired"));
   return parts.join("; ");
 }
 
 function Certificates({ certificates, error }: { certificates: CertificateInfo[]; error?: string }) {
+  const t = useT();
   const platform = startup().platform;
-  if (error) return <p className="selectable text-[12px] text-danger">Couldn't list the certificates: {error}</p>;
+  if (error) return <p className="selectable text-[12px] text-danger">{t("certificates-list-failed", { error })}</p>;
   if (certificates.length === 0)
-    return <p className="text-[12px] text-muted">{platform === "windows" ? "No certificates in Personal or Other People can encrypt or sign." : platform === "macos" ? "No certificates in your Keychain can encrypt or sign." : "Certificates come from files on Linux: pick one under People and keys."}</p>;
+    return <p className="text-[12px] text-muted">{t(`certificates-none-${platform === "windows" || platform === "macos" ? platform : "other"}`)}</p>;
   return (
-    <ul className="flex flex-col divide-y divide-rule rounded-[5px] border border-rule" aria-label="Certificates">
-      {certificates.map((c) => (
-        <li key={c.thumbprint} className="px-3 py-2">
-          <p className="font-semibold">{c.subject}</p>
-          <p className="text-[12px] text-muted">
-            Issued by {c.issuer}, {c.algorithm}, until {new Date(c.not_after * 1000).toLocaleDateString()}
-            {c.store ? `, in ${c.store === "other-people" ? "Other People" : "Personal"}` : ""}
-          </p>
-          <p className="text-[12px]">{certificateUse(c)}.</p>
-          {c.refused && <p className="text-[12px] text-muted">Can't encrypt: {c.refused}</p>}
-          <p className="selectable font-mono text-[11px] text-muted">{c.thumbprint}</p>
-        </li>
-      ))}
+    <ul className="flex flex-col divide-y divide-rule rounded-[5px] border border-rule" aria-label={t("certificates-title")}>
+      {certificates.map((c) => {
+        const line = { issuer: c.issuer, algorithm: c.algorithm, date: formatDate(new Date(c.not_after * 1000)) };
+        return (
+          <li key={c.thumbprint} className="px-3 py-2">
+            <p className="font-semibold">{c.subject}</p>
+            <p className="text-[12px] text-muted">
+              {c.store ? t("certificate-line-store", { ...line, store: t(c.store === "other-people" ? "certificate-store-other-people" : "certificate-store-personal") }) : t("certificate-line", line)}
+            </p>
+            <p className="text-[12px]">{t("sentence", { text: certificateUse(c) })}</p>
+            {c.refused && <p className="text-[12px] text-muted">{t("certificate-cant-encrypt", { reason: c.refused })}</p>}
+            <p className="selectable font-mono text-[11px] text-muted">{c.thumbprint}</p>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 export function KeysSettings() {
+  const t = useT();
   const { keys = [], certificates = [], keysError, certificatesError } = useKeys();
   const reload = () => void useKeyring.getState().load(true);
   const yours = keys.filter((k) => k.own);
   const contacts = keys.filter((k) => !k.own);
   return (
     <>
-      <Section title="Your keys" description={`Keys archives can be encrypted to, and keys that sign them. ${sealedBy(startup().platform)}`}>
+      <Section title={t("keys-yours")} description={t("keys-yours-description", { sealed: sealedBy(startup().platform) })}>
         {keysError ? (
-          <p className="selectable text-[12px] text-danger">Couldn't list your keys: {keysError}</p>
+          <p className="selectable text-[12px] text-danger">{t("keys-list-failed", { error: keysError })}</p>
         ) : (
-          <KeyList keys={yours} label="Your keys" empty="No keys yet." onChanged={reload} />
+          <KeyList keys={yours} label={t("keys-yours")} empty={t("keys-none")} onChanged={reload} />
         )}
         <MakeKey onChanged={reload} />
       </Section>
-      <Section title="Contacts" description="Other people's public keys and certificates, by name, to encrypt to and to know their signatures.">
-        {!keysError && <KeyList keys={contacts} label="Contacts" empty="No contacts yet." onChanged={reload} />}
+      <Section title={t("keys-contacts")} description={t("keys-contacts-description")}>
+        {!keysError && <KeyList keys={contacts} label={t("keys-contacts")} empty={t("keys-no-contacts")} onChanged={reload} />}
         <ImportKey onChanged={reload} />
       </Section>
-      <Section title="Certificates" description="The certificates the system has that can encrypt archives or sign them.">
+      <Section title={t("certificates-title")} description={t("certificates-description")}>
         <Certificates certificates={certificates} error={certificatesError} />
       </Section>
     </>

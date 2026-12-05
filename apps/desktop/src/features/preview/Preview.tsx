@@ -16,8 +16,10 @@ import {
   imageMime,
   looksLikeText,
   previewKind,
+  showError,
   sniffImage,
 } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { toastInfo } from "../../lib/toasts";
 
@@ -48,11 +50,12 @@ function read(tab: Tab, entry: EntryInfo, args: { offset?: number; max_bytes: nu
   return useJobs.getState().track(
     "entry.read",
     { archive: tab.path, index: entry.id ?? undefined, ...args, ...archiveArgs(tab), ...versionArgs(tab) },
-    { title: `Reading ${baseName(entry.path)}`, quiet: true, tab: tab.id },
+    { title: t("job-reading", { name: baseName(entry.path) }), quiet: true, tab: tab.id },
   );
 }
 
 function Body({ tab, entry }: { tab: Tab; entry: EntryInfo }) {
+  const t = useT();
   const [shown, setShown] = useState<Shown>({ kind: "loading" });
 
   useEffect(() => {
@@ -114,21 +117,17 @@ function Body({ tab, entry }: { tab: Tab; entry: EntryInfo }) {
 
   switch (shown.kind) {
     case "loading":
-      return <p className="p-3 text-muted">Reading…</p>;
+      return <p className="p-3 text-muted">{t("who-reading")}</p>;
     case "too-big":
-      return <p className="p-3 text-muted">This image is over 16 MiB, too large to preview. Extract it to open it.</p>;
-    case "error": {
-      const { code, message } = describeError(shown.error);
-      return code === "Cancelled" ? (
-        <p className="p-3 text-muted">The preview was cancelled.</p>
+      return <p className="p-3 text-muted">{t("preview-too-big")}</p>;
+    case "error":
+      return describeError(shown.error).code === "Cancelled" ? (
+        <p className="p-3 text-muted">{t("preview-cancelled")}</p>
       ) : (
         <div className="flex flex-col items-start gap-2 p-3">
-          <p className="selectable text-danger">
-            {code}: {message}
-          </p>
+          <p className="selectable text-danger">{showError(shown.error)}</p>
         </div>
       );
-    }
     case "image":
       return (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-sunken p-3">
@@ -139,18 +138,18 @@ function Body({ tab, entry }: { tab: Tab; entry: EntryInfo }) {
       return (
         <div className="min-h-0 flex-1 overflow-auto">
           <pre className="selectable p-3 font-mono text-[11px] leading-[1.5]">{hexLines(shown.bytes)}</pre>
-          {shown.more && <p className="px-3 pb-3 text-muted">Showing the first 64 KiB.</p>}
+          {shown.more && <p className="px-3 pb-3 text-muted">{t("preview-first-64k")}</p>}
         </div>
       );
     case "text":
       return (
         <div className="min-h-0 flex-1 overflow-auto">
           <pre className="selectable p-3 font-mono text-[12px] leading-[1.55] break-words whitespace-pre-wrap">{shown.text}</pre>
-          {shown.lossy && <p className="px-3 text-muted">Some bytes weren't UTF-8 and show as �.</p>}
+          {shown.lossy && <p className="px-3 text-muted">{t("preview-lossy")}</p>}
           {shown.next !== undefined && (
             <div className="px-3 pb-3">
               <Button size="sm" onClick={() => more(shown.next as number)}>
-                Load more
+                {t("preview-load-more")}
               </Button>
             </div>
           )}
@@ -161,6 +160,7 @@ function Body({ tab, entry }: { tab: Tab; entry: EntryInfo }) {
 
 /** A file's SHA-256, with Copy: says "Copied" for a moment, or why it couldn't. */
 export function Sha256({ hash }: { hash: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -169,7 +169,7 @@ export function Sha256({ hash }: { hash: string }) {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // The clipboard refuses a window without focus; the hash can still be selected.
-      toastInfo("Couldn't reach the clipboard", "Select the SHA-256 and copy it instead.");
+      toastInfo(t("job-no-clipboard"), t("preview-sha256-no-clipboard"));
     }
   };
   return (
@@ -180,21 +180,22 @@ export function Sha256({ hash }: { hash: string }) {
           {hash}
         </span>
       </p>
-      <Button size="sm" variant="ghost" onClick={() => void copy()} aria-label="Copy the SHA-256" title="Copy the file's SHA-256">
-        {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+      <Button size="sm" variant="ghost" onClick={() => void copy()} aria-label={t("preview-copy-sha256")} title={t("preview-copy-sha256-hint")}>
+        {copied ? <Check /> : <Copy />} {copied ? t("job-copied") : t("recovery-key-copy")}
       </Button>
     </div>
   );
 }
 
 export function Preview({ tab }: { tab: Tab }) {
+  const t = useT();
   const update = useArchives((s) => s.update);
   const entry = tab.preview;
   if (!entry || entry.kind === "dir") {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
         <FileQuestion className="size-6" />
-        <p>Select a file to preview it.</p>
+        <p>{t("preview-select")}</p>
       </div>
     );
   }
@@ -215,13 +216,10 @@ export function Preview({ tab }: { tab: Tab }) {
       {header}
       {solid && !tab.solidOk ? (
         <div className="flex flex-col gap-3 p-3">
-          <p className="text-muted">
-            This archive is solid: previewing a file decodes everything stored before it in its block, which can take a
-            while.
-          </p>
+          <p className="text-muted">{t("preview-solid")}</p>
           <div>
             <Button size="sm" onClick={() => update(tab.id, { solidOk: true })}>
-              Preview files
+              {t("preview-files")}
             </Button>
           </div>
         </div>

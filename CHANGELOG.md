@@ -168,6 +168,9 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
   **Repair…** cuts the file back to its last complete version.
 - **A file's SHA-256** shows in the preview's details for a `.bhive`, with **Copy**, to compare
   with a published one without extracting the file.
+- **Errors say what went wrong without a code in front.** "WrongPassword: …" is now just what
+  happened, and a failure's toast is titled by what failed ("Testing a.zip"). The code is still
+  in a job's **Copy**, for a bug report. Large counts are grouped, as in "1,500".
 
 ### .bhive archives
 

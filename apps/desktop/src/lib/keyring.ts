@@ -4,7 +4,8 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { CertificateInfo, KeyInfo } from "../gen/commands";
-import { describeError } from "./format";
+import { showError } from "./format";
+import { t } from "./i18n";
 import { useJobs } from "./jobs";
 
 type KeyringState = {
@@ -33,13 +34,13 @@ export const useKeyring = create<KeyringState>((set, get) => ({
     const mine = ++latest;
     const keep = (patch: Partial<KeyringState>) => mine === latest && set(patch);
     const track = useJobs.getState().track;
-    const keys = track("keys.list", {}, { title: "Reading your keys", quiet: true }).then(
+    const keys = track("keys.list", {}, { title: t("keys-reading"), quiet: true }).then(
       (out) => keep({ keys: out.keys, keysError: undefined }),
-      (e) => keep({ keys: [], keysError: describeError(e).message }),
+      (e) => keep({ keys: [], keysError: showError(e) }),
     );
-    const certificates = track("certificates.list", { purpose: "all" }, { title: "Reading your certificates", quiet: true }).then(
+    const certificates = track("certificates.list", { purpose: "all" }, { title: t("certificates-reading"), quiet: true }).then(
       (out) => keep({ certificates: out.certificates, certificatesError: undefined }),
-      (e) => keep({ certificates: [], certificatesError: describeError(e).message }),
+      (e) => keep({ certificates: [], certificatesError: showError(e) }),
     );
     const done = Promise.all([keys, certificates]).then(() => {
       if (mine !== latest) return;
@@ -63,15 +64,15 @@ export function useKeys(): KeyringState {
 /** A certificate's warning, when it can encrypt but something about it is off: encryption
  * doesn't depend on trust, so these are allowed (docs/M14.md §4). */
 export function certificateWarning(c: CertificateInfo, now = Date.now()): string | undefined {
-  if (c.not_after * 1000 < now) return "its certificate has expired, which doesn't stop it opening the archive";
-  if (!c.trusted) return "the system doesn't trust its certificate, which doesn't stop it opening the archive";
+  if (c.not_after * 1000 < now) return t("certificate-expired-warning");
+  if (!c.trusted) return t("certificate-untrusted-warning");
   return undefined;
 }
 
 /** Your signing keys and the certificates whose keys are here and may sign: what "Sign with" offers. */
 export function signers(keys: KeyInfo[] = [], certificates: CertificateInfo[] = []): { id: string; label: string }[] {
   return [
-    ...keys.filter((k) => k.own && k.kind === "signing").map((k) => ({ id: k.name, label: `${k.name} (your signing key)` })),
-    ...certificates.filter((c) => c.can_sign && c.key !== undefined).map((c) => ({ id: c.thumbprint, label: `${c.subject} (certificate)` })),
+    ...keys.filter((k) => k.own && k.kind === "signing").map((k) => ({ id: k.name, label: t("signer-own-key", { name: k.name }) })),
+    ...certificates.filter((c) => c.can_sign && c.key !== undefined).map((c) => ({ id: c.thumbprint, label: t("signer-certificate", { subject: c.subject }) })),
   ];
 }

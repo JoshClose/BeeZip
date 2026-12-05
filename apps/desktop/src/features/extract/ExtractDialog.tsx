@@ -10,7 +10,8 @@ import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select } from "../../components/ui/input";
 import type { ArchiveExtractInput, ArchiveExtractOutput, NameEncoding, OverwritePolicy } from "../../gen/commands";
 import type { Tab } from "../../lib/archives";
-import { describeError, parentDir } from "../../lib/format";
+import { describeError, parentDir, showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { noteDamage, withoutHint } from "../../lib/recovery";
 import { loadSettings } from "../../lib/settings";
@@ -48,15 +49,15 @@ export function extractArgs(archive: string, entries: string[], f: ExtractForm, 
   };
 }
 
-const POLICIES: { value: OverwritePolicy; label: string }[] = [
-  { value: "ask", label: "Ask each time" },
-  { value: "always", label: "Replace" },
-  { value: "newer", label: "Replace if the archive's copy is newer" },
-  { value: "rename", label: "Keep both (rename the new one)" },
-  { value: "never", label: "Skip" },
-];
+/** The choices for files already there; each is named by `extract-overwrite-<value>` in app.ftl. */
+const POLICIES: OverwritePolicy[] = ["ask", "always", "newer", "rename", "never"];
+
+function policyLabel(value: OverwritePolicy): string {
+  return t(`extract-overwrite-${value}`);
+}
 
 export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entries: string[]; note?: string; onClose: () => void }) {
+  const t = useT();
   const track = useJobs((s) => s.track);
   const [form, setForm] = useState<ExtractForm>({
     dest: parentDir(tab.path),
@@ -77,7 +78,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
       live = false;
     };
   }, []);
-  const configuredLabel = POLICIES.find((p) => p.value === configured?.overwrite)?.label;
+  const configuredLabel = configured && POLICIES.includes(configured.overwrite) ? policyLabel(configured.overwrite) : undefined;
   const changed = changedSinceSigned(tab.info);
   const [anyway, setAnyway] = useState(false);
   const [plan, setPlan] = useState<ArchiveExtractOutput["plan"]>();
@@ -89,18 +90,18 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
   const args = useMemo(() => extractArgs(tab.path, entries, form, false, tab.encoding, tab.atVersion), [tab.path, entries, form, tab.encoding, tab.atVersion]);
 
   const browse = async () => {
-    const dir = await pickFolder({ directory: true, defaultPath: form.dest, title: "Extract to" });
+    const dir = await pickFolder({ directory: true, defaultPath: form.dest, title: t("extract-to-title") });
     if (typeof dir === "string") set({ dest: dir });
   };
 
   const extract = () => {
-    track("archive.extract", args, { title: `Extracting ${tab.name}`, tab: tab.id }).catch((e) => {
+    track("archive.extract", args, { title: t("job-extracting", { name: tab.name }), tab: tab.id }).catch((e) => {
       // A damaged .bhive with recovery data: the tab offers Repair (docs/M17.md §5), so the
       // error needn't point to `beezip repair`.
       const damaged = noteDamage(tab, e);
       // Unsafe and Corrupt get their details in the jobs panel; others also show here.
       const { code } = describeError(e);
-      if (code !== "Unsafe") toastError(damaged ? withoutHint(e) : e, `Extracting ${tab.name}`);
+      if (code !== "Unsafe") toastError(damaged ? withoutHint(e) : e, t("job-extracting", { name: tab.name }));
     });
     onClose();
   };
@@ -109,7 +110,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
     setPlanError(undefined);
     try {
       const out = await track("archive.extract", extractArgs(tab.path, entries, form, true, tab.encoding, tab.atVersion), {
-        title: `Planning ${tab.name}`,
+        title: t("job-planning", { name: tab.name }),
         quiet: true,
         tab: tab.id,
       });
@@ -123,17 +124,17 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
     <Dialog
       open
       onClose={onClose}
-      title={`Extract ${tab.name}`}
+      title={t("extract-title", { name: tab.name })}
       className="w-[40rem]"
       footer={
         <>
           <CopyAsCli command="archive.extract" args={args} disabled={!form.dest} />
           <Button onClick={dryRun} disabled={!form.dest}>
-            <ListTree /> Show plan
+            <ListTree /> {t("extract-show-plan")}
           </Button>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={extract} disabled={!form.dest || (changed && !anyway)}>
-            <FolderOutput /> Extract
+            <FolderOutput /> {t("extract")}
           </Button>
         </>
       }
@@ -146,26 +147,22 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
         )}
         {changed && (
           <div role="alert" className="flex flex-col gap-1.5 rounded-[5px] border border-danger/40 px-3 py-2 text-[12px]">
-            <p className="text-danger">{tab.name} changed after it was signed: what you extract may not be what the signer made.</p>
-            <Checkbox checked={anyway} onChange={setAnyway} label="Extract it anyway" />
+            <p className="text-danger">{t("extract-changed-since-signed", { name: tab.name })}</p>
+            <Checkbox checked={anyway} onChange={setAnyway} label={t("extract-anyway")} />
           </div>
         )}
-        <Field label="Destination" htmlFor="dest">
+        <Field label={t("extract-destination")} htmlFor="dest">
           <div className="flex gap-2">
             <Input id="dest" className="flex-1" value={form.dest} onChange={(e) => set({ dest: e.target.value })} />
-            <Button onClick={browse}>Browse…</Button>
+            <Button onClick={browse}>{t("dialog-browse")}</Button>
           </div>
-          <Checkbox
-            checked={form.smart}
-            onChange={(smart) => set({ smart })}
-            label="Into a folder named after the archive, if it holds more than one item"
-          />
+          <Checkbox checked={form.smart} onChange={(smart) => set({ smart })} label={t("extract-smart")} />
         </Field>
-        <Field label="Entries">
+        <Field label={t("info-entries")}>
           <div className="flex flex-col gap-1.5 pt-1">
             <label className="flex items-center gap-2">
               <input type="radio" name="which" checked={!form.selectedOnly} onChange={() => set({ selectedOnly: false })} className="accent-[var(--amber)]" />
-              All entries
+              {t("extract-all-entries")}
             </label>
             <label className={entries.length === 0 ? "flex items-center gap-2 text-muted" : "flex items-center gap-2"}>
               <input
@@ -176,28 +173,28 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
                 onChange={() => set({ selectedOnly: true })}
                 className="accent-[var(--amber)]"
               />
-              {entries.length === 0 ? "Selected entries (none selected)" : `Selected entries (${entries.length.toLocaleString()})`}
+              {entries.length === 0 ? t("extract-selected-none") : t("extract-selected", { count: entries.length })}
             </label>
           </div>
         </Field>
-        <Field label="Existing files" htmlFor="overwrite">
+        <Field label={t("extract-existing")} htmlFor="overwrite">
           <Select
             id="overwrite"
             value={form.overwrite ?? ""}
             onChange={(e) => set({ overwrite: (e.target.value || undefined) as OverwritePolicy | undefined })}
           >
-            <option value="">{configuredLabel ? `As in the settings: ${configuredLabel}` : "As in the settings"}</option>
+            <option value="">{configuredLabel ? t("as-in-settings-value", { value: configuredLabel }) : t("encoding-as-settings")}</option>
             {POLICIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
+              <option key={p} value={p}>
+                {policyLabel(p)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Password" htmlFor="password" hint="Only for encrypted entries.">
+        <Field label={t("slot-password")} htmlFor="password" hint={t("extract-password-hint")}>
           <Input id="password" type="password" value={form.password} onChange={(e) => set({ password: e.target.value })} autoComplete="off" />
         </Field>
-        <Field label="Strip folders" htmlFor="strip" hint="Drop this many leading folders from every path.">
+        <Field label={t("extract-strip")} htmlFor="strip" hint={t("extract-strip-hint")}>
           <Input
             id="strip"
             type="number"
@@ -207,30 +204,23 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
             onChange={(e) => set({ strip: Math.max(0, Number.parseInt(e.target.value, 10) || 0) })}
           />
         </Field>
-        <Field label="Links">
+        <Field label={t("settings-links")}>
           <div className="pt-1">
-            <Checkbox
-              checked={form.links ?? configured?.links ?? false}
-              onChange={(links) => set({ links })}
-              label="Create symbolic links that stay inside the destination"
-            />
+            <Checkbox checked={form.links ?? configured?.links ?? false} onChange={(links) => set({ links })} label={t("extract-links")} />
           </div>
         </Field>
         {planError !== undefined && (
           <div className="flex flex-col items-start gap-2">
-            <p className="selectable text-danger">{`${describeError(planError).code}: ${describeError(planError).message}`}</p>
+            <p className="selectable text-danger">{showError(planError)}</p>
           </div>
         )}
         {plan && (
           <div className="rounded-[5px] border border-rule">
-            <p className="border-b border-rule px-2 py-1 text-muted">
-              {plan.length === 0 ? "Nothing would be extracted." : `${plan.length.toLocaleString()} entries would be written:`}
-            </p>
+            <p className="border-b border-rule px-2 py-1 text-muted">{plan.length === 0 ? t("extract-plan-empty") : t("extract-plan", { count: plan.length })}</p>
             <ul className="selectable max-h-40 overflow-auto px-2 py-1 font-mono text-[12px]">
               {plan.slice(0, 500).map((p, i) => (
                 <li key={i} className={p.skip ? "truncate text-muted" : "truncate"} title={p.skip ?? undefined}>
-                  {p.to ?? p.path}
-                  {p.skip ? ` (skipped: ${p.skip})` : ""}
+                  {p.skip ? t("extract-plan-skipped", { path: p.to ?? p.path, why: p.skip }) : (p.to ?? p.path)}
                 </li>
               ))}
             </ul>

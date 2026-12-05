@@ -5,6 +5,7 @@ import type { EntryInfo } from "../../gen/commands";
 import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
 import { cn } from "../../lib/cn";
 import { baseName, normalize } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 
 type Level = EntryInfo[] | "loading" | "failed";
@@ -17,6 +18,7 @@ export function ancestors(dir: string): string[] {
 }
 
 export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
+  const t = useT();
   const setDir = useArchives((s) => s.setDir);
   const [levels, setLevels] = useState<Map<string, Level>>(new Map());
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
@@ -50,14 +52,14 @@ export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
             ...archiveArgs(tab),
             ...versionArgs(tab),
           },
-          { title: `Listing ${tab.name}`, quiet: true, tab: tab.id },
+          { title: t("job-listing", { name: tab.name }), quiet: true, tab: tab.id },
         )
         .then(
           (out) => gen === generation.current && setLevels((l) => new Map(l).set(dir, out.entries)),
           () => gen === generation.current && setLevels((l) => new Map(l).set(dir, "failed")),
         );
     },
-    [tab.id, tab.path, tab.name],
+    [tab.id, tab.path, tab.name, t],
   );
 
   // The tree waits for the first page of the table, so an encrypted archive asks once.
@@ -98,7 +100,7 @@ export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
               e.stopPropagation();
               toggle(dir);
             }}
-            aria-label={isOpen ? `Close ${name}` : `Open ${name}`}
+            aria-label={t(isOpen ? "tree-close" : "tree-open", { name })}
             tabIndex={-1}
           >
             <ChevronRight className={cn("size-3.5 transition-transform", isOpen && "rotate-90")} />
@@ -116,7 +118,7 @@ export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
         )}
         {isOpen && level === "failed" && (
           <p className="text-muted" style={{ paddingLeft: 26 + depth * 14 }}>
-            Couldn't list this folder.
+            {t("tree-failed")}
           </p>
         )}
       </li>
@@ -124,7 +126,7 @@ export function FolderTree({ tab, ready }: { tab: Tab; ready: boolean }) {
   };
 
   return (
-    <nav className="h-full overflow-auto p-1.5" aria-label="Folders">
+    <nav className="h-full overflow-auto p-1.5" aria-label={t("tree-label")}>
       <ul role="tree">{node("", tab.name, 0, true)}</ul>
     </nav>
   );

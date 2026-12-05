@@ -6,6 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ArchiveExtractInput, EntryInfo, JobEvent } from "../gen/commands";
 import { archiveArgs, type Tab, versionArgs } from "./archives";
 import { baseName, describeError, formatSize, normalize } from "./format";
+import { t } from "./i18n";
 import { follow, type JobMeta, useJobs } from "./jobs";
 import { changedSinceSigned } from "./signatures";
 import { toastError } from "./toasts";
@@ -59,7 +60,7 @@ export async function listedSize(tab: Tab, sel: DragSelection, cap = DRAG_CAP): 
       .track(
         "archive.list",
         { archive: tab.path, ...(dir ? { dir } : {}), flat: true, limit: 0, ...archiveArgs(tab), ...versionArgs(tab) },
-        { title: `Measuring ${tab.name}`, quiet: true, tab: tab.id },
+        { title: t("job-measuring", { name: tab.name }), quiet: true, tab: tab.id },
       )
       .then((out) => out.size);
   if (sel.all) return sizeOf(tab.dir);
@@ -76,9 +77,9 @@ export async function listedSize(tab: Tab, sel: DragSelection, cap = DRAG_CAP): 
 
 /** What the jobs panel calls the drop's extraction. */
 function title(tab: Tab, sel: DragSelection): string {
-  if (sel.all) return tab.dir ? `Extracting ${baseName(tab.dir)} from ${tab.name}` : `Extracting ${tab.name}`;
-  if (sel.rows.length === 1) return `Extracting ${baseName(sel.rows[0].path)} from ${tab.name}`;
-  return `Extracting ${sel.rows.length.toLocaleString()} items from ${tab.name}`;
+  if (sel.all) return tab.dir ? t("job-extracting-from", { what: baseName(tab.dir), name: tab.name }) : t("job-extracting", { name: tab.name });
+  if (sel.rows.length === 1) return t("job-extracting-from", { what: baseName(sel.rows[0].path), name: tab.name });
+  return t("job-extracting-items-from", { count: sel.rows.length, name: tab.name });
 }
 
 /** Runs the drag: resolves when it's over, or `undefined` if it couldn't start. */
@@ -100,7 +101,7 @@ export async function dragOut(tab: Tab, sel: DragSelection): Promise<DragOutcome
   try {
     return await invoke<DragOutcome>("cmd_drag_out", { args, onEvent: channel });
   } catch (e) {
-    toastError(e, "Dragging out");
+    toastError(e, t("drag-failed"));
     return undefined;
   } finally {
     state = "idle";
@@ -122,7 +123,7 @@ export async function startDrag(tab: Tab, sel: DragSelection): Promise<DragOutco
       kind: "extract",
       tab: tab.id,
       entries: paths(tab, sel),
-      note: "It changed after it was signed, so its files aren't dragged out: extract them from here if you still want them.",
+      note: t("drag-changed-since-signed"),
     });
     return "changed";
   }
@@ -132,7 +133,7 @@ export async function startDrag(tab: Tab, sel: DragSelection): Promise<DragOutco
     size = await listedSize(tab, sel);
   } catch (e) {
     state = "idle";
-    toastError(e, "Dragging out");
+    toastError(e, t("drag-failed"));
     return undefined;
   }
   if (size > DRAG_CAP) {
@@ -141,7 +142,7 @@ export async function startDrag(tab: Tab, sel: DragSelection): Promise<DragOutco
       kind: "extract",
       tab: tab.id,
       entries: paths(tab, sel),
-      note: `That's ${formatSize(size)}, more than the ${formatSize(DRAG_CAP)} a drag takes: Explorer would stop responding until it was all extracted. Extract it from here instead.`,
+      note: t("drag-too-big", { size: formatSize(size), cap: formatSize(DRAG_CAP) }),
     });
     return "too-big";
   }

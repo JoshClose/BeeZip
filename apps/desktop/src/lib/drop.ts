@@ -3,7 +3,8 @@
 import { activeTab, archiveArgs, type Tab, useArchives, versionArgs } from "./archives";
 import { editBlocked } from "./edit";
 import { run } from "./engine";
-import { describeError } from "./format";
+import { showError } from "./format";
+import { t } from "./i18n";
 import { useJobs } from "./jobs";
 import { useUi } from "./ui";
 
@@ -24,7 +25,7 @@ export function dropZone(x: number, y: number): DropZone {
 
 /** The archive's info, to know whether it can be edited: the tab's, or read now. */
 async function infoOf(tab: Tab) {
-  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: `Reading ${tab.name}`, quiet: true, tab: tab.id });
+  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id });
 }
 
 /** Dropped paths. On the entries of an archive that can be edited: the add dialog, into the
@@ -44,7 +45,7 @@ export async function dropPaths(paths: string[], zone: DropZone = "elsewhere") {
     try {
       blocked = editBlocked({ atVersion: tab.atVersion, info: await infoOf(tab) });
     } catch (e) {
-      blocked = `${tab.name} can't be read: ${describeError(e).message}`;
+      blocked = t("drop-cant-read", { name: tab.name, error: showError(e) });
     }
     if (blocked) ui.show({ kind: "create", inputs: paths, note: blocked });
     else ui.show({ kind: "add", tab: tab.id, inputs: paths, dir: tab.dir });

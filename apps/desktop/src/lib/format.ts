@@ -1,9 +1,12 @@
-// How the page shows sizes, times and names, and how it guesses an entry's preview.
-import type { CmdError } from "../gen/commands";
+// How the page shows sizes, times and names, and how it guesses an entry's preview. Sizes,
+// times and durations are written the language's way (docs/M19.md §3.4).
+import type { CmdError, Text } from "../gen/commands";
+import { dateLocale, ENGLISH, errorText, formatNumber, language, PSEUDO, t } from "./i18n";
 
-const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+/** Each unit's phrase in app.ftl is `size-<unit>`: `size-kib = { $n } KiB`. */
+const UNITS = ["b", "kib", "mib", "gib", "tib", "pib"];
 
-/** `1.5 MiB`, as the CLI writes it. */
+/** `1.5 MiB`, as the CLI writes it; the number and the unit as the language shown writes them. */
 export function formatSize(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return "";
   let v = bytes;
@@ -12,32 +15,51 @@ export function formatSize(bytes: number | null | undefined): string {
     v /= 1024;
     unit++;
   }
-  if (unit === 0) return `${bytes} B`;
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${UNITS[unit]}`;
+  // Never grouped: there are fewer than 1024 of each unit, and `1023 B` reads better than `1,023 B`.
+  const n =
+    unit === 0 || v >= 10
+      ? formatNumber(unit === 0 ? bytes : Math.round(v), { useGrouping: false })
+      : formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+  return t(`size-${UNITS[unit]}`, { n });
 }
 
-/** An RFC 3339 time in local time: `2026-11-03 14:05`. */
+/** An RFC 3339 time in local time: `2026-11-03 14:05` in English, and as the language shown
+ * writes a date and time otherwise. */
 export function formatTime(rfc3339: string | null | undefined): string {
   if (!rfc3339) return "";
   const d = new Date(rfc3339);
   if (Number.isNaN(d.getTime())) return "";
+  const shown = language();
+  if (shown !== ENGLISH && shown !== PSEUDO) {
+    return new Intl.DateTimeFormat(shown, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+  }
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** A day: as the system writes it in English, and as the language shown writes it otherwise. */
+export function formatDate(d: Date): string {
+  return d.toLocaleDateString(dateLocale());
+}
+
+/** A day and a time, likewise. */
+export function formatDateTime(d: Date): string {
+  return d.toLocaleString(dateLocale());
+}
+
 export function formatRate(bytesPerSecond: number | undefined): string {
   if (!bytesPerSecond || bytesPerSecond <= 0) return "";
-  return `${formatSize(Math.round(bytesPerSecond))}/s`;
+  return t("rate", { size: formatSize(Math.round(bytesPerSecond)) });
 }
 
 /** A rough time left: `8 s`, `3 min`, `1 h 5 min`. Empty when there's no sensible answer. */
 export function formatDuration(seconds: number | undefined): string {
   if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "";
   const s = Math.max(1, Math.ceil(seconds));
-  if (s < 60) return `${s} s`;
+  if (s < 60) return t("duration-seconds", { s });
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h ${m % 60} min`;
+  if (m < 60) return t("duration-minutes", { m });
+  return t("duration-hours", { h: Math.floor(m / 60), m: m % 60 });
 }
 
 export function formatCrc(crc: number | null | undefined): string {
@@ -166,13 +188,19 @@ export function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-/** An error as the page shows it. */
-export function describeError(err: unknown): { code: string; message: string } {
+/** An error, whatever was thrown: its code, its English message, and its phrase when it has one
+ * (docs/M19.md §3.3). */
+export function describeError(err: unknown): { code: CmdError["code"]; message: string; text?: Text } {
   const e = err as Partial<CmdError> | undefined;
   if (e && typeof e === "object" && typeof e.code === "string") {
-    return { code: e.code, message: e.message ?? "" };
+    return { code: e.code, message: e.message ?? "", text: e.text };
   }
   return { code: "Internal", message: String(err) };
+}
+
+/** An error as the page shows it: in the language shown, without its code (§3.3). */
+export function showError(err: unknown): string {
+  return errorText(describeError(err));
 }
 
 export function isCancelled(err: unknown): boolean {

@@ -4,6 +4,7 @@
 // each costing the guesses an attacker who knows such patterns would need. It warns under
 // about 50 bits, four random words; it never refuses.
 import { useEffect, useState } from "react";
+import { t } from "./i18n";
 
 /** Under this many bits a password gets a warning: about four random words from the EFF list. */
 export const WEAK_BITS = 50;
@@ -183,6 +184,6 @@ export function estimate(password: string, words: Set<string> = new Set()): Stre
   bits += Math.log2(pieces);
   const rounded = Math.round(bits);
   const weak = bits < WEAK_BITS;
-  const verdict = bits < 28 ? "very weak, guessed in moments." : weak ? "weak. Four random words or more are safer." : bits < 70 ? "good." : "strong.";
-  return { bits, weak, line: `About ${rounded} bits: ${verdict}` };
+  const verdict = bits < 28 ? "very-weak" : weak ? "weak" : bits < 70 ? "good" : "strong";
+  return { bits, weak, line: t(`strength-${verdict}`, { bits: rounded }) };
 }

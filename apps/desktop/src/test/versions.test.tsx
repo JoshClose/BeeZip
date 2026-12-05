@@ -13,7 +13,7 @@ import { extractArgs } from "../features/extract/ExtractDialog";
 import { outputSummary } from "../features/jobs/JobsPanel";
 import type { ArchiveInfoOutput, ArchiveVersionsOutput, EntryInfo, HistoryInfo } from "../gen/commands";
 import { formatTime } from "../lib/format";
-import { EARLIER_VERSION, editBlocked } from "../lib/edit";
+import { earlierVersion, editBlocked } from "../lib/edit";
 import { type Tab, useArchives, versionArgs } from "../lib/archives";
 import { useOpened } from "../lib/opened";
 import { dragArgs } from "../lib/drag";
@@ -127,12 +127,12 @@ describe("a tab on an earlier version", () => {
 
   it("is read-only, and reads that version when it lists, extracts or drags out", async () => {
     const tab = openTab(3);
-    expect(editBlocked(tab)).toBe(EARLIER_VERSION);
+    expect(editBlocked(tab)).toBe(earlierVersion());
     expect(extractArgs(BHIVE, ["a.txt"], { dest: "C:\\out", selectedOnly: true, smart: true, password: "", strip: 0 }, false, undefined, 3)).toMatchObject({ version: 3, entries: ["a.txt"] });
     expect(dragArgs(tab, { all: true })).toEqual({ archive: BHIVE, version: 3 });
     // Files dropped on it go into a new archive, saying why.
     await dropPaths(["C:\\in\\x.txt"], "entries");
-    expect(useUi.getState().dialog).toEqual({ kind: "create", inputs: ["C:\\in\\x.txt"], note: EARLIER_VERSION });
+    expect(useUi.getState().dialog).toEqual({ kind: "create", inputs: ["C:\\in\\x.txt"], note: earlierVersion() });
   });
 });
 
@@ -166,7 +166,7 @@ describe("the browser on an earlier version", () => {
     for (const label of ["Add files…", "Add folder…", "Update from folder…", "Rename", "Delete", "Sign…"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button).toBeDisabled();
-      expect(button.parentElement).toHaveAttribute("title", EARLIER_VERSION);
+      expect(button.parentElement).toHaveAttribute("title", earlierVersion());
     }
     expect(screen.getByRole("button", { name: /Extract all/ })).toBeEnabled();
 

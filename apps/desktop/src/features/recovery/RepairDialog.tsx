@@ -14,7 +14,8 @@ import { Field, Input } from "../../components/ui/input";
 import type { ArchiveRepairOutput } from "../../gen/commands";
 import { type Tab, useArchives } from "../../lib/archives";
 import { relistFile } from "../../lib/edit";
-import { baseName, describeError, formatSize, samePath } from "../../lib/format";
+import { baseName, describeError, formatSize, samePath, showError } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { clearDamage, damageLine, mendArgs, mendedText, noteDamage, repairedPath, repairSummary, type RepairTo } from "../../lib/recovery";
 import { toastError } from "../../lib/toasts";
@@ -26,8 +27,8 @@ type Where = RepairTo["kind"];
 /** Why Repair can't run yet, or undefined when it can. */
 export function repairNotReady(tab: Pick<Tab, "path">, where: Where, file: string): string | undefined {
   if (where !== "file") return undefined;
-  if (!file.trim()) return "Choose the file to write.";
-  if (samePath(file.trim(), tab.path)) return "Choose another file, or mend it in place.";
+  if (!file.trim()) return t("repair-no-file");
+  if (samePath(file.trim(), tab.path)) return t("repair-same-file");
   return undefined;
 }
 
@@ -56,19 +57,16 @@ export function writtenElsewhere(out: ArchiveRepairOutput): string | undefined {
 export function repairReport(out: ArchiveRepairOutput): { done: string; where?: string; cut?: string; lost?: string } {
   const name = baseName(out.archive);
   const m = out.mended;
-  if (!m) return { done: `${repairSummary(out)}.` };
-  const lost =
-    m.unmendable_parts > 0
-      ? `${m.unmendable_parts === 1 ? "1 part" : `${m.unmendable_parts.toLocaleString()} parts`} had more damage than the recovery data mends, and ${m.unmendable_parts === 1 ? "was left as it was" : "were left as they were"}: the files with bytes there can't be read.`
-      : undefined;
+  if (!m) return { done: t("sentence", { text: repairSummary(out) }) };
+  const lost = m.unmendable_parts > 0 ? t("repair-lost", { count: m.unmendable_parts }) : undefined;
   const cut =
     out.bytes_after !== out.bytes_before
-      ? `An edit of it had been cut short: the mended archive is cut back to version ${out.version}, the last complete one (${formatSize(out.bytes_before)} → ${formatSize(out.bytes_after)}).`
+      ? t("repair-cut-short", { version: out.version, before: formatSize(out.bytes_before), after: formatSize(out.bytes_after) })
       : undefined;
   const rebuilt = mendedText(m);
-  if (!rebuilt) return { done: lost ? `Nothing in ${name} could be mended.` : `Nothing in ${name} needed mending.`, cut, lost };
-  const done = `Rebuilt ${rebuilt}, byte for byte.`;
-  return { done, where: samePath(m.out, out.archive) ? `${name} is mended where it is.` : m.out, cut, lost };
+  if (!rebuilt) return { done: t(lost ? "repair-nothing-mended" : "repair-nothing-needed", { name }), cut, lost };
+  const done = t("repair-rebuilt", { rebuilt });
+  return { done, where: samePath(m.out, out.archive) ? t("repair-mended-where-it-is", { name }) : m.out, cut, lost };
 }
 
 function Choice({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
@@ -81,6 +79,7 @@ function Choice({ checked, onChange, children }: { checked: boolean; onChange: (
 }
 
 export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) {
+  const t = useT();
   const [where, setWhere] = useState<Where>("beside");
   const [file, setFile] = useState("");
   const [busy, setBusy] = useState(false);
@@ -102,7 +101,7 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
   };
 
   const repair = async () => {
-    const title = `Repairing ${name}`;
+    const title = t("job-repairing", { name });
     setBusy(true);
     setError(undefined);
     try {
@@ -113,8 +112,7 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
       }
       setResult(out);
     } catch (e) {
-      const { code, message } = describeError(e);
-      if (code !== "Cancelled") setError(`${code}: ${message}`);
+      if (describeError(e).code !== "Cancelled") setError(showError(e));
       // Damage the recovery data can't mend: the tab's line says what is lost.
       noteDamage(tab, e);
     } finally {
@@ -129,14 +127,14 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
       <Dialog
         open
         onClose={onClose}
-        title={`Repair ${name}`}
+        title={t("repair-title", { name })}
         className="w-[38rem]"
         footer={
           <>
             {elsewhere && (
               <>
-                <Button onClick={() => revealItemInDir(elsewhere).catch((e) => toastError(e, "Showing the mended archive"))}>
-                  <FolderSearch /> Show in folder
+                <Button onClick={() => revealItemInDir(elsewhere).catch((e) => toastError(e, t("repair-showing")))}>
+                  <FolderSearch /> {t("settings-show-in-folder")}
                 </Button>
                 <Button
                   onClick={() => {
@@ -144,12 +142,12 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
                     onClose();
                   }}
                 >
-                  <FolderOpen /> Open it
+                  <FolderOpen /> {t("repair-open-it")}
                 </Button>
               </>
             )}
             <Button variant="primary" onClick={onClose}>
-              Close
+              {t("dialog-close")}
             </Button>
           </>
         }
@@ -159,7 +157,7 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
           {report.where &&
             (elsewhere ? (
               <p>
-                <span className="text-muted">The mended archive: </span>
+                <span className="text-muted">{t("repair-mended-archive-label")} </span>
                 {report.where}
               </p>
             ) : (
@@ -176,16 +174,16 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
     <Dialog
       open
       onClose={onClose}
-      title={`Repair ${name}`}
-      description="BeeZip checks the archive against its recovery data and rebuilds what's damaged, byte for byte."
+      title={t("repair-title", { name })}
+      description={t("repair-description")}
       className="w-[38rem]"
       footer={
         <>
           <CopyAsCli command="archive.repair" args={args} disabled={!!why} />
           <WhyDisabled id="repair-why" why={why} />
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" disabled={!!why || busy} onClick={() => void repair()} aria-describedby={why ? "repair-why" : undefined}>
-            <Wrench /> {busy ? "Repairing…" : "Repair"}
+            <Wrench /> {busy ? t("repair-repairing") : t("repair")}
           </Button>
         </>
       }
@@ -196,26 +194,26 @@ export function RepairDialog({ tab, onClose }: { tab: Tab; onClose: () => void }
             {damageLine(check)}
           </p>
         )}
-        <Field label="Mended archive">
+        <Field label={t("repair-mended-archive")}>
           <div className="flex flex-col gap-1.5 pt-1">
             <Choice checked={where === "beside"} onChange={() => setWhere("beside")}>
               <span className="min-w-0 truncate" title={repairedPath(tab.path)}>
-                Beside it, as {baseName(repairedPath(tab.path))}
+                {t("repair-beside", { name: baseName(repairedPath(tab.path)) })}
               </span>
             </Choice>
             <Choice checked={where === "file"} onChange={() => setWhere("file")}>
-              To another file
+              {t("repair-to-file")}
             </Choice>
             {where === "file" && (
               <div className="flex gap-2 pl-6">
-                <Input aria-label="The mended archive" className="flex-1" value={file} onChange={(e) => setFile(e.target.value)} placeholder={repairedPath(tab.path)} />
-                <Button onClick={() => void browse()}>Browse…</Button>
+                <Input aria-label={t("repair-the-mended-archive")} className="flex-1" value={file} onChange={(e) => setFile(e.target.value)} placeholder={repairedPath(tab.path)} />
+                <Button onClick={() => void browse()}>{t("dialog-browse")}</Button>
               </div>
             )}
             <Choice checked={where === "in-place"} onChange={() => setWhere("in-place")}>
-              Over {name}, in place
+              {t("repair-in-place", { name })}
             </Choice>
-            <p className="pl-6 text-[12px] text-muted">On a failing disk, a new file elsewhere is safer.</p>
+            <p className="pl-6 text-[12px] text-muted">{t("repair-failing-disk")}</p>
           </div>
         </Field>
         {error && (

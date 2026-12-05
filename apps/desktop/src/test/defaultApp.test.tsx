@@ -85,7 +85,7 @@ describe("asking once to open archives (pre-1.0 item 9)", () => {
     const user = userEvent.setup();
     welcome();
     await user.click(await screen.findByRole("button", { name: "Choose BeeZip…" }));
-    await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.title)).toEqual(["Choosing BeeZip: Io"]));
+    await waitFor(() => expect(useToasts.getState().toasts.map((t) => t.title)).toEqual(["Choosing BeeZip"]));
   });
 
   it("doesn't ask from a portable copy, nor when BeeZip opens every type already", async () => {

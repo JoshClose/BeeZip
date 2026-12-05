@@ -7,16 +7,14 @@ import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select } from "../../components/ui/input";
 import type { BenchCell, BenchGridName, BenchRunInput, BenchRunOutput, JobId, Progress } from "../../gen/commands";
-import { describeError } from "../../lib/format";
+import { showError } from "../../lib/format";
+import { formatNumber, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 import { CopyAsCli } from "../cli/CopyAsCli";
 import { BenchChart } from "./BenchChart";
 
-const GRIDS: { value: BenchGridName; label: string }[] = [
-  { value: "default", label: "The common codecs and levels (about 10 seconds)" },
-  { value: "full", label: "Every codec at every level (a few minutes)" },
-  { value: "threads", label: "zstd and xz on 1, 4 and all threads (64 MiB, about a minute)" },
-];
+/** The grids, each described by `bench-grid-<name>` in app.ftl. */
+const GRIDS: BenchGridName[] = ["default", "full", "threads"];
 
 export type BenchForm = { useFile: boolean; file: string; grid: BenchGridName };
 
@@ -31,6 +29,7 @@ type Run =
   | { state: "failed"; message: string };
 
 export function BenchDialog({ file, onClose }: { file?: string; onClose: () => void }) {
+  const t = useT();
   const [form, setForm] = useState<BenchForm>({ useFile: false, file: file ?? "", grid: "default" });
   const [run, setRun] = useState<Run>({ state: "idle" });
   const [cells, setCells] = useState<BenchCell[]>([]);
@@ -54,7 +53,7 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
     useJobs
       .getState()
       .track("bench.run", args, {
-        title: "Benchmark",
+        title: t("bench"),
         quiet: true,
         onEvent: (e) => {
           if (!live.current) return;
@@ -71,8 +70,7 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
         },
         (e) => {
           if (!live.current) return;
-          const { code, message } = describeError(e);
-          setRun({ state: "failed", message: `${code}: ${message}` });
+          setRun({ state: "failed", message: showError(e) });
         },
       )
       .finally(() => {
@@ -85,7 +83,7 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
   };
 
   const browse = async () => {
-    const picked = await pickFile({ multiple: false, directory: false, title: "Benchmark on a file" });
+    const picked = await pickFile({ multiple: false, directory: false, title: t("bench-pick-title") });
     if (typeof picked === "string") setForm((f) => ({ ...f, useFile: true, file: picked }));
   };
 
@@ -96,27 +94,27 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
     <Dialog
       open
       onClose={onClose}
-      title="Benchmark"
-      description="Each codec compresses and decompresses a sample in memory. Nothing is written."
+      title={t("bench")}
+      description={t("bench-description")}
       className="w-[52rem]"
       footer={
         <>
           <CopyAsCli command="bench.run" args={args} disabled={form.useFile && !form.file} />
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{t("dialog-close")}</Button>
           {running ? (
             <Button variant="danger" onClick={stop}>
-              <Square /> Cancel
+              <Square /> {t("dialog-cancel")}
             </Button>
           ) : (
             <Button variant="primary" onClick={start} disabled={form.useFile && !form.file}>
-              <Gauge /> Run
+              <Gauge /> {t("run")}
             </Button>
           )}
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
-        <Field label="Sample">
+        <Field label={t("bench-sample")}>
           <div className="flex flex-col gap-1.5 pt-1">
             <label className="flex items-center gap-2">
               <input
@@ -127,7 +125,7 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
                 onChange={() => setForm((f) => ({ ...f, useFile: false }))}
                 className="accent-[var(--amber)]"
               />
-              BeeZip's own: 8 MiB of text, JSON, code, binary tables and random bytes
+              {t("bench-sample-own")}
             </label>
             <label className="flex items-center gap-2">
               <input
@@ -138,25 +136,25 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
                 onChange={() => setForm((f) => ({ ...f, useFile: true }))}
                 className="accent-[var(--amber)]"
               />
-              A file, read as 16 slices across it
+              {t("bench-sample-file")}
             </label>
             {form.useFile && (
               <div className="flex gap-2 pl-6">
                 <Input
-                  aria-label="File"
+                  aria-label={t("bench-file")}
                   className="flex-1"
                   value={form.file}
                   disabled={running}
                   onChange={(e) => setForm((f) => ({ ...f, file: e.target.value }))}
                 />
                 <Button onClick={browse} disabled={running}>
-                  Browse…
+                  {t("dialog-browse")}
                 </Button>
               </div>
             )}
           </div>
         </Field>
-        <Field label="Cells" htmlFor="bench-grid">
+        <Field label={t("bench-cells-label")} htmlFor="bench-grid">
           <Select
             id="bench-grid"
             value={form.grid}
@@ -164,8 +162,8 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
             onChange={(e) => setForm((f) => ({ ...f, grid: e.target.value as BenchGridName }))}
           >
             {GRIDS.map((g) => (
-              <option key={g.value} value={g.value}>
-                {g.label}
+              <option key={g} value={g}>
+                {t(`bench-grid-${g}`)}
               </option>
             ))}
           </Select>
@@ -178,18 +176,18 @@ export function BenchDialog({ file, onClose }: { file?: string; onClose: () => v
 }
 
 function Status({ run }: { run: Run }) {
+  const t = useT();
   if (run.state === "idle") return null;
   if (run.state === "failed") return <p className="selectable text-danger">{run.message}</p>;
   if (run.state === "done") {
     const { output } = run;
-    const n = output.cells.length;
-    const what = `${n} ${n === 1 ? "cell" : "cells"}`;
-    const secs = (output.total_ms / 1000).toFixed(1);
+    const cells = output.cells.length;
+    const secs = formatNumber(output.total_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const failed = output.cells.filter((c) => c.error !== null).length;
     return (
       <p role="status" className={failed > 0 ? "text-danger" : "text-muted"}>
-        {output.cancelled ? `Cancelled after ${what}, ${secs} s.` : `${what} in ${secs} s, on ${output.cpus} logical CPUs.`}
-        {failed > 0 && ` ${failed} failed.`}
+        {output.cancelled ? t("bench-cancelled", { cells, secs }) : t("bench-done", { cells, secs, cpus: output.cpus })}
+        {failed > 0 && ` ${t("bench-failed", { count: failed })}`}
       </p>
     );
   }
@@ -198,9 +196,9 @@ function Status({ run }: { run: Run }) {
   return (
     <div className="flex flex-col gap-1">
       <p role="status" className="text-muted">
-        {p?.entries_total ? `Cell ${Math.min(p.entries_done + 1, p.entries_total)} of ${p.entries_total}: ${p.current ?? ""}` : "Preparing the sample…"}
+        {p?.entries_total ? t("bench-cell-of", { cell: Math.min(p.entries_done + 1, p.entries_total), count: p.entries_total, current: p.current ?? "" }) : t("bench-preparing")}
       </p>
-      <div role="progressbar" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} aria-label="Benchmark" className="h-1.5 overflow-hidden rounded-full bg-sunken">
+      <div role="progressbar" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} aria-label={t("bench")} className="h-1.5 overflow-hidden rounded-full bg-sunken">
         <div className="h-full bg-amber-fill" style={{ width: `${share}%` }} />
       </div>
     </div>

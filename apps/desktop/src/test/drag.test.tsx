@@ -204,7 +204,7 @@ describe("starting a drag", () => {
     lastDrag().fail({ code: "UnsupportedOperation", message: "not here" });
     expect(await started).toBeUndefined();
     expect(draggingOut()).toBe(false);
-    expect(useToasts.getState().toasts).toMatchObject([{ tone: "error", title: "Dragging out: UnsupportedOperation", body: "not here" }]);
+    expect(useToasts.getState().toasts).toMatchObject([{ tone: "error", title: "Dragging out", body: "not here" }]);
   });
 });
 
@@ -220,7 +220,7 @@ describe("the drop's extraction", () => {
     expect(useJobs.getState().jobs[77]).toMatchObject({ command: "archive.extract", title: "Extracting 2 items from a.zip", tab: tab.id, status: "running" });
     await send({ type: "Failed", error: { code: "Corrupt", message: "bad block", details: null } });
     expect(useJobs.getState().jobs[77].status).toBe("failed");
-    expect(useToasts.getState().toasts).toMatchObject([{ title: "Extracting 2 items from a.zip: Corrupt", body: "bad block" }]);
+    expect(useToasts.getState().toasts).toMatchObject([{ title: "Extracting 2 items from a.zip", body: "bad block" }]);
     lastDrag().settle("failed");
     expect(await started).toBe("failed");
   });

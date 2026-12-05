@@ -2,8 +2,13 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { ENGLISH, language, setLanguage } from "../lib/i18n";
 
-afterEach(() => cleanup());
+afterEach(async () => {
+  cleanup();
+  // A test that switched to the pseudo-language (pseudo.ts) leaves the next one in English.
+  if (language() !== ENGLISH) await setLanguage(ENGLISH);
+});
 
 class NoResize {
   observe() {}

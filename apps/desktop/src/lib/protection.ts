@@ -2,6 +2,7 @@
 // arguments `archive.create`, `archive.convert` and `archive.protect` take for them, and the
 // checks and warnings the dialogs show. Pure, so the tests see what the dialogs do.
 import type { ArchiveCreateInput, ArchiveProtectInput, KeyInfo, SlotKindName, StrengthName, WayIn } from "../gen/commands";
+import { listOf, t } from "./i18n";
 
 /** A .bhive with ways in: "Who can open this" applies to it. */
 export function encryptedBhive(info: { format: string; encryption: string } | undefined): boolean {
@@ -31,26 +32,19 @@ export type ProtectionForm = {
 
 export const NO_PROTECTION: ProtectionForm = { strength: "standard", recoveryKey: false, recipients: [], thisPc: false, thisPcPin: "", securityKey: false, windowsHello: false };
 
-/** What each kind of way in is called. */
-export const SLOT_NAMES: Record<SlotKindName, string> = {
-  password: "Password",
-  "recovery-key": "Recovery key",
-  "public-key": "Public key",
-  "post-quantum-key": "Post-quantum public key",
-  "rsa-certificate": "RSA certificate",
-  "ec-p256": "EC certificate or This PC (P-256)",
-  "ec-p384": "EC certificate (P-384)",
-  "security-key": "Security key or Windows Hello",
-};
+/** What each kind of way in is called: `slot-<kind>` in app.ftl. */
+export function slotName(kind: SlotKindName): string {
+  return t(`slot-${kind}`);
+}
 
 /** What a way in is called, telling This PC from a certificate and Windows Hello from a
  * security key by whether it works only on this machine. */
 export function wayKindName(w: Pick<WayIn, "kind" | "machine_bound">): string {
-  if (w.machine_bound && w.kind === "security-key") return "Windows Hello";
-  if (w.machine_bound && w.kind === "ec-p256") return "This PC";
-  if (w.kind === "security-key") return "Security key";
-  if (w.kind === "ec-p256") return "EC certificate (P-256)";
-  return SLOT_NAMES[w.kind];
+  if (w.machine_bound && w.kind === "security-key") return t("way-windows-hello");
+  if (w.machine_bound && w.kind === "ec-p256") return t("way-this-pc");
+  if (w.kind === "security-key") return t("way-security-key");
+  if (w.kind === "ec-p256") return t("way-ec-p256");
+  return slotName(w.kind);
 }
 
 /** Ways in a quantum computer couldn't open (docs/M14.md §1): passwords, recovery keys,
@@ -75,16 +69,16 @@ export function encryptionKeys(keys: KeyInfo[]): KeyInfo[] {
 
 /** What the person typed into "Public key or contact": a key, a contact's name, or why neither. */
 export function parseRecipient(text: string, keys: KeyInfo[]): Recipient | { error: string } {
-  const t = text.trim();
-  if (!t) return { error: "Paste a public key, or type a contact's name." };
-  if (/^AGE-SECRET-KEY-|^BZSIG-SECRET-KEY-/i.test(t)) return { error: "That's a private key: anyone who has it can open what it opens. Paste the public key (age1…) instead." };
-  if (/^bzsig1/i.test(t)) return { error: "That's a signing key (bzsig1…): it checks signatures, and archives can't be encrypted to it." };
-  const byText = encryptionKeys(keys).find((k) => k.public === t);
+  const typed = text.trim();
+  if (!typed) return { error: t("recipient-empty") };
+  if (/^AGE-SECRET-KEY-|^BZSIG-SECRET-KEY-/i.test(typed)) return { error: t("recipient-private-key") };
+  if (/^bzsig1/i.test(typed)) return { error: t("recipient-signing-key") };
+  const byText = encryptionKeys(keys).find((k) => k.public === typed);
   if (byText) return { kind: "contact", name: byText.name, postQuantum: byText.kind === "post-quantum", own: byText.own };
-  if (publicKeyKind(t)) return { kind: "key", text: t };
-  const byName = encryptionKeys(keys).find((k) => k.name.toLowerCase() === t.toLowerCase());
+  if (publicKeyKind(typed)) return { kind: "key", text: typed };
+  const byName = encryptionKeys(keys).find((k) => k.name.toLowerCase() === typed.toLowerCase());
   if (byName) return { kind: "contact", name: byName.name, postQuantum: byName.kind === "post-quantum", own: byName.own };
-  return { error: "Not a public key (age1… or age1pq1…) or a contact's name." };
+  return { error: t("recipient-unknown") };
 }
 
 /** Two recipients that are the same person's key. */
@@ -108,7 +102,7 @@ export function recipientLabel(r: Recipient): string {
     case "key":
       return r.text.length > 28 ? `${r.text.slice(0, 16)}…${r.text.slice(-8)}` : r.text;
     case "contact":
-      return r.own ? `${r.name} (yours)` : r.name;
+      return r.own ? t("recipient-yours", { name: r.name }) : r.name;
     case "certificate":
       return r.subject;
     case "certificate-file": {
@@ -198,27 +192,23 @@ export function checkProtection(p: ProtectionForm, password: string, windows = t
   // A security key goes with its holder; This PC and Windows Hello stay on this machine.
   const portable = password !== "" || p.recoveryKey || p.recipients.length > 0 || securityKey || existing.some((w) => !w.machine_bound);
   let problem: string | undefined;
-  const bound = [...(thisPc ? ["This PC"] : []), ...(hello ? ["Windows Hello"] : [])];
-  if (bound.length > 0 && !portable)
-    problem = `${bound.join(" and ")} ${bound.length === 1 ? "opens" : "open"} it only on this computer. Add a password, a recovery key, a security key or someone's key too, so it can be opened elsewhere.`;
+  if ((thisPc || hello) && !portable) problem = t(thisPc && hello ? "protection-only-here-both" : thisPc ? "protection-only-here-this-pc" : "protection-only-here-hello");
   // Decision 12, either way round: a password added beside someone else's key, new or already
   // there, or someone else's key added beside a password.
   const newOthers = p.recipients.some((r) => !(r.kind === "contact" && r.own));
   const oldOthers = existing.some((w) => someoneElses(w, keys));
   const oldPassword = existing.some((w) => w.kind === "password");
-  if ((password !== "" && (newOthers || oldOthers)) || (newOthers && oldPassword))
-    warnings.push("Anyone who can open this could also make an archive your password opens.");
-  for (const r of p.recipients) if (r.kind === "certificate" && r.warning) warnings.push(`${r.subject}: ${r.warning}`);
+  if ((password !== "" && (newOthers || oldOthers)) || (newOthers && oldPassword)) warnings.push(t("protection-others-could-forge"));
+  // A certificate's warning comes from the system, in its own words.
+  for (const r of p.recipients) if (r.kind === "certificate" && r.warning) warnings.push(t("protection-certificate-warning", { subject: r.subject, warning: r.warning }));
   if (ways + existing.length === 0) return { ways, problem, warnings };
   const classic = [
     ...p.recipients.filter((r) => !recipientPostQuantum(r)).map(recipientLabel),
-    ...(thisPc ? ["This PC"] : []),
+    ...(thisPc ? [t("way-this-pc")] : []),
     ...existing.filter((w) => !w.post_quantum).map((w) => w.label ?? wayKindName(w)),
   ];
   const postQuantum = classic.length === 0;
-  const quantum = postQuantum
-    ? "Resists quantum computers: every way in is post-quantum."
-    : `Doesn't resist quantum computers: ${classic.length === 1 ? `${classic[0]} uses` : `${classic.slice(0, -1).join(", ")} and ${classic[classic.length - 1]} use`} classic keys.`;
+  const quantum = postQuantum ? t("protection-quantum-resists") : t("protection-quantum-classic", { count: classic.length, names: listOf(classic) });
   return { ways, problem, warnings, quantum, postQuantum };
 }
 
@@ -233,8 +223,8 @@ export function formatRecoveryKey(input: string): string {
  * of 11 below 720,896, so a typo shows before anything is tried. */
 export function recoveryKeyProblem(input: string): string | undefined {
   const digits = input.replace(/\D/g, "");
-  if (digits.length !== 48) return `A recovery key has 48 digits; this has ${digits.length}.`;
+  if (digits.length !== 48) return t("recovery-key-length", { count: digits.length });
   const groups = digits.match(/.{6}/g) ?? [];
   const bad = groups.findIndex((g) => Number(g) % 11 !== 0 || Number(g) >= 720896);
-  return bad >= 0 ? `Group ${bad + 1} (${groups[bad]}) has a typo.` : undefined;
+  return bad >= 0 ? t("recovery-key-typo", { group: bad + 1, digits: groups[bad] }) : undefined;
 }

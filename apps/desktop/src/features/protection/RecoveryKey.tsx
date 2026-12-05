@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog } from "../../components/ui/dialog";
 import { baseName } from "../../lib/format";
+import { t, useT } from "../../lib/i18n";
 import { toastError } from "../../lib/toasts";
 
 type Shown = { archive: string; key: string };
@@ -38,12 +39,12 @@ export function showRecoveryKey(archive: string, out: { recovery_key?: string })
 /** What Save writes and Print prints. */
 export function recoveryText(archive: string, key: string): string {
   return [
-    `BeeZip recovery key for ${baseName(archive)}`,
+    t("recovery-key-sheet-title", { name: baseName(archive) }),
     "",
     key,
     "",
-    `It opens ${archive} when every other way in fails.`,
-    "Anyone who has it can open the archive: keep it somewhere safe, away from the archive.",
+    t("recovery-key-sheet-opens", { path: archive }),
+    t("recovery-key-sheet-keep-away"),
     "",
   ].join("\n");
 }
@@ -74,6 +75,7 @@ export function printSheet(title: string, lines: string[]) {
 }
 
 export function RecoveryKeyDialog() {
+  const t = useT();
   const shown = useRecoveryKeys((s) => s.queue[0]);
   const done = useRecoveryKeys((s) => s.done);
   const [kept, setKept] = useState<string>();
@@ -93,26 +95,26 @@ export function RecoveryKeyDialog() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(key);
-      setKept("Copied. Paste it somewhere safe before you copy anything else.");
+      setKept(t("recovery-key-copied"));
       setError(undefined);
     } catch {
-      setError("Couldn't reach the clipboard. Select the key and copy it.");
+      setError(t("recovery-key-no-clipboard"));
     }
   };
   const save = async () => {
     try {
-      const path = await invoke<string | null>("cmd_save_text", { name: `${stem} recovery key.txt`, text: recoveryText(archive, key) });
+      const path = await invoke<string | null>("cmd_save_text", { name: t("recovery-key-file-name", { name: stem }), text: recoveryText(archive, key) });
       if (path) {
-        setKept(`Saved to ${path}. Keep the file somewhere other than beside the archive.`);
+        setKept(t("recovery-key-saved", { path }));
         setError(undefined);
       }
     } catch (e) {
-      toastError(e, "Saving the recovery key");
+      toastError(e, t("recovery-key-saving"));
     }
   };
   const print = () => {
-    printSheet(`BeeZip recovery key for ${name}`, [key, `It opens ${archive} when every other way in fails.`, "Anyone who has it can open the archive: keep it somewhere safe."]);
-    setKept("Sent to the printer. Keep the page somewhere safe.");
+    printSheet(t("recovery-key-sheet-title", { name }), [key, t("recovery-key-sheet-opens", { path: archive }), t("recovery-key-sheet-keep")]);
+    setKept(t("recovery-key-printed"));
   };
 
   return (
@@ -120,23 +122,23 @@ export function RecoveryKeyDialog() {
       open
       dismissable={false}
       onClose={() => {}}
-      title="Your recovery key"
-      description={`It opens ${name} when every other way in fails. BeeZip shows it this once and doesn't keep it.`}
+      title={t("recovery-key-title")}
+      description={t("recovery-key-description", { name })}
       className="w-[40rem]"
       footer={
         <>
           <Button onClick={() => void copy()}>
-            <Copy /> Copy
+            <Copy /> {t("recovery-key-copy")}
           </Button>
           <Button onClick={() => void save()}>
-            <Save /> Save…
+            <Save /> {t("recovery-key-save")}
           </Button>
           <Button onClick={print}>
-            <Printer /> Print…
+            <Printer /> {t("recovery-key-print")}
           </Button>
           <span className="flex-1" />
           <Button variant="primary" disabled={!kept && !noted} onClick={finish}>
-            Done
+            {t("dialog-done")}
           </Button>
         </>
       }
@@ -144,7 +146,7 @@ export function RecoveryKeyDialog() {
       <p data-testid="recovery-key" className="selectable my-2 rounded-[5px] border border-rule bg-paper px-3 py-3 text-center font-mono text-[15px] tracking-wide break-all">
         {key}
       </p>
-      <p className="pb-2 text-[12px] text-muted">Anyone who has it can open the archive. Keep it away from the archive: on paper, or in a password manager.</p>
+      <p className="pb-2 text-[12px] text-muted">{t("recovery-key-keep-hint")}</p>
       {kept && (
         <p role="status" className="pb-2 text-[12px]">
           {kept}
@@ -156,7 +158,7 @@ export function RecoveryKeyDialog() {
         </p>
       )}
       <div className="pb-2">
-        <Checkbox checked={noted} onChange={setNoted} label="I've written it down" />
+        <Checkbox checked={noted} onChange={setNoted} label={t("recovery-key-noted")} />
       </div>
     </Dialog>
   );

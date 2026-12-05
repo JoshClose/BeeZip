@@ -288,7 +288,8 @@ describe("the browser", () => {
     expect(field).toHaveValue("readme.txt");
     await user.clear(field);
     await user.type(field, "b.txt{Enter}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Conflict: `b.txt` is already in a.zip");
+    expect(await screen.findByRole("alert")).toHaveTextContent("`b.txt` is already in a.zip");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Conflict");
     expect(fake.calls.find((c) => c.name === "archive.rename")?.args).toEqual({ archive: ZIP, from: "readme.txt", to: "b.txt", name_encoding: "cp932" });
 
     // Another name goes through; the tab lists again with the renamed entry selected.

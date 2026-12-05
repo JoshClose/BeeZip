@@ -4,6 +4,7 @@ import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type GuiCommand, listCommands } from "../../lib/engine";
+import { useT } from "../../lib/i18n";
 
 export type PaletteAction = {
   id: string;
@@ -58,6 +59,7 @@ export function Palette({
   actions: PaletteAction[];
   onCommand: (command: GuiCommand) => void;
 }) {
+  const t = useT();
   const [commands, setCommands] = useState<GuiCommand[]>([]);
   useEffect(() => {
     if (!open) return;
@@ -68,17 +70,17 @@ export function Palette({
     <Command.Dialog
       open={open}
       onOpenChange={onOpenChange}
-      label="Commands"
+      label={t("palette-commands")}
       filter={paletteFilter}
       overlayClassName="fixed inset-0 z-40 bg-black/30"
       contentClassName="fixed top-[14vh] left-1/2 z-50 w-[36rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-[8px] border border-rule bg-panel shadow-[0_12px_40px_rgba(0,0,0,0.25)]"
     >
       <div className="flex items-center gap-2 border-b border-rule px-3">
         <Search className="size-4 text-muted" />
-        <Command.Input placeholder="Type a command or action…" className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted" />
+        <Command.Input placeholder={t("palette-placeholder")} className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted" />
       </div>
-      <Command.List className="max-h-[50vh] overflow-auto p-1.5">
-        <Command.Empty className="px-3 py-6 text-center text-muted">No command matches.</Command.Empty>
+      <Command.List label={t("palette-matches")} className="max-h-[50vh] overflow-auto p-1.5">
+        <Command.Empty className="px-3 py-6 text-center text-muted">{t("palette-no-match")}</Command.Empty>
         <Command.Group heading="BeeZip" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-muted">
           {actions.map((a) => (
             <Command.Item
@@ -101,7 +103,7 @@ export function Palette({
             </Command.Item>
           ))}
         </Command.Group>
-        <Command.Group heading="Commands" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-muted">
+        <Command.Group heading={t("palette-commands")} className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:text-muted">
           {commands.map((c) => (
             <Command.Item
               key={c.name}

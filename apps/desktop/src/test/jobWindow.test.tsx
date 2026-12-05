@@ -19,7 +19,9 @@ import type { ArchiveExtractOutput, ArchiveRepairOutput, ArchiveTestOutput, CmdE
 import { cancel } from "../lib/engine";
 import { useFolders } from "../lib/folders";
 import { useJobs } from "../lib/jobs";
+import { t } from "../lib/i18n";
 import { fake } from "./fakeEngine";
+import { inPseudo, untranslated } from "./pseudo";
 
 vi.mock("../lib/engine", () => import("./fakeEngine"));
 const win = {
@@ -169,7 +171,7 @@ describe("the job window's helpers", () => {
       "Damaged in 200 places (50 MiB): more than the recovery data mends (up to 128 places, or 3.0 MiB in a row). Nothing was written. What it can't mend is lost; extracting still takes out every file the damage doesn't reach.",
     );
     expect(partlyMended(BHIVE, past)).toBeUndefined();
-    expect(repairFailure({ code: "Io", message: "the disk is full" })).toBe("Io: the disk is full");
+    expect(repairFailure({ code: "Io", message: "the disk is full" })).toBe("the disk is full");
     const partly: CmdError = { ...past, details: { recovery_data: check(), mended: mended({ unmendable_parts: 1 }).mended! } };
     expect(partlyMended(BHIVE, partly)?.mended).toMatchObject({ out: REPAIRED, unmendable_parts: 1 });
   });
@@ -417,7 +419,7 @@ describe("the job window", () => {
     show([extract("backup.bhive")]);
     expect(await screen.findByRole("heading", { name: "Extracting backup.bhive failed" })).toBeInTheDocument();
     // The window's own Repair stands for the pointer to the command line.
-    expect(screen.getByText("Corrupt: a.txt: checksum mismatch")).toBeInTheDocument();
+    expect(screen.getByText("a.txt: checksum mismatch")).toBeInTheDocument();
     expect(screen.getByText("It has recovery data, which may mend it.")).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Repair" }));
@@ -444,7 +446,7 @@ describe("the job window", () => {
       };
     });
     show([testing("backup.bhive")]);
-    expect(await screen.findByText("Corrupt: 1 damaged entry (a.txt)")).toBeInTheDocument();
+    expect(await screen.findByText("1 damaged entry (a.txt)")).toBeInTheDocument();
     expect(screen.getByText("Damaged in 2 places (480 KiB); the recovery data can mend it.")).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Repair" }));
@@ -480,13 +482,35 @@ describe("the job window", () => {
     expect(screen.queryByRole("button", { name: "Repair" })).toBeNull();
   });
 
+  it("leaves no English in the pseudo-language but the steps' titles, which come from Rust", async () => {
+    await inPseudo();
+    fake.handlers.set("archive.extract", () => {
+      throw { code: "Unsafe", message: "1 entry refused", details: { skipped: [{ path: "../x", reason: "traversal", refused: true }], skipped_total: 1 } };
+    });
+    fake.handlers.set("archive.test", () => tested({ recovery_data: check({ mendable: false, blocks: 9 }) }));
+    const data = ["gone.zip", "Extracting bad.zip", "Testing backup.bhive", "Creating work.zip", "work.zip", "BeeZip", /\.(zip|bhive)$/, /^C:\\/];
+    // A step that stops to ask about the archive that's there.
+    const { unmount } = show([create], false);
+    expect(await screen.findByText(t("job-window-already-there", { name: "work.zip" }))).toBeInTheDocument();
+    expect(untranslated(document.body, data)).toEqual([]);
+    unmount();
+
+    show([{ kind: "failed", title: "gone.zip", error: { code: "NotFound", message: "gone" } }, extract("bad.zip"), testing("backup.bhive")], false);
+    const reports = await screen.findAllByRole("button", { name: t("job-show-report") });
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(untranslated(document.body, data)).toEqual([]);
+    await userEvent.setup().click(reports[0]);
+    await screen.findByText("../x");
+    expect(untranslated(document.body, [...data, "../x"])).toEqual([]);
+  });
+
   it("shows failures, planned or not, and the report of an unsafe archive", async () => {
     fake.handlers.set("archive.extract", () => {
       throw { code: "Unsafe", message: "1 entry refused", details: { skipped: [{ path: "../x", reason: "traversal", refused: true }], skipped_total: 1 } };
     });
     show([{ kind: "failed", title: "gone.zip", error: { code: "NotFound", message: "`C:\\dl\\gone.zip` isn't there any more" } }, extract("bad.zip")]);
     expect(await screen.findByRole("heading", { name: "Done, with 2 of 2 failed" })).toBeInTheDocument();
-    expect(screen.getByText(/NotFound: .*isn't there any more/)).toBeInTheDocument();
+    expect(screen.getByText(/^`C:\\dl\\gone.zip` isn't there any more$/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Show report" }));
     expect(await screen.findByText("../x")).toBeInTheDocument();
     await waitFor(() => expect(win.setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 760, height: 480 })));
@@ -606,7 +630,7 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     show([closeFolder("photos"), closeFolder("gone")]);
     expect(await screen.findByRole("heading", { name: "Done, with 1 of 2 failed" })).toBeInTheDocument();
     expect(screen.getByText("Closed photos")).toBeInTheDocument();
-    expect(screen.getByText("NotFound: no folder is open by that name")).toBeInTheDocument();
+    expect(screen.getByText("no folder is open by that name")).toBeInTheDocument();
     expect(document.querySelector(".comb-mark")).toHaveAttribute("data-kind", "test");
     expect(win.destroy).not.toHaveBeenCalled();
   });

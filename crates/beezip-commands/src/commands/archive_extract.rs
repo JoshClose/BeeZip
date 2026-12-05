@@ -296,7 +296,16 @@ impl Command for ArchiveExtract {
                 out.dest.display()
             );
             let details = serde_json::to_value(&out).unwrap_or_default();
-            return Err(CmdError::new(ErrorCode::Unsafe, message).with_details(details));
+            return Err(CmdError::new(ErrorCode::Unsafe, message)
+                .with_text(
+                    "error-unsafe-skipped",
+                    [
+                        ("count", out.unsafe_total.into()),
+                        ("files", out.files.into()),
+                        ("dest", out.dest.display().to_string().into()),
+                    ],
+                )
+                .with_details(details));
         }
         Ok(out)
     }

@@ -202,6 +202,10 @@ impl Command for EntryOpen {
             return Err(CmdError::new(
                 ErrorCode::Unsafe,
                 format!("`{}` wasn't extracted: {why}", input.entry),
+            )
+            .with_text(
+                "error-not-extracted",
+                [("entry", input.entry.clone().into()), ("why", why.into())],
             ));
         }
         let launch = input.launch.unwrap_or(true);

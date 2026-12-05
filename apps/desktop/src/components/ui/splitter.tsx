@@ -3,6 +3,7 @@
 // edge sits between panes side by side and sets a width; a horizontal one sets a height.
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 
 /** An arrow key's step, in CSS pixels. */
 export const STEP = 16;
@@ -34,6 +35,7 @@ export function Splitter({
   onReset: () => void;
   className?: string;
 }) {
+  const t = useT();
   const drag = useRef<{ id: number; at: number; size: number } | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const vertical = orientation === "vertical";
@@ -82,7 +84,7 @@ export function Splitter({
       aria-valuemin={min}
       aria-valuemax={max}
       tabIndex={0}
-      title={`${label} (double-click for the default ${vertical ? "width" : "height"})`}
+      title={t(vertical ? "splitter-hint-width" : "splitter-hint-height", { label })}
       data-dragging={dragging || undefined}
       className={cn(
         "relative z-20 shrink-0 bg-rule outline-none before:absolute",

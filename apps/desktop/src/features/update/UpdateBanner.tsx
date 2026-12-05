@@ -5,21 +5,23 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { X } from "lucide-react";
 import { Button } from "../../components/ui/button";
+import { formatNumber, t, useT } from "../../lib/i18n";
 import { runningCount, useJobs } from "../../lib/jobs";
 import { type Progress, useUpdate } from "../../lib/updates";
 
 function progressText(p: Progress): string {
   switch (p.stage) {
     case "downloading":
-      return p.total ? `Downloading… ${Math.floor((p.done / p.total) * 100)}%` : "Downloading…";
+      return p.total ? t("update-downloading-share", { share: formatNumber(Math.floor((p.done / p.total) * 100) / 100, { style: "percent" }) }) : t("update-downloading");
     case "waiting":
-      return p.jobs === 1 ? "Waiting for a job to finish…" : `Waiting for ${p.jobs} jobs to finish…`;
+      return t("update-waiting", { count: p.jobs });
     case "installing":
-      return "Installing; BeeZip restarts…";
+      return t("update-installing");
   }
 }
 
 export function UpdateBanner() {
+  const t = useT();
   const checked = useUpdate((s) => s.checked);
   const dismissed = useUpdate((s) => s.dismissed);
   const progress = useUpdate((s) => s.progress);
@@ -31,26 +33,26 @@ export function UpdateBanner() {
   const download = checked.download_url;
 
   return (
-    <div role="status" aria-label="Update" className="flex items-center gap-3 border-b border-rule bg-amber-wash px-3 py-1.5 text-[13px]">
-      <span className="font-semibold">BeeZip {checked.version} is available.</span>
+    <div role="status" aria-label={t("update")} className="flex items-center gap-3 border-b border-rule bg-amber-wash px-3 py-1.5 text-[13px]">
+      <span className="font-semibold">{t("update-available", { version: checked.version })}</span>
       <button type="button" className="text-amber underline-offset-2 hover:underline" onClick={() => void openUrl(checked.notes_url)}>
-        What's new
+        {t("update-whats-new")}
       </button>
       {error && <span className="text-danger">{error}</span>}
       <span className="flex-1" />
       {download ? (
         <Button variant="primary" size="sm" onClick={() => void openUrl(download)}>
-          Download
+          {t("update-download")}
         </Button>
       ) : progress ? (
         <span className="text-muted">{progressText(progress)}</span>
       ) : (
         <Button variant="primary" size="sm" onClick={() => void install()}>
-          {running > 0 ? "Update when the jobs finish" : "Update and restart"}
+          {running > 0 ? t("update-when-jobs-finish") : t("update-and-restart")}
         </Button>
       )}
       {!progress && (
-        <Button variant="ghost" size="icon" aria-label="Not now" title="Not now" onClick={dismiss}>
+        <Button variant="ghost" size="icon" aria-label={t("default-app-not-now")} title={t("default-app-not-now")} onClick={dismiss}>
           <X />
         </Button>
       )}

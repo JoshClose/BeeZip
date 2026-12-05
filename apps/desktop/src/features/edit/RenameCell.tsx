@@ -2,6 +2,7 @@
 // and an error (a `Conflict`, say) shows beside it until the name changes.
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { baseName } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 
 export function RenameCell({
   path,
@@ -16,6 +17,7 @@ export function RenameCell({
   onSave: (name: string) => void;
   onCancel: () => void;
 }) {
+  const t = useT();
   const original = baseName(path);
   const [name, setName] = useState(original);
   const [shown, setShown] = useState(error);
@@ -52,7 +54,7 @@ export function RenameCell({
     <span className="flex min-w-0 flex-1 items-center gap-2" onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <input
         ref={input}
-        aria-label={`New name for ${original}`}
+        aria-label={t("rename-new-name", { name: original })}
         aria-invalid={shown ? true : undefined}
         className="h-[22px] min-w-0 flex-1 rounded-[3px] border border-amber bg-panel px-1 text-[13px] outline-none disabled:opacity-60"
         value={name}

@@ -22,6 +22,7 @@ import { archiveArgs, type Tab } from "../../lib/archives";
 import { runEdit } from "../../lib/edit";
 import { normalize } from "../../lib/format";
 import { useFormats } from "../../lib/formats";
+import { t, useT } from "../../lib/i18n";
 import { loadSettings } from "../../lib/settings";
 import { ownSigners, signaturesOf } from "../../lib/signatures";
 import { toastError } from "../../lib/toasts";
@@ -45,13 +46,11 @@ export type AddForm = {
   sign?: string[];
 };
 
-export const EDIT_OVERWRITE: { id: OverwritePolicy; label: string }[] = [
-  { id: "ask", label: "Ask each time" },
-  { id: "always", label: "Replace the archive's entry" },
-  { id: "newer", label: "Replace it if the file is newer" },
-  { id: "rename", label: "Keep both, adding the new one as “name (1)”" },
-  { id: "never", label: "Skip the file" },
-];
+/** The choices for an entry already there, in the language shown: `edit-overwrite-<id>` in
+ * app.ftl. Settings offers them too. */
+export function editOverwriteOptions(): { id: OverwritePolicy; label: string }[] {
+  return (["ask", "always", "newer", "rename", "never"] as const).map((id) => ({ id, label: t(`edit-overwrite-${id}`) }));
+}
 
 /** The archive's format as the create dialog names them, for its methods and levels: `zip`,
  * `7z`, `tar`, `tar.zst`, `cpio.gz`… The name is `formats.list`'s, whose case may differ from the
@@ -128,9 +127,8 @@ export function addArgs(tab: Tab, f: AddForm, formats?: FormatsListOutput): Arch
 export function addNotReady(tab: Tab, f: AddForm, formats?: FormatsListOutput): string | undefined {
   const a = applies({ format: editFormat(tab.info, formats), method: f.method }, formats);
   const { headers } = encryptionOf(tab.info);
-  if (f.inputs.length === 0) return "Add files or folders to put in it.";
-  if (a.password && (f.encrypt || headers) && f.password.length === 0)
-    return headers ? "Type the archive's password: its names are encrypted." : "Type a password for the new files, or don't encrypt them.";
+  if (f.inputs.length === 0) return t("add-no-inputs");
+  if (a.password && (f.encrypt || headers) && f.password.length === 0) return t(headers ? "add-password-names" : "add-password-new");
   return undefined;
 }
 
@@ -150,27 +148,18 @@ export function NewFilesPassword({
   /** The format offers a choice of encryption (zip). */
   encryption: boolean;
 }) {
+  const t = useT();
   const { encrypted, headers } = encryptionOf(info);
   return (
-    <Field
-      label="Password"
-      htmlFor={id}
-      hint={
-        headers
-          ? "The archive's names are encrypted, so new files take its password."
-          : encrypted && !form.encrypt
-            ? "The new files go in unencrypted, beside encrypted ones."
-            : undefined
-      }
-    >
-      <Checkbox checked={form.encrypt || headers} disabled={headers} onChange={(encrypt) => set({ encrypt })} label="Encrypt the new files" />
+    <Field label={t("slot-password")} htmlFor={id} hint={headers ? t("add-names-encrypted-hint") : encrypted && !form.encrypt ? t("add-unencrypted-hint") : undefined}>
+      <Checkbox checked={form.encrypt || headers} disabled={headers} onChange={(encrypt) => set({ encrypt })} label={t("add-encrypt")} />
       {(form.encrypt || headers) && (
         <>
-          <Input id={id} aria-label="Password" type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
+          <Input id={id} aria-label={t("slot-password")} type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
           {encryption && (
-            <Select aria-label="Encryption" value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
+            <Select aria-label={t("info-encryption")} value={form.encryption} onChange={(e) => set({ encryption: e.target.value as EncryptionName })} className="w-72">
               <option value="aes256">AES-256</option>
-              <option value="zipcrypto">ZipCrypto (weak, for old tools)</option>
+              <option value="zipcrypto">{t("create-zipcrypto")}</option>
             </Select>
           )}
         </>
@@ -180,6 +169,7 @@ export function NewFilesPassword({
 }
 
 export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inputs: string[]; dir: string; onClose: () => void }) {
+  const t = useT();
   const formats = useFormats();
   const [form, setForm] = useState<AddForm>(() => initialAdd(tab, given, dir));
   const [configured, setConfigured] = useState<OverwritePolicy>();
@@ -213,11 +203,12 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
   const why = addNotReady(tab, form, formats);
   const ready = why === undefined;
   const methodDefault = defaultMethod(format);
-  const configuredLabel = EDIT_OVERWRITE.find((o) => o.id === configured)?.label;
+  const options = editOverwriteOptions();
+  const configuredLabel = options.find((o) => o.id === configured)?.label;
   const signed = signaturesOf(tab.info).length;
 
   const add = () => {
-    const title = `Adding to ${tab.name}`;
+    const title = t("job-adding-to", { name: tab.name });
     runEdit(tab, "archive.add", args, title).catch((e) => toastError(e, title));
     onClose();
   };
@@ -226,32 +217,32 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
     <Dialog
       open
       onClose={onClose}
-      title={`Add to ${tab.name}`}
+      title={t("add-title", { name: tab.name })}
       className="w-[42rem]"
       footer={
         <>
           <CopyAsCli command="archive.add" args={args} disabled={!ready} />
           <WhyDisabled id="add-why" why={why} />
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("dialog-cancel")}</Button>
           <Button variant="primary" onClick={add} disabled={!ready} aria-describedby={why ? "add-why" : undefined}>
-            <FilePlus2 /> Add
+            <FilePlus2 /> {t("add")}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3 pb-2">
         <InputsField inputs={form.inputs} onChange={(inputs) => set({ inputs })} />
-        <Field label="Into the folder" htmlFor="add-dir" hint="A folder inside the archive; empty for the top. It's made if it isn't there.">
-          <Input id="add-dir" value={form.dir} onChange={(e) => set({ dir: e.target.value })} placeholder="The top of the archive" />
+        <Field label={t("add-into")} htmlFor="add-dir" hint={t("add-into-hint")}>
+          <Input id="add-dir" value={form.dir} onChange={(e) => set({ dir: e.target.value })} placeholder={t("add-into-top")} />
         </Field>
-        <Field label="Already there" htmlFor="add-overwrite" hint="When the archive has an entry with a file's path.">
+        <Field label={t("add-already-there")} htmlFor="add-overwrite" hint={t("add-already-there-hint")}>
           <Select
             id="add-overwrite"
             value={form.overwrite ?? ""}
             onChange={(e) => set({ overwrite: (e.target.value || undefined) as OverwritePolicy | undefined })}
           >
-            <option value="">{configuredLabel ? `As in the settings: ${configuredLabel}` : "As in the settings"}</option>
-            {EDIT_OVERWRITE.map((o) => (
+            <option value="">{configuredLabel ? t("as-in-settings-value", { value: configuredLabel }) : t("encoding-as-settings")}</option>
+            {options.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label}
               </option>
@@ -259,14 +250,14 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
           </Select>
         </Field>
         {a.methods.length > 0 && (
-          <Field label="Method" htmlFor="add-method" hint="For the new files.">
+          <Field label={t("column-method")} htmlFor="add-method" hint={t("add-method-hint")}>
             <Select
               id="add-method"
               className="w-40"
               value={form.method ?? ""}
               onChange={(e) => set({ method: (e.target.value || undefined) as MethodName | undefined, level: undefined })}
             >
-              <option value="">{methodDefault} (default)</option>
+              <option value="">{t("level-default", { level: methodDefault })}</option>
               {a.methods
                 .filter((m) => m.id !== methodDefault)
                 .map((m) => (
@@ -279,15 +270,15 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
         )}
         {a.level && shownLevel && (
           <Field
-            label="Level"
+            label={t("create-level")}
             htmlFor="add-level"
             hint={
               format.startsWith("tar.")
-                ? "The whole archive is compressed again at this level."
+                ? t("add-level-whole")
                 : form.level !== undefined
                   ? undefined
                   : kept !== undefined
-                    ? `The archive's own level, ${levelLabel(a, kept)}.`
+                    ? t("add-level-own", { level: levelLabel(a, kept) })
                     : levelHint(shownLevel, levelLabel(a, shownLevel.value))
             }
           >
@@ -309,8 +300,8 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
         )}
         {a.password && <NewFilesPassword id="add-password" info={tab.info} form={form} set={set} encryption={a.encryption} />}
         {format === "bhive" && encrypted && (
-          <Field label="Protection">
-            <p className="text-[12px] text-muted">The new files are encrypted like the rest, and the same ways in open them. Who can open this changes who can.</p>
+          <Field label={t("add-protection")}>
+            <p className="text-[12px] text-muted">{t("add-protection-hint")}</p>
           </Field>
         )}
         {format === "bhive" && (
@@ -318,11 +309,7 @@ export function AddDialog({ tab, inputs: given, dir, onClose }: { tab: Tab; inpu
             id="add-sign"
             value={form.sign ?? []}
             onChange={(sign) => set({ sign })}
-            hint={
-              signed > 0
-                ? `Adding changes what's in it, so its ${signed === 1 ? "signature is" : `${signed} signatures are`} dropped. Sign it again here.`
-                : "Sign the archive once the files are in."
-            }
+            hint={signed > 0 ? t("add-drops-signatures", { count: signed }) : t("add-sign-hint")}
           />
         )}
       </div>

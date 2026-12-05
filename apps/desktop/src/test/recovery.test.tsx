@@ -409,7 +409,7 @@ describe("Add recovery data…", () => {
     expect(screen.getByLabelText("Amount")).toHaveValue("10%");
     expect(screen.getByRole("note")).toHaveTextContent("It has recovery data now: 10% · mends up to 128 damaged places");
     await user.click(screen.getByRole("button", { name: "Add" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Conflict: backup.bhive is being edited");
+    expect(await screen.findByRole("alert")).toHaveTextContent("backup.bhive is being edited");
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
   });
@@ -509,7 +509,7 @@ describe("a test or an extraction that finds damage", () => {
     );
     expect(within(line).queryByRole("button")).toBeNull();
     // The line says what the recovery data can do; the toast, what the test found.
-    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Testing backup.bhive: Corrupt", body: "3 damaged entries (docs/a.txt: checksum mismatch)" });
+    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Testing backup.bhive", body: "3 damaged entries (docs/a.txt: checksum mismatch)" });
   });
 
   it("uses a Corrupt test's recovery data that can mend it, and says when the damage is where none covers", () => {
@@ -536,7 +536,7 @@ describe("a test or an extraction that finds damage", () => {
     const { unmount } = render(<ExtractDialog tab={tab} entries={[]} onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Extract" }));
     await waitFor(() => expect(tabNow(tab.id).damage).toEqual({ message: "a.txt: checksum mismatch" }));
-    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Extracting backup.bhive: Corrupt", body: "a.txt: checksum mismatch" });
+    expect(toasts()[0]).toMatchObject({ tone: "error", title: "Extracting backup.bhive", body: "a.txt: checksum mismatch" });
     unmount();
     render(<Live id={tab.id} />);
     const line = screen.getByRole("alert", { name: "Damage" });
@@ -564,7 +564,7 @@ describe("a test or an extraction that finds damage", () => {
     const { unmount } = render(<Live id={tab.id} />);
     expect(await screen.findByText("Couldn't open backup.bhive")).toBeInTheDocument();
     // The app's own Repair… stands for the pointer to the command line.
-    expect(screen.getByText("Corrupt: the index is damaged")).toBeInTheDocument();
+    expect(screen.getByText("the index is damaged")).toBeInTheDocument();
     expect(screen.getByText("It has recovery data, which may mend it.")).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Repair…" }));
     expect(useUi.getState().dialog).toEqual({ kind: "repair", tab: tab.id });
@@ -703,7 +703,7 @@ describe("Repair…", () => {
     });
     render(<RepairDialog tab={tab} onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: "Repair" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Corrupt: more damage than the recovery data mends");
+    expect(await screen.findByRole("alert")).toHaveTextContent("more damage than the recovery data mends");
     expect(screen.getByRole("button", { name: "Repair" })).toBeEnabled();
     expect(tabNow(tab.id).damage).toEqual({ check: past, message: "more damage than the recovery data mends" });
   });

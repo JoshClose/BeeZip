@@ -31,12 +31,13 @@ import { useCloseGuard } from "../../lib/closeGuard";
 import { showFolder } from "../../lib/engine";
 import { cancelQuestion, closedLine, closeFolder, leftOutLine, openAsFolder, openedLine, useFolders } from "../../lib/folders";
 import { baseName, formatDuration, formatRate, formatSize, isCancelled, parentDir, samePath } from "../../lib/format";
+import { errorText, t, useT } from "../../lib/i18n";
 import { type JobRecord, orderedJobs, stepTab, useJobs } from "../../lib/jobs";
-import { damageLine, isDamage, recoveryCheckOf, recoveryInfoOf, withoutRepairHint } from "../../lib/recovery";
+import { damageLine, isDamage, recoveryCheckOf, recoveryInfoOf, withoutHint } from "../../lib/recovery";
 import { changedSinceSigned } from "../../lib/signatures";
 import type { JobStartup } from "../../lib/startup";
 import { FolderPrompts } from "../folders/Folders";
-import { Bar, CANCELLED_TEXT, outputSummary } from "../jobs/JobsPanel";
+import { Bar, cancelledText, outputSummary } from "../jobs/JobsPanel";
 import { ReportDialog } from "../jobs/ReportDialog";
 import { Prompts } from "../prompts/Prompts";
 import { repairReport, writtenElsewhere } from "../recovery/RepairDialog";
@@ -113,7 +114,7 @@ export function runFor(step: RunStep, choice?: ExistingChoice): { command: strin
     return {
       command: "archive.add",
       args: { archive: step.existing.path, inputs, overwrite: "ask" },
-      title: `Adding to ${baseName(step.existing.path)}`,
+      title: t("job-adding-to", { name: baseName(step.existing.path) }),
     };
   }
   return { command: step.command, args: argsFor(step, choice), title: step.title };
@@ -178,13 +179,13 @@ export function stepDamage(step: Step, outcome: Outcome): { line?: string; repai
   const check = recoveryCheckOf(outcome.error);
   if (check?.damaged) return { line: damageLine(check), repair: check.mendable };
   // Any other command's error says only that the archive has recovery data, which may mend it.
-  if (!check && isDamage(outcome.error) && recoveryInfoOf(outcome.error)) return { line: "It has recovery data, which may mend it.", repair: true };
+  if (!check && isDamage(outcome.error) && recoveryInfoOf(outcome.error)) return { line: t("damage-has-recovery-data"), repair: true };
   return undefined;
 }
 
 /** "Repairing backup.bhive". */
 export function repairTitle(archive: string): string {
-  return `Repairing ${baseName(archive)}`;
+  return t("job-repairing", { name: baseName(archive) });
 }
 
 /** A repair that failed after mending what it could into the new file (`details.mended`): as
@@ -199,9 +200,8 @@ export function partlyMended(archive: string, error: CmdError): ArchiveRepairOut
  * main window's words, else the error. */
 export function repairFailure(error: CmdError): string {
   const check = recoveryCheckOf(error);
-  if (check?.damaged && !check.mendable)
-    return `${damageLine(check)} Nothing was written. What it can't mend is lost; extracting still takes out every file the damage doesn't reach.`;
-  return `${error.code}: ${error.message}`;
+  if (check?.damaged && !check.mendable) return t("repair-failed-unmendable", { line: damageLine(check) });
+  return errorText(error);
 }
 
 function initial(steps: Step[]): Outcome[] {
@@ -233,7 +233,7 @@ function useSteps(steps: Step[]) {
   const runStep = useCallback(
     async (i: number, step: RunStep, choice?: ExistingChoice) => {
       const run = runFor(step, choice);
-      if (run.title !== step.title) setTitles((all) => all.map((t, j) => (j === i ? run.title : t)));
+      if (run.title !== step.title) setTitles((all) => all.map((x, j) => (j === i ? run.title : x)));
       set(i, { status: "running" });
       try {
         const args = withKept(run.args, kept.current.get(stepTab(i)));
@@ -282,7 +282,7 @@ function useSteps(steps: Step[]) {
     async (i: number, archive: string): Promise<"go" | "skip" | "cancel"> => {
       let info: ArchiveInfoOutput;
       try {
-        info = await track("archive.info", { archive }, { title: `Reading ${baseName(archive)}`, quiet: true, tab: stepTab(i) });
+        info = await track("archive.info", { archive }, { title: t("job-reading", { name: baseName(archive) }), quiet: true, tab: stepTab(i) });
       } catch (e) {
         return isCancelled(e) ? "cancel" : "go";
       }
@@ -339,7 +339,7 @@ function useSteps(steps: Step[]) {
             continue;
           }
           if (ok === "skip") {
-            set(i, { status: "skipped", why: "Not extracted: it changed after it was signed." });
+            set(i, { status: "skipped", why: t("job-window-not-extracted") });
             continue;
           }
         }
@@ -369,70 +369,73 @@ function useSteps(steps: Step[]) {
 
 /** A .bhive that changed after it was signed, before it's extracted (docs/M14.md decision 26). */
 function ChangedSincePrompt({ archive, onChoose }: { archive: string; onChoose: (go: boolean) => void }) {
+  const t = useT();
   return (
     <Dialog
       open
       dismissable={false}
       onClose={() => onChoose(false)}
-      title={`${baseName(archive)} changed after it was signed`}
+      title={t("job-window-changed-title", { name: baseName(archive) })}
       description={parentDir(archive)}
       footer={
         <>
           <Button variant="primary" autoFocus onClick={() => onChoose(false)}>
-            Don't extract
+            {t("job-window-dont-extract")}
           </Button>
           <Button variant="danger" onClick={() => onChoose(true)}>
-            Extract it anyway
+            {t("job-window-extract-anyway")}
           </Button>
         </>
       }
     >
-      <p className="pb-1 text-danger">What you extract may not be what the signer made.</p>
+      <p className="pb-1 text-danger">{t("job-window-changed-warning")}</p>
     </Dialog>
   );
 }
 
 function ExistingPrompt({ existing, onChoose }: { existing: Existing; onChoose: (c: ExistingChoice) => void }) {
+  const t = useT();
   // Adding to it comes first when it can be added to; replacing it otherwise.
   return (
     <Dialog
       open
       dismissable={false}
       onClose={() => onChoose("cancel")}
-      title={`${baseName(existing.path)} is already there`}
+      title={t("job-window-already-there", { name: baseName(existing.path) })}
       description={parentDir(existing.path)}
       footer={
         <>
-          <Button onClick={() => onChoose("skip")}>Skip</Button>
+          <Button onClick={() => onChoose("skip")}>{t("job-window-skip")}</Button>
           <span className="flex-1" />
-          <Button onClick={() => onChoose("keep-both")}>Keep both</Button>
+          <Button onClick={() => onChoose("keep-both")}>{t("job-window-keep-both")}</Button>
           <Button variant={existing.can_add ? "default" : "primary"} onClick={() => onChoose("replace")}>
-            Replace
+            {t("job-window-replace")}
           </Button>
           {existing.can_add && (
             <Button variant="primary" autoFocus onClick={() => onChoose("add")}>
-              Add to it
+              {t("job-window-add-to-it")}
             </Button>
           )}
         </>
       }
     >
       <p className="pb-1 text-[12px] text-muted">
-        {existing.can_add && "“Add to it” adds the files to it, asking about any it already has. "}
-        “Keep both” writes {baseName(existing.keep_both)} beside it.
+        {existing.can_add && `${t("job-window-add-to-it-hint")} `}
+        {t("job-window-keep-both-hint", { name: baseName(existing.keep_both) })}
       </p>
     </Dialog>
   );
 }
 
 function Progress({ job }: { job: JobRecord }) {
+  const t = useT();
   const p = job.progress;
   const left = p?.bytes_total && job.rate ? (p.bytes_total - p.bytes_done) / job.rate : undefined;
   const numbers = p
     ? [
-        p.bytes_total ? `${formatSize(p.bytes_done)} of ${formatSize(p.bytes_total)}` : p.bytes_done ? formatSize(p.bytes_done) : "",
+        p.bytes_total ? t("job-progress-bytes", { done: formatSize(p.bytes_done), total: formatSize(p.bytes_total) }) : p.bytes_done ? formatSize(p.bytes_done) : "",
         formatRate(job.rate),
-        left !== undefined && formatDuration(left) ? `${formatDuration(left)} left` : "",
+        left !== undefined && formatDuration(left) ? t("job-time-left", { time: formatDuration(left) }) : "",
       ].filter(Boolean)
     : [];
   return (
@@ -460,9 +463,10 @@ const ICONS = {
 /** "Open folder": Explorer showing `path` in its folder, or, with `inside`, showing what's in
  * `path`, a folder an archive is open as (Rust opens only such a folder). */
 function OpenFolder({ path, inside = false }: { path: string; inside?: boolean }) {
+  const t = useT();
   return (
     <Button size="sm" onClick={() => void (inside ? showFolder(path) : revealItemInDir(path)).catch(() => {})}>
-      <FolderOpen /> Open folder
+      <FolderOpen /> {t("job-window-open-folder")}
     </Button>
   );
 }
@@ -482,6 +486,7 @@ function Row({
    * runs, and once a repair has run. */
   onRepair?: () => void;
 }) {
+  const t = useT();
   let detail = "";
   let note: string | undefined;
   let reveal: string | undefined;
@@ -502,10 +507,9 @@ function Row({
     } else reveal = (outcome.output as FolderCloseOutput).added_to ?? undefined;
   } else if (outcome.status === "failed") {
     // The row says what the recovery data can do, so the error needn't point to `beezip repair`.
-    const message = damage?.line ? withoutRepairHint(outcome.error.message) : outcome.error.message;
-    detail = `${outcome.error.code}: ${message}`;
-  } else if (outcome.status === "cancelled") detail = CANCELLED_TEXT;
-  else if (outcome.status === "skipped") detail = outcome.why ?? "Skipped: the archive was left as it was.";
+    detail = errorText(damage?.line ? (withoutHint(outcome.error) as CmdError) : outcome.error);
+  } else if (outcome.status === "cancelled") detail = cancelledText();
+  else if (outcome.status === "skipped") detail = outcome.why ?? t("job-window-skipped");
   else return null;
   return (
     <li className="flex items-start gap-2 border-t border-rule py-2 first:border-t-0">
@@ -519,12 +523,12 @@ function Row({
       {reveal && <OpenFolder path={reveal} inside={inside} />}
       {outcome.status === "failed" && outcome.error.code === "Unsafe" && (
         <Button size="sm" onClick={() => onReport(title, outcome.error)}>
-          Show report
+          {t("job-show-report")}
         </Button>
       )}
       {damage?.repair && onRepair && (
         <Button size="sm" onClick={onRepair}>
-          <Wrench /> Repair
+          <Wrench /> {t("repair")}
         </Button>
       )}
     </li>
@@ -534,6 +538,7 @@ function Row({
 /** A repair run from a step's row, as the main window's Repair… says it: what was rebuilt and
  * where, what couldn't be, or that damage past what the recovery data mends left it as it was. */
 function RepairRow({ archive, outcome }: { archive: string; outcome: Outcome }) {
+  const t = useT();
   if (outcome.status !== "done" && outcome.status !== "failed" && outcome.status !== "cancelled") return null;
   const out = outcome.status === "done" ? (outcome.output as ArchiveRepairOutput) : outcome.status === "failed" ? partlyMended(archive, outcome.error) : undefined;
   const report = out ? repairReport(out) : undefined;
@@ -544,7 +549,7 @@ function RepairRow({ archive, outcome }: { archive: string; outcome: Outcome }) 
       {outcome.status === "cancelled" ? ICONS.cancelled : failed ? ICONS.failed : ICONS.done}
       <div role="status" className="selectable min-w-0 flex-1 break-words">
         <p className="truncate font-semibold">{repairTitle(archive)}</p>
-        {outcome.status === "cancelled" && <p className="text-muted">{CANCELLED_TEXT}</p>}
+        {outcome.status === "cancelled" && <p className="text-muted">{t("job-cancelled-line")}</p>}
         {outcome.status === "failed" && !report && <p className="text-danger">{repairFailure(outcome.error)}</p>}
         {report && (
           <>
@@ -552,7 +557,7 @@ function RepairRow({ archive, outcome }: { archive: string; outcome: Outcome }) 
             {report.where &&
               (elsewhere ? (
                 <p>
-                  <span className="text-muted">The mended archive: </span>
+                  <span className="text-muted">{t("repair-mended-archive-label")} </span>
                   {report.where}
                 </p>
               ) : (
@@ -577,14 +582,15 @@ function heading(steps: Step[], titles: string[], outcomes: Outcome[], current: 
   }
   const all = outcomes.length;
   const count = (s: Outcome["status"]) => outcomes.filter((o) => o.status === s).length;
-  if (count("done") === all) return "Done";
-  if (count("cancelled") > 0) return "Cancelled";
-  if (all === 1 && outcomes[0].status === "failed") return `${titles[0]} failed`;
-  if (count("failed") > 0) return `Done, with ${count("failed")} of ${all} failed`;
-  return "Done";
+  if (count("done") === all) return t("job-window-done");
+  if (count("cancelled") > 0) return t("job-window-cancelled");
+  if (all === 1 && outcomes[0].status === "failed") return t("job-window-failed", { title: titles[0] });
+  if (count("failed") > 0) return t("job-window-some-failed", { failed: count("failed"), count: all });
+  return t("job-window-done");
 }
 
 export function JobWindow({ job }: { job: JobStartup }) {
+  const t = useT();
   const steps = job.steps;
   const { outcomes, titles, current, finished, cancelAll, choose, changed, decide } = useSteps(steps);
   const [report, setReport] = useState<{ title: string; error: CmdError }>();
@@ -620,9 +626,9 @@ export function JobWindow({ job }: { job: JobStartup }) {
   // in either order.
   const titled = useRef(Promise.resolve());
   useEffect(() => {
-    const text = title === "Done" && steps.length === 1 && isWork(steps[0]) ? titles[0] : title;
+    const text = title === t("job-window-done") && steps.length === 1 && isWork(steps[0]) ? titles[0] : title;
     titled.current = titled.current.then(() => getCurrentWindow().setTitle(text)).catch(() => {});
-  }, [title, titles, steps]);
+  }, [title, titles, steps, t]);
 
   // A prompt or the report gets the room it needs; the window starts small.
   const prompting = useJobs((s) => Object.values(s.jobs).some((j) => j.prompts.length > 0));
@@ -666,13 +672,11 @@ export function JobWindow({ job }: { job: JobStartup }) {
         </span>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h1>
         {!finished && runSteps > 1 && position !== undefined && (
-          <span className="tabular shrink-0 text-muted">
-            {position} of {runSteps}
-          </span>
+          <span className="tabular shrink-0 text-muted">{t("job-window-position", { position, count: runSteps })}</span>
         )}
       </header>
       {running && <Progress job={running} />}
-      <ul className="min-h-0 flex-1 overflow-auto px-4" aria-label="Results">
+      <ul className="min-h-0 flex-1 overflow-auto px-4" aria-label={t("job-window-results")}>
         {steps.map((s, i) => {
           const o = outcomes[i];
           const archive = s.kind === "run" ? stepArchive(s, o.status === "done" ? o.command : undefined) : undefined;
@@ -684,7 +688,7 @@ export function JobWindow({ job }: { job: JobStartup }) {
                 step={s}
                 title={titles[i]}
                 outcome={o}
-                onReport={(t, e) => setReport({ title: t, error: e })}
+                onReport={(title, error) => setReport({ title, error })}
                 onRepair={offer ? () => void repair(i, archive) : undefined}
               />
               {mend && <RepairRow archive={mend.archive} outcome={mend.outcome} />}
@@ -693,13 +697,13 @@ export function JobWindow({ job }: { job: JobStartup }) {
         })}
       </ul>
       <footer className="flex items-center justify-end gap-2 border-t border-rule bg-panel px-4 py-2.5">
-        {clean && <span className="mr-auto text-[12px] text-muted">Closing…</span>}
+        {clean && <span className="mr-auto text-[12px] text-muted">{t("folders-closing-busy")}</span>}
         {finished && !running ? (
           <Button variant="primary" onClick={close}>
-            Close
+            {t("dialog-close")}
           </Button>
         ) : (
-          <Button onClick={cancelAll}>Cancel</Button>
+          <Button onClick={cancelAll}>{t("dialog-cancel")}</Button>
         )}
       </footer>
       {asking && <ExistingPrompt existing={asking} onChoose={choose} />}
