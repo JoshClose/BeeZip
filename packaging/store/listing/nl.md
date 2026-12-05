@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Open, pak uit en maak archieven via het snelmenu van Verkenner of een snelle desktop-app: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtuele schijven en tientallen andere, en de eigen indeling van BeeZip, .bhive, met versleuteling, handtekeningen en herstelgegevens. In 15 talen. Inclusief de opdrachtregel `beezip` en een MCP-server voor AI-assistenten.
+Open, pak uit en maak archieven via het snelmenu van Verkenner of een snelle desktop-app: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtuele schijven en tientallen andere, en de eigen indeling van BeeZip, .bhive, met versleuteling, handtekeningen en herstelgegevens. In 33 talen. Inclusief de opdrachtregel `beezip` en een MCP-server voor AI-assistenten.
 
 ## Description
 
@@ -37,7 +37,7 @@ Paden die proberen te ontsnappen uit de map waarnaar je uitpakt, worden geweiger
 
 In jouw taal
 
-De app, het menu van Verkenner en het voorbeeldvenster volgen de weergavetaal van Windows, of de taal die je kiest in Instellingen: Engels, Chinees (vereenvoudigd en traditioneel), Duits, Frans, Italiaans, Japans, Koreaans, Nederlands, Oekraïens, Pools, Portugees (Brazilië), Russisch, Spaans en Turks. De opdrachtregel blijft in het Engels.
+De app, het menu van Verkenner en het voorbeeldvenster volgen de weergavetaal van Windows, of de taal die je kiest in Instellingen: Engels, Bulgaars, Chinees (vereenvoudigd en traditioneel), Deens, Duits, Estisch, Fins, Frans, Grieks, Hongaars, Italiaans, Japans, Koreaans, Kroatisch, Lets, Litouws, Nederlands, Noors, Oekraïens, Pools, Portugees (Brazilië en Portugal), Roemeens, Russisch, Servisch, Sloveens, Slowaaks, Spaans, Thai, Tsjechisch, Turks en Zweeds. De opdrachtregel blijft in het Engels.
 
 Voor de opdrachtregel en AI-assistenten
 
@@ -63,7 +63,7 @@ BeeZip is open source, onder de MIT- en Apache 2.0-licenties.
 14. Herstelgegevens die een beschadigde .bhive herstellen, en een versie voor elke bewerking
 15. Zie in het voorbeeldvenster van Verkenner wat er in een archief zit
 16. Open een archief als een map die elk programma kan gebruiken
-17. In 15 talen, volgens de weergavetaal van Windows of je keuze in Instellingen
+17. In 33 talen, volgens de weergavetaal van Windows of je keuze in Instellingen
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip is open source, onder de MIT- en Apache 2.0-licenties.
 
 ## ReleaseNotes
 
-BeeZip in 15 talen. Nu ook voor pc's met een ARM-processor, inclusief het snelmenu en het voorbeeldvenster van Verkenner. Archieven gaan open als mappen die elk programma kan gebruiken. Het voorbeeldvenster van Verkenner laat zien wat er in een archief zit. Toevoegen aan een .bhive schrijft alleen wat je toevoegt en bewaart elke bewerking als versie, en een .bhive kan herstelgegevens bevatten die schade herstellen. Werk een archief bij vanuit mappen op schijf.
+BeeZip in 33 talen. Nu ook voor pc's met een ARM-processor, inclusief het snelmenu en het voorbeeldvenster van Verkenner. Archieven gaan open als mappen die elk programma kan gebruiken. Het voorbeeldvenster van Verkenner laat zien wat er in een archief zit. Toevoegen aan een .bhive schrijft alleen wat je toevoegt en bewaart elke bewerking als versie, en een .bhive kan herstelgegevens bevatten die schade herstellen. Werk een archief bij vanuit mappen op schijf.
 
 ## AdditionalLicenseTerms
 

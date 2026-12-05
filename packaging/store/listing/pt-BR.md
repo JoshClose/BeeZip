@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Abra, extraia e crie arquivos compactados pelo menu de contexto do Explorador de Arquivos ou por um aplicativo de área de trabalho rápido: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, discos virtuais e dezenas de outros, além do formato próprio do BeeZip, o .bhive, com criptografia, assinaturas e dados de recuperação. Em 15 idiomas. Inclui a linha de comando `beezip` e um servidor MCP para assistentes de IA.
+Abra, extraia e crie arquivos compactados pelo menu de contexto do Explorador de Arquivos ou por um aplicativo de área de trabalho rápido: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, discos virtuais e dezenas de outros, além do formato próprio do BeeZip, o .bhive, com criptografia, assinaturas e dados de recuperação. Em 33 idiomas. Inclui a linha de comando `beezip` e um servidor MCP para assistentes de IA.
 
 ## Description
 
@@ -37,7 +37,7 @@ Caminhos que tentam escapar da pasta de destino são recusados, arquivos gravado
 
 No seu idioma
 
-O aplicativo, o menu do Explorador de Arquivos e o painel de visualização seguem o idioma de exibição do Windows, ou o que você escolher em Configurações: alemão, chinês (simplificado e tradicional), coreano, espanhol, francês, holandês, inglês, italiano, japonês, polonês, português (Brasil), russo, turco e ucraniano. A linha de comando continua em inglês.
+O aplicativo, o menu do Explorador de Arquivos e o painel de visualização seguem o idioma de exibição do Windows, ou o que você escolher em Configurações: alemão, búlgaro, chinês (simplificado e tradicional), coreano, croata, dinamarquês, eslovaco, esloveno, espanhol, estoniano, finlandês, francês, grego, holandês, húngaro, inglês, italiano, japonês, letão, lituano, norueguês, polonês, português (Brasil e Portugal), romeno, russo, sérvio, sueco, tailandês, tcheco, turco e ucraniano. A linha de comando continua em inglês.
 
 Para a linha de comando e assistentes de IA
 
@@ -63,7 +63,7 @@ O BeeZip é de código aberto, sob as licenças MIT e Apache 2.0.
 14. Dados de recuperação que corrigem um .bhive danificado, e uma versão mantida para cada edição
 15. Veja o conteúdo de um arquivo compactado no painel de visualização do Explorador de Arquivos
 16. Abra um arquivo compactado como uma pasta que qualquer programa pode usar
-17. Em 15 idiomas, seguindo o idioma de exibição do Windows ou a sua escolha em Configurações
+17. Em 33 idiomas, seguindo o idioma de exibição do Windows ou a sua escolha em Configurações
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ O BeeZip é de código aberto, sob as licenças MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-O BeeZip em 15 idiomas. Agora também para computadores com processador ARM, incluindo o menu de contexto e o painel de visualização do Explorador de Arquivos. Arquivos compactados abrem como pastas que qualquer programa pode usar. O painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado. Adicionar a um .bhive grava apenas o que você adiciona e mantém cada edição como uma versão, e um .bhive pode levar dados de recuperação que corrigem danos. Atualize um arquivo compactado a partir de pastas no disco.
+O BeeZip em 33 idiomas. Agora também para computadores com processador ARM, incluindo o menu de contexto e o painel de visualização do Explorador de Arquivos. Arquivos compactados abrem como pastas que qualquer programa pode usar. O painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado. Adicionar a um .bhive grava apenas o que você adiciona e mantém cada edição como uma versão, e um .bhive pode levar dados de recuperação que corrigem danos. Atualize um arquivo compactado a partir de pastas no disco.
 
 ## AdditionalLicenseTerms
 

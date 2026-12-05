@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Apri, estrai e crea archivi dal menu di scelta rapida di Esplora file o da una veloce app desktop: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, dischi virtuali e decine di altri formati, oltre al formato .bhive di BeeZip, con crittografia, firme e dati di ripristino. In 15 lingue. Include la riga di comando `beezip` e un server MCP per gli assistenti di IA.
+Apri, estrai e crea archivi dal menu di scelta rapida di Esplora file o da una veloce app desktop: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, dischi virtuali e decine di altri formati, oltre al formato .bhive di BeeZip, con crittografia, firme e dati di ripristino. In 33 lingue. Include la riga di comando `beezip` e un server MCP per gli assistenti di IA.
 
 ## Description
 
@@ -37,7 +37,7 @@ I percorsi che tentano di uscire dalla cartella di estrazione vengono rifiutati,
 
 Nella tua lingua
 
-L'app, il menu di Esplora file e il riquadro di anteprima seguono la lingua di visualizzazione di Windows o quella che scegli in Impostazioni: cinese (semplificato e tradizionale), coreano, francese, giapponese, inglese, italiano, olandese, polacco, portoghese (Brasile), russo, spagnolo, tedesco, turco e ucraino. La riga di comando resta in inglese.
+L'app, il menu di Esplora file e il riquadro di anteprima seguono la lingua di visualizzazione di Windows o quella che scegli in Impostazioni: bulgaro, ceco, cinese (semplificato e tradizionale), coreano, croato, danese, estone, finlandese, francese, giapponese, greco, inglese, italiano, lettone, lituano, norvegese, olandese, polacco, portoghese (Brasile e Portogallo), rumeno, russo, serbo, slovacco, sloveno, spagnolo, svedese, tedesco, thailandese, turco, ucraino e ungherese. La riga di comando resta in inglese.
 
 Per la riga di comando e gli assistenti di IA
 
@@ -63,7 +63,7 @@ BeeZip è open source, con le licenze MIT e Apache 2.0.
 14. Dati di ripristino che riparano un archivio .bhive danneggiato e una versione conservata per ogni modifica
 15. Visualizza il contenuto di un archivio nel riquadro di anteprima di Esplora file
 16. Apri un archivio come cartella utilizzabile da qualsiasi programma
-17. In 15 lingue, secondo la lingua di visualizzazione di Windows o la tua scelta in Impostazioni
+17. In 33 lingue, secondo la lingua di visualizzazione di Windows o la tua scelta in Impostazioni
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip è open source, con le licenze MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip in 15 lingue. Ora anche per i PC con processore ARM, con il menu di scelta rapida e il riquadro di anteprima di Esplora file. Gli archivi si aprono come cartelle utilizzabili da qualsiasi programma. Il riquadro di anteprima di Esplora file mostra il contenuto di un archivio. Le aggiunte a un archivio .bhive scrivono solo ciò che aggiungi e conservano ogni modifica come versione, e un archivio .bhive può includere dati di ripristino che riparano i danni. Aggiorna un archivio da cartelle sul disco.
+BeeZip in 33 lingue. Ora anche per i PC con processore ARM, con il menu di scelta rapida e il riquadro di anteprima di Esplora file. Gli archivi si aprono come cartelle utilizzabili da qualsiasi programma. Il riquadro di anteprima di Esplora file mostra il contenuto di un archivio. Le aggiunte a un archivio .bhive scrivono solo ciò che aggiungi e conservano ogni modifica come versione, e un archivio .bhive può includere dati di ripristino che riparano i danni. Aggiorna un archivio da cartelle sul disco.
 
 ## AdditionalLicenseTerms
 

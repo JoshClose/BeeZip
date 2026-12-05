@@ -87,7 +87,7 @@ preview-links = { $count ->
     [many] { $count } łączy
    *[other] { $count } łącza
 }
-# { $files } and { $folders } are preview-files and preview-folders.
+# { $files } and { $folders } are preview-files and preview-folders, which is only used here.
 preview-contents = { $files }, { $folders }
 preview-contents-links = { $contents }, { $links }
 preview-so-far = { $contents } (na razie)

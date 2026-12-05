@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Abre, extrae y crea archivos comprimidos desde el menú contextual del Explorador de archivos o desde una aplicación de escritorio rápida: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, discos virtuales y decenas más, además del formato propio de BeeZip, .bhive, con cifrado, firmas y datos de recuperación. En 15 idiomas. Incluye la línea de comandos `beezip` y un servidor MCP para asistentes de IA.
+Abre, extrae y crea archivos comprimidos desde el menú contextual del Explorador de archivos o desde una aplicación de escritorio rápida: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, discos virtuales y decenas más, además del formato propio de BeeZip, .bhive, con cifrado, firmas y datos de recuperación. En 33 idiomas. Incluye la línea de comandos `beezip` y un servidor MCP para asistentes de IA.
 
 ## Description
 
@@ -37,7 +37,7 @@ Se rechazan las rutas que intentan salir de la carpeta en la que extraes, se qui
 
 En tu idioma
 
-La aplicación, el menú del Explorador de archivos y el panel de vista previa siguen el idioma de visualización de Windows, o el que elijas en Configuración: alemán, chino (simplificado y tradicional), coreano, español, francés, inglés, italiano, japonés, neerlandés, polaco, portugués (Brasil), ruso, turco y ucraniano. La línea de comandos sigue en inglés.
+La aplicación, el menú del Explorador de archivos y el panel de vista previa siguen el idioma de visualización de Windows, o el que elijas en Configuración: alemán, búlgaro, checo, chino (simplificado y tradicional), coreano, croata, danés, eslovaco, esloveno, español, estonio, finés, francés, griego, húngaro, inglés, italiano, japonés, letón, lituano, neerlandés, noruego, polaco, portugués (Brasil y Portugal), rumano, ruso, serbio, sueco, tailandés, turco y ucraniano. La línea de comandos sigue en inglés.
 
 Para la línea de comandos y los asistentes de IA
 
@@ -63,7 +63,7 @@ BeeZip es de código abierto, con las licencias MIT y Apache 2.0.
 14. Datos de recuperación que corrigen un .bhive dañado, y una versión conservada por cada edición
 15. Ve el contenido de un archivo comprimido en el panel de vista previa del Explorador de archivos
 16. Abre un archivo comprimido como una carpeta que cualquier programa puede usar
-17. En 15 idiomas, según el idioma de visualización de Windows o el que elijas en Configuración
+17. En 33 idiomas, según el idioma de visualización de Windows o el que elijas en Configuración
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip es de código abierto, con las licencias MIT y Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip en 15 idiomas. Ahora también para equipos con procesador ARM, con el menú contextual y el panel de vista previa del Explorador de archivos. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar. El panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido. Al agregar a un .bhive solo se escribe lo que agregas, cada edición se conserva como una versión, y un .bhive puede llevar datos de recuperación que corrigen daños. Actualiza un archivo comprimido desde carpetas del disco.
+BeeZip en 33 idiomas. Ahora también para equipos con procesador ARM, con el menú contextual y el panel de vista previa del Explorador de archivos. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar. El panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido. Al agregar a un .bhive solo se escribe lo que agregas, cada edición se conserva como una versión, y un .bhive puede llevar datos de recuperación que corrigen daños. Actualiza un archivo comprimido desde carpetas del disco.
 
 ## AdditionalLicenseTerms
 

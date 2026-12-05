@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Otwieraj, wyodrębniaj i twórz archiwa z menu kontekstowego Eksploratora plików lub w szybkiej aplikacji klasycznej: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, dyski wirtualne i dziesiątki innych formatów, a także własny format BeeZip, .bhive, z szyfrowaniem, podpisami i danymi odzyskiwania. W 15 językach. W zestawie wiersz polecenia `beezip` i serwer MCP dla asystentów AI.
+Otwieraj, wyodrębniaj i twórz archiwa z menu kontekstowego Eksploratora plików lub w szybkiej aplikacji klasycznej: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, dyski wirtualne i dziesiątki innych formatów, a także własny format BeeZip, .bhive, z szyfrowaniem, podpisami i danymi odzyskiwania. W 33 językach. W zestawie wiersz polecenia `beezip` i serwer MCP dla asystentów AI.
 
 ## Description
 
@@ -37,7 +37,7 @@ Domyślnie ostrożny
 
 W Twoim języku
 
-Aplikacja, menu Eksploratora plików i okienko podglądu są wyświetlane w języku wyświetlania systemu Windows lub w języku wybranym w Ustawieniach: angielskim, chińskim (uproszczonym i tradycyjnym), francuskim, hiszpańskim, holenderskim, japońskim, koreańskim, niemieckim, polskim, portugalskim (Brazylia), rosyjskim, tureckim, ukraińskim i włoskim. Wiersz polecenia pozostaje w języku angielskim.
+Aplikacja, menu Eksploratora plików i okienko podglądu są wyświetlane w języku wyświetlania systemu Windows lub w języku wybranym w Ustawieniach: angielskim, bułgarskim, chińskim (uproszczonym i tradycyjnym), chorwackim, czeskim, duńskim, estońskim, fińskim, francuskim, greckim, hiszpańskim, holenderskim, japońskim, koreańskim, litewskim, łotewskim, niemieckim, norweskim, polskim, portugalskim (Brazylia i Portugalia), rosyjskim, rumuńskim, serbskim, słowackim, słoweńskim, szwedzkim, tajskim, tureckim, ukraińskim, węgierskim i włoskim. Wiersz polecenia pozostaje w języku angielskim.
 
 Dla wiersza polecenia i asystentów AI
 
@@ -63,7 +63,7 @@ BeeZip jest oprogramowaniem open source, dostępnym na licencjach MIT i Apache 2
 14. Dane odzyskiwania, które naprawiają uszkodzone archiwum .bhive, i wersja zachowywana przy każdej edycji
 15. Zawartość archiwum widoczna w okienku podglądu Eksploratora plików
 16. Otwieranie archiwum jako folderu, którego może używać każdy program
-17. 15 języków, zgodnie z językiem wyświetlania systemu Windows lub Twoim wyborem w Ustawieniach
+17. 33 języki, zgodnie z językiem wyświetlania systemu Windows lub Twoim wyborem w Ustawieniach
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip jest oprogramowaniem open source, dostępnym na licencjach MIT i Apache 2
 
 ## ReleaseNotes
 
-BeeZip w 15 językach. Teraz także na komputery z procesorem ARM, razem z menu kontekstowym i okienkiem podglądu Eksploratora plików. Archiwa otwierają się jako foldery, których może używać każdy program. Okienko podglądu Eksploratora plików pokazuje zawartość archiwum. Dodawanie do archiwum .bhive zapisuje tylko to, co dodajesz, i zachowuje każdą edycję jako wersję, a archiwum .bhive może zawierać dane odzyskiwania, które naprawiają uszkodzenia. Aktualizowanie archiwum na podstawie folderów na dysku.
+BeeZip w 33 językach. Teraz także na komputery z procesorem ARM, razem z menu kontekstowym i okienkiem podglądu Eksploratora plików. Archiwa otwierają się jako foldery, których może używać każdy program. Okienko podglądu Eksploratora plików pokazuje zawartość archiwum. Dodawanie do archiwum .bhive zapisuje tylko to, co dodajesz, i zachowuje każdą edycję jako wersję, a archiwum .bhive może zawierać dane odzyskiwania, które naprawiają uszkodzenia. Aktualizowanie archiwum na podstawie folderów na dysku.
 
 ## AdditionalLicenseTerms
 

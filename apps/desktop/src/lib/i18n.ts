@@ -160,7 +160,25 @@ function locale(): string {
 /** "a", "a and b", "a, b and c", as the language shown joins a list (English without the
  * comma before "and", as BeeZip writes it). */
 export function listOf(items: string[]): string {
-  return new Intl.ListFormat(locale(), { style: "long", type: "conjunction" }).format(items);
+  return joined(new Intl.ListFormat(locale(), { style: "long", type: "conjunction" }), items);
+}
+
+/** A list in `format`'s words. Thai writes no space between words ("ไฟล์และโฟลเดอร์"), and
+ * `Intl`'s Thai list has none, but Thai sets a name in Latin letters apart with a space
+ * ("zip และ SquashFS"): a word of the list's own gets one beside such a name (docs/M21.md). */
+function joined(format: Intl.ListFormat, items: string[]): string {
+  if (language() !== "th") return format.format(items);
+  const thai = (c: string | undefined) => c === undefined || /\p{Script=Thai}/u.test(c);
+  const parts = format.formatToParts(items);
+  return parts
+    .map((part, i) => {
+      if (part.type !== "literal") return part.value;
+      let words = part.value;
+      if (!thai(parts[i - 1]?.value.at(-1)) && !words.startsWith(" ")) words = ` ${words}`;
+      if (!thai(parts[i + 1]?.value.at(0)) && !words.endsWith(" ")) words = `${words} `;
+      return words;
+    })
+    .join("");
 }
 
 /** Sentences one after another: a space between them, except after a full-width full stop,
@@ -171,7 +189,7 @@ export function sentences(items: string[]): string {
 
 /** "a or b", "a, b or c", likewise. */
 export function listOr(items: string[]): string {
-  return new Intl.ListFormat(locale(), { style: "long", type: "disjunction" }).format(items);
+  return joined(new Intl.ListFormat(locale(), { style: "long", type: "disjunction" }), items);
 }
 
 /** A number as the language shown writes it: `1,234.5` in English, `1 234,5` in French. */

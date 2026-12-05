@@ -13,19 +13,19 @@ struct Style {
 }
 
 const STYLES: [Style; 6] = [
-    // English, Chinese, Japanese, Korean.
+    // English, Chinese, Japanese, Korean, Thai.
     Style {
         group: ',',
         decimal: '.',
         min_grouping: 1,
     },
-    // German, Dutch, Portuguese, Turkish.
+    // German, Dutch, Brazil's Portuguese, Turkish, Danish, Greek, Croatian, Romanian, Serbian.
     Style {
         group: '.',
         decimal: ',',
         min_grouping: 1,
     },
-    // Spanish, Italian.
+    // Spanish, Italian, Slovenian.
     Style {
         group: '.',
         decimal: ',',
@@ -37,13 +37,14 @@ const STYLES: [Style; 6] = [
         decimal: ',',
         min_grouping: 1,
     },
-    // Russian, Ukrainian: a no-break space.
+    // Russian, Ukrainian, Czech, Finnish, Lithuanian, Norwegian, Slovak, Swedish: a no-break
+    // space.
     Style {
         group: '\u{A0}',
         decimal: ',',
         min_grouping: 1,
     },
-    // Polish.
+    // Polish, Bulgarian, Estonian, Hungarian, Latvian, Portugal's Portuguese.
     Style {
         group: '\u{A0}',
         decimal: ',',
@@ -51,15 +52,18 @@ const STYLES: [Style; 6] = [
     },
 ];
 
-/// The style of a language tag, by its language subtag. Any other is English's.
+/// The style of a language tag, by its language subtag, and for Portuguese its region: Portugal's
+/// groups as Polish does, Brazil's as German does. Any other is English's.
 pub(crate) fn style_of(tag: &str) -> usize {
-    let language = tag.split(['-', '_']).next().unwrap_or_default();
-    match language.to_ascii_lowercase().as_str() {
-        "de" | "nl" | "pt" | "tr" => 1,
-        "es" | "it" => 2,
+    let mut subtags = tag.split(['-', '_']).map(str::to_ascii_lowercase);
+    let language = subtags.next().unwrap_or_default();
+    match language.as_str() {
+        "pt" if subtags.next().is_some_and(|r| r != "br") => 5,
+        "de" | "nl" | "pt" | "tr" | "da" | "el" | "hr" | "ro" | "sr" => 1,
+        "es" | "it" | "sl" => 2,
         "fr" => 3,
-        "ru" | "uk" => 4,
-        "pl" => 5,
+        "ru" | "uk" | "cs" | "fi" | "lt" | "nb" | "sk" | "sv" => 4,
+        "pl" | "bg" | "et" | "hu" | "lv" => 5,
         _ => 0,
     }
 }
@@ -152,6 +156,24 @@ mod tests {
             ("ru", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
             ("uk", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
             ("tr", "1.234", "1.234.567", "1,5"),
+            ("bg", "1234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("cs", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("da", "1.234", "1.234.567", "1,5"),
+            ("el", "1.234", "1.234.567", "1,5"),
+            ("et", "1234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("fi", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("hr", "1.234", "1.234.567", "1,5"),
+            ("hu", "1234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("lt", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("lv", "1234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("nb", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("pt-PT", "1234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("ro", "1.234", "1.234.567", "1,5"),
+            ("sk", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("sl", "1234", "1.234.567", "1,5"),
+            ("sr-Latn", "1.234", "1.234.567", "1,5"),
+            ("sv", "1\u{A0}234", "1\u{A0}234\u{A0}567", "1,5"),
+            ("th", "1,234", "1,234,567", "1.5"),
         ] {
             assert_eq!(int(tag, 1234.0), a, "{tag}");
             assert_eq!(int(tag, 1_234_567.0), b, "{tag}");

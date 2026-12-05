@@ -419,7 +419,8 @@ close-guard-quit = 취소 후 종료
 close-guard-close = 취소 후 닫기
 close-guard-keep-working = 계속 작업
 
-## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
+## Jobs' titles, in the jobs panel and job windows. { $name } is an archive's or a file's name in
+## job-reading, and a key's name in the other four (Settings' own keys).
 
 job-reading = { $name } 읽는 중
 job-adding = { $name } 추가 중
@@ -1090,6 +1091,7 @@ folders-no-projfs-unsupported = 여기에서는 Projected File System을 사용�
 folders-no-projfs-failed-title = Projected File System을 사용할 수 없습니다
 folders-no-projfs-failed = 대신 BeeZip에서 { $name }의 사본을 폴더에 압축 풀 수 있습니다.
 folders-copy-note = 사본은 디스크 공간을 차지하며, 닫으면 제거됩니다.
+# Fills { $archive } in folders-added-help-put when the archive's name isn't known.
 folders-the-archive = 압축 파일
 folders-move-title = { $name }의 파일을 옮길 위치
 folders-close-question = { $name } 폴더를 닫으시겠습니까?

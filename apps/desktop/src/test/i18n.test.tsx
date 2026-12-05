@@ -3,7 +3,7 @@
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Welcome } from "../features/welcome/Welcome";
-import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, PSEUDO, pseudoText, pseudoWrap, sentences, setLanguage, t } from "../lib/i18n";
+import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, listOr, PSEUDO, pseudoText, pseudoWrap, sentences, setLanguage, t } from "../lib/i18n";
 import { withoutHint } from "../lib/recovery";
 import { untranslated } from "./pseudo";
 
@@ -33,6 +33,14 @@ describe("phrases", () => {
   it("join lists as the language does, English without a comma before its last and", () => {
     expect(listOf([".zst"])).toBe(".zst");
     expect(listOf([".gz", ".tar.gz", ".cpio.gz"])).toBe(".gz, .tar.gz and .cpio.gz");
+  });
+
+  it("set Latin-script names apart in a Thai list, which joins Thai words with no space", async () => {
+    await setLanguage("th");
+    expect(listOf(["zip", "SquashFS"])).toBe("zip และ SquashFS");
+    expect(listOf([".zst", ".tar.zst", ".cpio.zst"])).toBe(".zst .tar.zst และ .cpio.zst");
+    expect(listOf(["ไฟล์", "โฟลเดอร์"])).toBe("ไฟล์และโฟลเดอร์");
+    expect(listOr(["zip", "7z"])).toBe("zip หรือ 7z");
   });
 
   it("show English for a language BeeZip doesn't have", async () => {

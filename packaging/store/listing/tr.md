@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Dosya Gezgini'nin sağ tıklama menüsünden veya hızlı bir masaüstü uygulamasından arşivleri açın, ayıklayın ve oluşturun: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, sanal diskler ve daha onlarca biçim, ayrıca BeeZip'in kendi biçimi .bhive; şifreleme, imzalar ve kurtarma verileriyle. 15 dilde. Bir `beezip` komut satırı ve yapay zekâ asistanları için bir MCP sunucusu da birlikte gelir.
+Dosya Gezgini'nin sağ tıklama menüsünden veya hızlı bir masaüstü uygulamasından arşivleri açın, ayıklayın ve oluşturun: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, sanal diskler ve daha onlarca biçim, ayrıca BeeZip'in kendi biçimi .bhive; şifreleme, imzalar ve kurtarma verileriyle. 33 dilde. Bir `beezip` komut satırı ve yapay zekâ asistanları için bir MCP sunucusu da birlikte gelir.
 
 ## Description
 
@@ -37,7 +37,7 @@ Ayıkladığınız klasörün dışına çıkmaya çalışan yollar reddedilir, 
 
 Kendi dilinizde
 
-Uygulama, Dosya Gezgini'nin menüsü ve önizleme bölmesi, Windows görüntüleme dilini veya Ayarlar'da seçtiğiniz dili izler: İngilizce, Çince (Basitleştirilmiş ve Geleneksel), Felemenkçe, Fransızca, Almanca, İtalyanca, Japonca, Korece, Lehçe, Portekizce (Brezilya), Rusça, İspanyolca, Türkçe ve Ukraynaca. Komut satırı İngilizce kalır.
+Uygulama, Dosya Gezgini'nin menüsü ve önizleme bölmesi, Windows görüntüleme dilini veya Ayarlar'da seçtiğiniz dili izler: İngilizce, Bulgarca, Çince (Basitleştirilmiş ve Geleneksel), Hırvatça, Çekçe, Danca, Felemenkçe, Estonca, Fince, Fransızca, Almanca, Yunanca, Macarca, İtalyanca, Japonca, Korece, Letonca, Litvanca, Norveççe, Lehçe, Portekizce (Brezilya ve Portekiz), Rumence, Rusça, Sırpça, Slovakça, Slovence, İspanyolca, İsveççe, Tayca, Türkçe ve Ukraynaca. Komut satırı İngilizce kalır.
 
 Komut satırı ve yapay zekâ asistanları için
 
@@ -63,7 +63,7 @@ BeeZip, MIT ve Apache 2.0 lisansları altında açık kaynaklıdır.
 14. Hasarlı bir .bhive arşivini onaran kurtarma verileri ve her düzenleme için tutulan bir sürüm
 15. Bir arşivin içindekileri Dosya Gezgini'nin önizleme bölmesinde görün
 16. Bir arşivi her programın kullanabileceği bir klasör olarak açın
-17. 15 dilde; Windows görüntüleme dilini veya Ayarlar'daki seçiminizi izler
+17. 33 dilde; Windows görüntüleme dilini veya Ayarlar'daki seçiminizi izler
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip, MIT ve Apache 2.0 lisansları altında açık kaynaklıdır.
 
 ## ReleaseNotes
 
-BeeZip artık 15 dilde. ARM işlemcili bilgisayarlarda da Dosya Gezgini'nin sağ tıklama menüsü ve önizleme bölmesiyle birlikte çalışır. Arşivler, her programın kullanabileceği klasörler olarak açılır. Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir. Bir .bhive arşivine ekleme yalnızca eklediklerinizi yazar ve her düzenlemeyi bir sürüm olarak tutar; bir .bhive, hasarı onaran kurtarma verileri de taşıyabilir. Bir arşivi diskteki klasörlerden güncelleştirin.
+BeeZip artık 33 dilde. ARM işlemcili bilgisayarlarda da Dosya Gezgini'nin sağ tıklama menüsü ve önizleme bölmesiyle birlikte çalışır. Arşivler, her programın kullanabileceği klasörler olarak açılır. Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir. Bir .bhive arşivine ekleme yalnızca eklediklerinizi yazar ve her düzenlemeyi bir sürüm olarak tutar; bir .bhive, hasarı onaran kurtarma verileri de taşıyabilir. Bir arşivi diskteki klasörlerden güncelleştirin.
 
 ## AdditionalLicenseTerms
 

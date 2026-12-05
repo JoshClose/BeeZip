@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Open, extract and create archives from Explorer's right-click menu or a fast desktop app: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtual disks and dozens more, and BeeZip's own .bhive, with encryption, signatures and recovery data. In 15 languages. A `beezip` command line and an MCP server for AI assistants come with it.
+Open, extract and create archives from Explorer's right-click menu or a fast desktop app: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtual disks and dozens more, and BeeZip's own .bhive, with encryption, signatures and recovery data. In 33 languages. A `beezip` command line and an MCP server for AI assistants come with it.
 
 ## Description
 
@@ -37,7 +37,7 @@ Paths that try to escape the folder you extract to are refused, partly written f
 
 In your language
 
-The app, Explorer's menu and the preview pane follow Windows' display language, or the one you choose in Settings: English, Chinese (Simplified and Traditional), Dutch, French, German, Italian, Japanese, Korean, Polish, Portuguese (Brazil), Russian, Spanish, Turkish and Ukrainian. The command line stays in English.
+The app, Explorer's menu and the preview pane follow Windows' display language, or the one you choose in Settings: English, Bulgarian, Chinese (Simplified and Traditional), Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Japanese, Korean, Latvian, Lithuanian, Norwegian, Polish, Portuguese (Brazil and Portugal), Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swedish, Thai, Turkish and Ukrainian. The command line stays in English.
 
 For the command line and AI assistants
 
@@ -63,7 +63,7 @@ BeeZip is open source, under the MIT and Apache 2.0 licenses.
 14. Recovery data that mends a damaged .bhive, and a version kept for every edit
 15. See what's in an archive in Explorer's preview pane
 16. Open an archive as a folder that any program can use
-17. In 15 languages, following Windows' display language or your choice in Settings
+17. In 33 languages, following Windows' display language or your choice in Settings
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip is open source, under the MIT and Apache 2.0 licenses.
 
 ## ReleaseNotes
 
-BeeZip in 15 languages. Built for PCs with an ARM processor too, Explorer's menu and preview pane included. Archives open as folders that any program can use. Explorer's preview pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a version, and a .bhive can carry recovery data that mends damage. Update an archive from folders on disk.
+BeeZip in 33 languages. Built for PCs with an ARM processor too, Explorer's menu and preview pane included. Archives open as folders that any program can use. Explorer's preview pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a version, and a .bhive can carry recovery data that mends damage. Update an archive from folders on disk.
 
 ## AdditionalLicenseTerms
 
