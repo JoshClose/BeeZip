@@ -1,5 +1,5 @@
-//! What a folder lets people change (docs/M18.md §3.6, §3.8). The archive never changes, but
-//! saving works: a file of the archive written to, replaced, or renamed aside so another can
+//! What a folder lets people change (docs/M18.md §3.6, §3.8). The archive doesn't change while
+//! its folder is open, but saving works: a file of the archive written to, replaced, or renamed aside so another can
 //! take its name, is the person's from then on, kept apart and asked about at Close, as new
 //! files and folders are (ProjFS can't refuse those anyway, S5). Deleting the archive's files
 //! and folders, renaming its folders and hard-linking its files are refused. Deletes from
@@ -193,9 +193,49 @@ impl ChangedSet {
     }
 }
 
+/// The archive's files the person renamed away, by the path the folder showed them at: the
+/// name stays empty until Close, or until something takes it again (§3.6). Putting the changes
+/// into the archive takes the ones still empty out of it; antimalware's deletes aren't here, so
+/// those files stay in the archive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GoneSet {
+    /// Folded path → path as the folder showed it.
+    items: BTreeMap<String, String>,
+}
+
+impl GoneSet {
+    /// The archive's file at `path` was renamed away.
+    pub fn renamed(&mut self, path: &str) {
+        let k = key(path);
+        if !k.is_empty() {
+            let shown = path.replace('/', "\\").trim_matches('\\').to_owned();
+            self.items.insert(k, shown);
+        }
+    }
+
+    /// The paths nothing has taken again, sorted: `taken` says whether something is there now.
+    pub fn still_gone(&self, taken: impl Fn(&str) -> bool) -> Vec<String> {
+        self.items.values().filter(|p| !taken(p)).cloned().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_renamed_away_stay_gone_until_taken_again() {
+        let mut g = GoneSet::default();
+        g.renamed(r"docs/report.docx");
+        g.renamed(r"top.txt");
+        g.renamed("");
+        assert_eq!(g.still_gone(|_| false), [r"docs\report.docx", "top.txt"]);
+        // A safe save puts a file back at the name: it isn't gone then.
+        assert_eq!(
+            g.still_gone(|p| p.eq_ignore_ascii_case(r"DOCS\REPORT.DOCX")),
+            ["top.txt"]
+        );
+    }
 
     #[test]
     fn saving_is_let_through_and_the_rest_of_the_archive_is_refused() {

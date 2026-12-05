@@ -20,9 +20,10 @@ use crate::{
 /// Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
 /// Windows' Projected File System shows every file, and each is decoded only when something
 /// reads it, by a background process that runs until the folder is closed (`folder.close`). The
-/// archive never changes: a file of it saved there, and files added to the folder, are the
-/// person's, kept apart, and never go into the archive; deleting its files there is refused. An archive that is open already gives its folder
-/// again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
+/// archive doesn't change while it is open: a file of it saved there, and files added to the
+/// folder, are the person's, kept apart until `folder.close` keeps them, deletes them or puts
+/// them into the archive; deleting its files there is refused. An archive that is open already
+/// gives its folder again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
 /// `folder.enable`), unless `extract` asks for a copy. Windows only.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, clap::Args, TS)]
 #[serde(deny_unknown_fields)]

@@ -6,7 +6,7 @@ export type JobId = number;
 /**
  * What the person added to a folder (§3.6). New files and folders can't be refused, so they
  * are kept apart from the archive's: the person can change, rename and delete them, and they
- * never go into the archive in 1.0.
+ * go into the archive only if the person says so at Close ([`Folders::close_into`]).
  */
 export type Added = {
 /**
@@ -24,12 +24,18 @@ items: Array<string>,
  * Windows can't refuse an overwrite (S5), so their content is now the person's, as an
  * added file's is: they are kept, moved or deleted with the added files at Close.
  */
-changed: Array<string>, };
+changed: Array<string>,
+/**
+ * The archive's files no longer in the folder, relative to it: renamed away, or in an
+ * extracted copy renamed or deleted. Putting the changes into the archive takes them out
+ * of it; otherwise they don't count, since the archive keeps them anyway.
+ */
+gone: Array<string>, };
 
 /**
  * What to do with the files the person added to a folder (docs/M18.md §3.6).
  */
-export type AddedChoice = "keep" | "delete" | "move";
+export type AddedChoice = "keep" | "delete" | "move" | "archive";
 
 /**
  * Show the BeeZip version and build information.
@@ -1957,7 +1963,8 @@ volumes: Array<string>, };
  * Close a folder an archive is open as (`folder.open`): its background process stops and the
  * folder goes. Files the person added to it, and the archive's files they replaced or wrote
  * over, go as `added` says; without it, a folder with such files isn't closed: this fails
- * with `Conflict`, and `details.added` lists them, so the person can be asked.
+ * with `Conflict`, `details.added` lists them, and `details.can_put` says whether they could
+ * go into the archive, so the person can be asked.
  */
 export type FolderCloseInput = {
 /**
@@ -1966,7 +1973,9 @@ export type FolderCloseInput = {
 folder: string,
 /**
  * What to do with files the person added or changed: `keep` moves them to `<name> (added
- * files)` beside the folder, `delete` deletes them, `move` moves them into `move_to`.
+ * files)` beside the folder, `delete` deletes them, `move` moves them into `move_to`, and
+ * `archive` puts them into the archive (and takes out its files renamed away), or keeps
+ * them as `keep` does when that fails.
  */
 added?: AddedChoice,
 /**
@@ -1987,9 +1996,19 @@ path: string, archive: string,
  */
 added: Added,
 /**
- * Where the added files went; `null` when there were none or they were deleted.
+ * Where the added files went; `null` when there were none, they were deleted or they
+ * went into the archive.
  */
-added_to: string | null, };
+added_to: string | null,
+/**
+ * They went into the archive (`folder.close`'s `added: archive`).
+ */
+in_archive: boolean,
+/**
+ * Why they couldn't go into the archive, when that was asked: they were kept instead,
+ * in `added_to`.
+ */
+not_in_archive: string | null, };
 
 /**
  * Turn on Windows' Projected File System, so archives open as folders without being
@@ -2031,9 +2050,10 @@ export type FolderMode = "projfs" | "extracted";
  * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
  * Windows' Projected File System shows every file, and each is decoded only when something
  * reads it, by a background process that runs until the folder is closed (`folder.close`). The
- * archive never changes: a file of it saved there, and files added to the folder, are the
- * person's, kept apart, and never go into the archive; deleting its files there is refused. An archive that is open already gives its folder
- * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
+ * archive doesn't change while it is open: a file of it saved there, and files added to the
+ * folder, are the person's, kept apart until `folder.close` keeps them, deletes them or puts
+ * them into the archive; deleting its files there is refused. An archive that is open already
+ * gives its folder again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
  * `folder.enable`), unless `extract` asks for a copy. Windows only.
  */
 export type FolderOpenInput = {
@@ -3488,7 +3508,8 @@ export type CommandMap = {
    * Close a folder an archive is open as (`folder.open`): its background process stops and the
    * folder goes. Files the person added to it, and the archive's files they replaced or wrote
    * over, go as `added` says; without it, a folder with such files isn't closed: this fails
-   * with `Conflict`, and `details.added` lists them, so the person can be asked.
+   * with `Conflict`, `details.added` lists them, and `details.can_put` says whether they could
+   * go into the archive, so the person can be asked.
    */
   "folder.close": { input: FolderCloseInput; output: FolderCloseOutput };
   /**
@@ -3508,9 +3529,10 @@ export type CommandMap = {
    * Open an archive as a folder, `%LOCALAPPDATA%\BeeZip\Open\<name>`, that any program can use:
    * Windows' Projected File System shows every file, and each is decoded only when something
    * reads it, by a background process that runs until the folder is closed (`folder.close`). The
-   * archive never changes: a file of it saved there, and files added to the folder, are the
-   * person's, kept apart, and never go into the archive; deleting its files there is refused. An archive that is open already gives its folder
-   * again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
+   * archive doesn't change while it is open: a file of it saved there, and files added to the
+   * folder, are the person's, kept apart until `folder.close` keeps them, deletes them or puts
+   * them into the archive; deleting its files there is refused. An archive that is open already
+   * gives its folder again. Where ProjFS is off this fails with `BackendUnavailable` (`folder.status`,
    * `folder.enable`), unless `extract` asks for a copy. Windows only.
    */
   "folder.open": { input: FolderOpenInput; output: FolderOpenOutput };

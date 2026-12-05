@@ -52,7 +52,7 @@ use crate::{
     budget::{self, Budget},
     folders::summary,
     remove::Found,
-    rules::{self, AddedSet, Change, ChangedSet, Item},
+    rules::{self, AddedSet, Change, ChangedSet, GoneSet, Item},
     spool::Spool,
     tree::{Node, Tree},
 };
@@ -177,6 +177,8 @@ pub(crate) struct Provider {
     added: Mutex<AddedSet>,
     /// The archive's files the person wrote to or replaced: theirs now (§3.6).
     changed: Mutex<ChangedSet>,
+    /// The archive's files the person renamed away (§3.6).
+    gone: Mutex<GoneSet>,
     added_changed: AtomicBool,
     /// The archive's files the person renamed, still placeholders, to be made full files by
     /// [`make_full`]: only those are theirs to keep when ProjFS has stopped.
@@ -866,6 +868,14 @@ unsafe extern "system" fn notification(
                 {
                     lock(&p.budget).forget(n);
                 }
+                // The archive's file at the old name, whoever's content it had, is gone from
+                // the folder: putting the changes into the archive takes it out (§3.6).
+                if !is_dir
+                    && let Some(n) = p.tree.lookup_str(&path)
+                    && !p.tree.nodes[n].dir
+                {
+                    lock(&p.gone).renamed(&p.tree.rel_path(n));
+                }
                 lock(&p.changed).forget(&path);
                 lock(&p.added).renamed(&path, &dest, is_dir);
                 if from.is_some() && !is_dir && !dest.is_empty() {
@@ -956,12 +966,15 @@ fn make_full(p: &Provider, folder: &Path) {
     }
 }
 
-/// What the person added and changed, as the notifications said.
+/// What the person added, changed and renamed away, as the notifications said.
 fn tracked(p: &Provider, folder: &Path) -> Added {
+    let (added, changed) = (lock(&p.added), lock(&p.changed));
     let found = Found {
-        top: lock(&p.added).top_most(),
-        changed: lock(&p.changed).list(),
+        top: added.top_most(),
+        changed: changed.list(),
+        gone: lock(&p.gone).still_gone(|rel| added.contains(rel) || changed.contains(rel)),
     };
+    drop((added, changed));
     summary(folder, &found)
 }
 
@@ -980,6 +993,7 @@ fn on_disk(p: &Provider, folder: &Path) -> Option<Added> {
             found.top.push((rel, dir));
         }
     }
+    found.gone = lock(&p.gone).still_gone(|rel| found.has(rel));
     Some(summary(folder, &found))
 }
 
@@ -1103,6 +1117,7 @@ pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
         eviction_running: AtomicBool::new(false),
         added: Mutex::new(AddedSet::default()),
         changed: Mutex::new(ChangedSet::default()),
+        gone: Mutex::new(GoneSet::default()),
         added_changed: AtomicBool::new(false),
         to_full: Mutex::new(Vec::new()),
     });

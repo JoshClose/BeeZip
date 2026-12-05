@@ -22,6 +22,7 @@ import {
   closeFolder,
   closedLine,
   closeFromPalette,
+  closeListed,
   foldersCleaned,
   leftOutLine,
   openAsFolder,
@@ -69,12 +70,18 @@ const closed = (patch: Partial<FolderCloseOutput> = {}): FolderCloseOutput => ({
   name: "photos",
   path: `${ROOT}\\photos`,
   archive: ZIP,
-  added: { files: 0, items: [], changed: [] },
+  added: { files: 0, items: [], changed: [], gone: [] },
   added_to: null,
+  in_archive: false,
+  not_in_archive: null,
   ...patch,
 });
 const status = (projfs: ProjFs) => ({ projfs, detail: null, root: ROOT });
-const conflict = (added: Added): CmdError => ({ code: "Conflict", message: "photos has files you added", details: { added } });
+const conflict = (added: Added, put: { can_put?: boolean; archive?: string } = {}): CmdError => ({
+  code: "Conflict",
+  message: "photos has files you added",
+  details: { added, ...put },
+});
 
 const callsTo = (name: string) => fake.calls.filter((c) => c.name === name);
 const names = () => fake.calls.map((c) => c.name);
@@ -109,18 +116,31 @@ describe("what a folder says", () => {
     expect(openedLine(opened({ mode: "extracted", pid: null }))).toBe(`A copy, extracted into ${ROOT}\\photos; Close removes it`);
     expect(openedLine(opened({}, true))).toBe(`It was open already, in ${ROOT}\\photos`);
     expect(closedLine(closed())).toBe("Closed photos");
-    expect(closedLine(closed({ added: { files: 3, items: ["a"], changed: [] }, added_to: `${ROOT}\\photos (added files)` }))).toBe(
+    expect(closedLine(closed({ added: { files: 3, items: ["a"], changed: [], gone: [] }, added_to: `${ROOT}\\photos (added files)` }))).toBe(
       `Closed photos. 3 files you added were moved to ${ROOT}\\photos (added files)`,
     );
-    expect(closedLine(closed({ added: { files: 1, items: ["a"], changed: [] } }))).toBe("Closed photos. The file you added was deleted");
+    expect(closedLine(closed({ added: { files: 1, items: ["a"], changed: [], gone: [] } }))).toBe("Closed photos. The file you added was deleted");
     // The archive's own files the person wrote over are theirs too (§3.6).
-    expect(closedLine(closed({ added: { files: 1, items: [], changed: ["src/a.txt"] } }))).toBe("Closed photos. The file you changed was deleted");
-    expect(addedFilesLine(closed({ added: { files: 3, items: ["a"], changed: ["b"] }, added_to: String.raw`D:\kept` }))).toBe(
+    expect(closedLine(closed({ added: { files: 1, items: [], changed: ["src/a.txt"], gone: [] } }))).toBe("Closed photos. The file you changed was deleted");
+    expect(addedFilesLine(closed({ added: { files: 3, items: ["a"], changed: ["b"], gone: [] }, added_to: String.raw`D:\kept` }))).toBe(
       String.raw`3 files you added or changed were moved to D:\kept`,
     );
     expect(addedFilesLine(closed())).toBeUndefined();
-    expect(addedQuestion({ files: 2, items: [], changed: ["a", "b"] })).toBe("This folder has 2 files you changed. Closing removes the folder.");
-    expect(addedItems({ files: 3, items: ["new.txt"], changed: ["src/a.txt", "b.txt"] })).toEqual(["new.txt", "src/a.txt (changed)", "b.txt (changed)"]);
+    expect(addedQuestion({ files: 2, items: [], changed: ["a", "b"], gone: [] })).toBe("This folder has 2 files you changed. Closing removes the folder.");
+    expect(addedItems({ files: 3, items: ["new.txt"], changed: ["src/a.txt", "b.txt"], gone: [] })).toEqual(["new.txt", "src/a.txt (changed)", "b.txt (changed)"]);
+    // What's gone from the folder matters only when the files can go into the archive.
+    const renamed = { files: 1, items: ["b.txt"], changed: [], gone: ["a.txt"] };
+    expect(addedItems(renamed)).toEqual(["b.txt"]);
+    expect(addedItems(renamed, true)).toEqual(["b.txt", "a.txt (gone)"]);
+  });
+
+  it("says when the files went into the archive, or why they couldn't", () => {
+    const added = { files: 2, items: ["a"], changed: ["b"], gone: [] };
+    expect(closedLine(closed({ added, in_archive: true }))).toBe("Closed photos. 2 files you added or changed were put into photos.zip");
+    expect(addedFilesLine(closed({ added: { ...added, files: 1, items: [] }, in_archive: true }))).toBe("The file you changed was put into photos.zip");
+    expect(addedFilesLine(closed({ added, added_to: `${ROOT}\\photos (added files)`, not_in_archive: "photos.zip is read-only" }))).toBe(
+      `2 files you added or changed were moved to ${ROOT}\\photos (added files), since they couldn't go into photos.zip: photos.zip is read-only`,
+    );
   });
 });
 
@@ -349,7 +369,7 @@ describe("the open folders in the start view", () => {
 
 describe("closing a folder with files the person added", () => {
   const items = ["notes.txt", "drafts", "~$report.docx", "a.txt", "b.txt", "c.txt", "d.txt"];
-  const added: Added = { files: 12, items, changed: [] };
+  const added: Added = { files: 12, items, changed: [], gone: [] };
 
   function answering() {
     fake.handlers.set("folder.close", (args) => {
@@ -457,14 +477,62 @@ describe("the cleanup when BeeZip starts (docs/M18.md §3.2)", () => {
   });
 });
 
+describe("putting the files into the archive", () => {
+  const added = { files: 2, items: ["new.txt"], changed: ["notes.txt"], gone: ["old.txt"] };
+
+  it("is offered when BeeZip can change the archive, and says so after", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder()] }));
+    fake.handlers.set("folder.close", (args) => {
+      if (!(args as { added?: string }).added) throw conflict(added, { can_put: true, archive: ZIP });
+      return closed({ added, in_archive: true });
+    });
+    render(<FolderPrompts />);
+    const done = closeListed(folder());
+    const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
+    expect(dialog).toHaveTextContent("old.txt (gone)");
+    expect(dialog).toHaveTextContent("Put in archive puts them into photos.zip, and takes what's gone from the folder out of it.");
+    // The default stays Move….
+    expect(within(dialog).getByRole("button", { name: "Move…" })).toHaveFocus();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Put in archive" }));
+    await done;
+    expect(callsTo("folder.close").map((c) => c.args)).toEqual([{ folder: "photos" }, { folder: "photos", added: "archive" }]);
+    expect(useToasts.getState().toasts).toEqual([
+      expect.objectContaining({ tone: "info", title: "Closed photos", body: "2 files you added or changed were put into photos.zip." }),
+    ]);
+  });
+
+  it("isn't offered when it can't, and a failure says the files were kept", async () => {
+    fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder()] }));
+    fake.handlers.set("folder.close", (args) => {
+      if (!(args as { added?: string }).added) throw conflict(added, { can_put: false, archive: String.raw`C:\dl\photos.rar` });
+      return closed({ added });
+    });
+    render(<FolderPrompts />);
+    const done = closeListed(folder());
+    const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
+    expect(within(dialog).queryByRole("button", { name: "Put in archive" })).toBeNull();
+    expect(dialog).not.toHaveTextContent("old.txt");
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await done;
+
+    fake.handlers.set("folder.close", () => closed({ added, added_to: `${ROOT}\\photos (added files)`, not_in_archive: "you cancelled it" }));
+    await closeAndSay({ folder: "photos", added: "archive" });
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({
+      tone: "error",
+      title: "Closed photos, but the archive didn't change",
+      body: `2 files you added or changed were moved to ${ROOT}\\photos (added files), since they couldn't go into photos.zip: you cancelled it.`,
+    });
+  });
+});
+
 describe("the palette's folder.close", () => {
   const music = folder({ name: "music", path: `${ROOT}\\music`, archive: String.raw`C:\dl\music.tar.xz` });
 
   it("closes the tab's folder, asking about added files", async () => {
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [folder(), music] }));
     fake.handlers.set("folder.close", (args) => {
-      if (!(args as { added?: string }).added) throw conflict({ files: 1, items: ["notes.txt"], changed: [] });
-      return closed({ name: "music", added: { files: 1, items: ["notes.txt"], changed: [] }, added_to: null });
+      if (!(args as { added?: string }).added) throw conflict({ files: 1, items: ["notes.txt"], changed: [], gone: [] });
+      return closed({ name: "music", added: { files: 1, items: ["notes.txt"], changed: [], gone: [] }, added_to: null });
     });
     render(<FolderPrompts />);
     const done = closeFromPalette({ path: String.raw`C:\DL\Music.tar.xz` });
@@ -493,8 +561,8 @@ describe("the palette's folder.close", () => {
   it("whose form asks about added files rather than failing, unless the form chose", async () => {
     fake.handlers.set("folder.list", () => ({ root: ROOT, folders: [] }));
     fake.handlers.set("folder.close", (args) => {
-      if (!(args as { added?: string }).added) throw conflict({ files: 2, items: ["a.txt", "b.txt"], changed: [] });
-      return closed({ added: { files: 2, items: ["a.txt", "b.txt"], changed: [] }, added_to: `${ROOT}\\photos (added files)` });
+      if (!(args as { added?: string }).added) throw conflict({ files: 2, items: ["a.txt", "b.txt"], changed: [], gone: [] });
+      return closed({ added: { files: 2, items: ["a.txt", "b.txt"], changed: [], gone: [] }, added_to: `${ROOT}\\photos (added files)` });
     });
     const command = {
       name: "folder.close",

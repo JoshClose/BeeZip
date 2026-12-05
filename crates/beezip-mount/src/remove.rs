@@ -9,7 +9,7 @@
 //! while the folder is on disk: cleanup only ever finds folders through their state files.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -115,11 +115,32 @@ fn join_rel(rel: &str, name: &str) -> String {
 pub(crate) type Listed = HashMap<String, Option<(u64, u128)>>;
 
 /// What a scan found: the added items, top-most, relative, each with whether it is a folder;
-/// and the archive's (or the copy's) files the person changed, relative.
+/// the archive's (or the copy's) files the person changed, relative; and the archive's files
+/// and folders no longer in the folder, relative (§3.6).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) top: Vec<(String, bool)>,
     pub(crate) changed: Vec<String>,
+    pub(crate) gone: Vec<String>,
+}
+
+#[cfg(windows)]
+impl Found {
+    /// Whether something is at `rel` now: an added item, inside one, or a changed file.
+    pub(crate) fn has(&self, rel: &str) -> bool {
+        let k = fold(rel);
+        self.changed.iter().any(|c| fold(c) == k)
+            || self.top.iter().any(|(t, _)| {
+                let t = fold(t);
+                k == t || k.starts_with(&format!("{t}\\"))
+            })
+    }
+}
+
+#[cfg(windows)]
+/// A relative path as scans compare them: `\`-separated, folded.
+fn fold(rel: &str) -> String {
+    rel.replace('/', "\\").trim_matches('\\').to_lowercase()
 }
 
 /// A file's length and modification time, as a copy's list keeps them.
@@ -133,18 +154,26 @@ pub(crate) fn stamp(meta: &std::fs::Metadata) -> (u64, u128) {
 }
 
 /// What an extracted copy holds that it didn't when it was complete (`listed`): new items,
-/// top-most, and its files whose length or time changed. A copy with no list was never
-/// complete: nothing in it is known to be the person's.
+/// top-most, and its files whose length or time changed; and what it held then and doesn't
+/// now, top-most, folded (a copy can't tell a rename from a delete). A copy with no list was
+/// never complete: nothing in it is known to be the person's.
 pub(crate) fn copy_scan(folder: &Path, listed: &Listed) -> FsResult<Found> {
-    fn walk(dir: &Path, rel: &str, listed: &Listed, found: &mut Found) -> FsResult<()> {
+    fn walk(
+        dir: &Path,
+        rel: &str,
+        listed: &Listed,
+        found: &mut Found,
+        seen: &mut HashSet<String>,
+    ) -> FsResult<()> {
         for entry in entries(dir)? {
             let rel_path = join_rel(rel, &entry.file_name().to_string_lossy());
             let is_dir = entry
                 .file_type()
                 .is_ok_and(|t| t.is_dir() && !t.is_symlink());
+            seen.insert(rel_path.to_lowercase());
             match listed.get(&rel_path.to_lowercase()) {
                 None => found.top.push((rel_path, is_dir)),
-                Some(_) if is_dir => walk(&entry.path(), &rel_path, listed, found)?,
+                Some(_) if is_dir => walk(&entry.path(), &rel_path, listed, found, seen)?,
                 Some(Some(was)) => {
                     let meta = entry
                         .metadata()
@@ -160,10 +189,23 @@ pub(crate) fn copy_scan(folder: &Path, listed: &Listed) -> FsResult<Found> {
     }
     let mut found = Found::default();
     if !listed.is_empty() && present(folder)? {
-        walk(folder, "", listed, &mut found)?;
+        let mut seen = HashSet::new();
+        walk(folder, "", listed, &mut found, &mut seen)?;
+        let missing: HashSet<&String> = listed.keys().filter(|k| !seen.contains(*k)).collect();
+        let sep = std::path::MAIN_SEPARATOR;
+        found.gone = missing
+            .iter()
+            .filter(|k| {
+                // Top-most: no missing folder above it.
+                !k.match_indices(sep)
+                    .any(|(i, _)| missing.contains(&k[..i].to_owned()))
+            })
+            .map(|k| (*k).clone())
+            .collect();
     }
     found.top.sort();
     found.changed.sort();
+    found.gone.sort();
     Ok(found)
 }
 

@@ -73,9 +73,12 @@ pub fn run(matches: &ArgMatches, sub: &ArgMatches, out: &Output) -> Result<(), C
         return run_command("folder.list", json!({}), &ids, out);
     }
     if let Some(which) = sub.get_one::<String>("close") {
+        let added = sub
+            .get_one::<String>("added")
+            .map_or("keep", String::as_str);
         return run_command(
             "folder.close",
-            json!({ "folder": which, "added": "keep" }),
+            json!({ "folder": which, "added": added }),
             &ids,
             out,
         );
