@@ -20,6 +20,12 @@ echo "== signatures"
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Signature|Sealed)'
 codesign -dv "$app/Contents/MacOS/bin/beezip" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Signature)'
+# The entitlement that lets the hardened runtime of a Developer ID build load wimlib (docs/M22.md
+# §3.2), in both signatures already, so the release signs what CI has seen.
+for code in "$app" "$app/Contents/MacOS/bin/beezip"; do
+  codesign -d --entitlements - --xml "$code" 2> /dev/null | grep -q 'com.apple.security.cs.disable-library-validation' \
+    || fail "$code's signature lacks packaging/macos/entitlements.plist"
+done
 
 echo "== Info.plist"
 plist="$app/Contents/Info.plist"
