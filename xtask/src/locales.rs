@@ -68,12 +68,13 @@ pub fn lproj(tag: &str) -> String {
     format!("{tag}.lproj")
 }
 
-/// An NSIS string: `$` doubled, quotes and line ends escaped.
+/// An NSIS string: `$` doubled, quotes escaped, and each line end NSIS's `$\n`, so the string
+/// stays on its line.
 pub fn nsis_text(s: &str) -> String {
     s.replace('$', "$$")
         .replace('"', "$\\\"")
         .replace('\r', "")
-        .replace('\n', "$\n")
+        .replace('\n', "$\\n")
 }
 
 #[cfg(test)]
@@ -89,6 +90,6 @@ mod tests {
         assert_eq!(posix("pt-BR"), "pt_BR");
         assert_eq!(posix("zh-Hant"), "zh_TW");
         assert_eq!(appx("en"), "en-us");
-        assert_eq!(nsis_text("a \"$x\"\nb"), "a $\\\"$$x$\\\"$\nb");
+        assert_eq!(nsis_text("a \"$x\"\nb"), "a $\\\"$$x$\\\"$\\nb");
     }
 }

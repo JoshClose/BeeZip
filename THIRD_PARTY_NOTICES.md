@@ -159,11 +159,11 @@ BeeZip builds a patched copy of fstool 0.5.2 by Karpelès Lab Inc. (MIT): `vendo
 
 ## Rust crates
 
-BeeZip's programs (`BeeZip.exe`, `beezip.exe` and the Explorer menu's DLL) are built for x86_64-pc-windows-msvc from 467 crates, under these licenses. Each text below names the packages it covers; where a package offers a choice of licenses, it is the license BeeZip takes.
+BeeZip's programs for Windows (`BeeZip.exe`, `beezip.exe` and the DLLs of Explorer's menu and preview pane) are built for x86_64-pc-windows-msvc and aarch64-pc-windows-msvc from 471 crates, under these licenses. Each text below names the packages it covers; where a package offers a choice of licenses, it is the license BeeZip takes.
 
 | License | Crates |
 |---|---:|
-| MIT | 415 |
+| MIT | 419 |
 | Unicode-3.0 | 20 |
 | BSD-3-Clause | 12 |
 | Apache-2.0 | 11 |
@@ -5866,7 +5866,7 @@ SOFTWARE.
 
 ### MIT License
 
-Used by `windows-collections@0.3.2`, `windows-core@0.62.2`, `windows-future@0.3.2`, `windows-implement@0.60.2`, `windows-interface@0.59.3`, `windows-link@0.2.1`, `windows-numerics@0.3.1`, `windows-registry@0.6.1`, `windows-result@0.4.1`, `windows-strings@0.5.1`, `windows-sys@0.61.2`, `windows-threading@0.2.1`, `windows-version@0.1.7`, `windows@0.62.2`.
+Used by `windows-collections@0.3.2`, `windows-core@0.62.2`, `windows-future@0.3.2`, `windows-implement@0.60.2`, `windows-interface@0.59.3`, `windows-link@0.2.1`, `windows-numerics@0.3.1`, `windows-registry@0.6.1`, `windows-result@0.4.1`, `windows-strings@0.5.1`, `windows-sys@0.52.0`, `windows-sys@0.61.2`, `windows-targets@0.52.6`, `windows-threading@0.2.1`, `windows-version@0.1.7`, `windows@0.62.2`, `windows_aarch64_msvc@0.52.6`, `windows_x86_64_msvc@0.52.6`.
 
 ```text
     MIT License

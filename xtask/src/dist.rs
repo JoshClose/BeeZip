@@ -1,10 +1,17 @@
-//! `cargo xtask dist [--debug] [--version V]`: BeeZip's bundles for the platform it runs on: the
-//! Windows installer (docs/M3.md §5.5, M4 §9), the Linux packages ([`linux`]) and the macOS app
-//! and disk image ([`macos`], docs/M6.md §9.7). Each puts the CLI in its bundle, takes its file
-//! associations from `formats.list` ([`associations`]), and with `TAURI_SIGNING_PRIVATE_KEY`
-//! writes the updater's `latest.json` for its platform beside the signed bundles.
+//! `cargo xtask dist [--debug] [--version V] [--target T]`: BeeZip's bundles for the platform it
+//! runs on: the Windows installer (docs/M3.md §5.5, M4 §9), the Linux packages ([`linux`]) and
+//! the macOS app and disk image ([`macos`], docs/M6.md §9.7). Each puts the CLI in its bundle,
+//! takes its file associations from `formats.list` ([`associations`]), and with
+//! `TAURI_SIGNING_PRIVATE_KEY` writes the updater's `latest.json` for its platform beside the
+//! signed bundles.
 //!
-//! On Windows:
+//! On Windows, for x64 or ARM64 ([`Arch`], docs/M20.md §3.1): the host's architecture, or with
+//! `--target x86_64-pc-windows-msvc` or `--target aarch64-pc-windows-msvc` the one it names,
+//! cross-compiled (a release builds ARM64 on x64, where Artifact Signing signs). Each file is
+//! named for its architecture as Tauri names its installers (`_x64`, `_arm64`). Without
+//! `--target`, cargo and Tauri put everything in `target/dist-cli/<profile>` and
+//! `target/dist/<profile>`; with it, in `target/dist-cli/<T>/<profile>` and
+//! `target/dist/<T>/<profile>`.
 //!
 //! 1. The CLI, the Explorer menu's DLL and the preview pane's are built into their own target
 //!    dir, `target/dist-cli`, so the GUI's rename to `BeeZip.exe` can't clobber `beezip.exe` on a
@@ -15,12 +22,13 @@
 //!    staged resources, the NSIS hooks and the file associations, which come from `formats.list`
 //!    so the list has one source. It stays out of `tauri.conf.json` because tauri-build copies
 //!    resources when the app compiles and fails on a missing one.
-//! 3. `pnpm tauri build --bundles nsis --config target/dist/tauri.dist.json` builds the installer,
-//!    with `CARGO_TARGET_DIR=target/dist`: the rename to `BeeZip.exe` in `target/debug` would
-//!    replace the development `beezip.exe`, which Windows sees as the same file.
-//! 4. The portable copy, `bundle/portable/BeeZip_<V>_x64-portable.zip` ([`portable`]): the same
+//! 3. `pnpm tauri build --bundles nsis --config target/dist/tauri.dist.json [--target T]` builds
+//!    the installer, with `CARGO_TARGET_DIR=target/dist`: the rename to `BeeZip.exe` in
+//!    `target/debug` would replace the development `beezip.exe`, which Windows sees as the same
+//!    file.
+//! 4. The portable copy, `bundle/portable/BeeZip_<V>_<arch>-portable.zip` ([`portable`]): the same
 //!    programs, to unzip and run. `latest.json` goes in `bundle/`, naming both.
-//! 5. The Microsoft Store package, `bundle/store/BeeZip_<V>_x64.msix` (`store.rs`, docs/M12.md
+//! 5. The Microsoft Store package, `bundle/store/BeeZip_<V>_<arch>.msix` (`store.rs`, docs/M12.md
 //!    §2.3): the portable copy's programs with a full manifest, never signed, since Microsoft
 //!    signs it. Its layout stays in `bundle/store/layout` for `Add-AppxPackage -Register`.
 //!
@@ -66,6 +74,72 @@ mod linux;
 mod macos;
 mod portable;
 
+/// A Windows architecture BeeZip is built for (docs/M20.md §3.1), named the way each tool names
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arch {
+    X64,
+    Arm64,
+}
+
+impl Arch {
+    pub const ALL: [Self; 2] = [Self::X64, Self::Arm64];
+
+    /// The host's: what this xtask was built for, which cargo builds without `--target`.
+    pub fn host() -> anyhow::Result<Self> {
+        match std::env::consts::ARCH {
+            "x86_64" => Ok(Self::X64),
+            "aarch64" => Ok(Self::Arm64),
+            other => bail!("BeeZip has no Windows build for {other}"),
+        }
+    }
+
+    /// The architecture `--target` names: one of the two Windows triples, nothing else.
+    pub fn from_triple(triple: &str) -> anyhow::Result<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|a| a.triple() == triple)
+            .with_context(|| {
+                format!(
+                    "--target {triple}: dist builds BeeZip for Windows on {} or {}",
+                    Self::X64.triple(),
+                    Self::Arm64.triple()
+                )
+            })
+    }
+
+    /// Rust's target triple.
+    pub fn triple(self) -> &'static str {
+        match self {
+            Self::X64 => "x86_64-pc-windows-msvc",
+            Self::Arm64 => "aarch64-pc-windows-msvc",
+        }
+    }
+
+    /// In file names, as Tauri names its installers and its folder of NSIS's plugins, and in the
+    /// Store package's `ProcessorArchitecture`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::X64 => "x64",
+            Self::Arm64 => "arm64",
+        }
+    }
+
+    /// In `latest.json`'s keys, as Tauri's updater asks for them (`windows-<this>-nsis`).
+    pub fn updater(self) -> &'static str {
+        match self {
+            Self::X64 => "x86_64",
+            Self::Arm64 => "aarch64",
+        }
+    }
+}
+
+/// The installer's key in `latest.json`'s `platforms`, which Tauri's updater looks up in an
+/// installed copy built for `arch`.
+pub fn nsis_key(arch: Arch) -> String {
+    format!("windows-{}-nsis", arch.updater())
+}
+
 /// The platform a bundle is for: always the one `dist` runs on, since each bundler runs only on
 /// its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,15 +170,36 @@ impl Os {
     }
 }
 
-pub fn run(debug: bool, version: Option<&str>, sign_dev: bool) -> anyhow::Result<()> {
+/// `target` is `--target`'s triple: Windows only, where it picks the architecture ([`Arch`]).
+pub fn run(
+    debug: bool,
+    version: Option<&str>,
+    sign_dev: bool,
+    target: Option<&str>,
+) -> anyhow::Result<()> {
     let root = workspace_root();
     let version = version.unwrap_or(env!("CARGO_PKG_VERSION"));
     let os = Os::this()?;
     if sign_dev && os != Os::Windows {
         bail!("--sign-dev signs a Windows installer");
     }
+    if target.is_some() && os != Os::Windows {
+        bail!("--target cross-compiles for Windows: Linux and macOS bundles are built natively");
+    }
     match os {
-        Os::Windows => windows(&root, debug, version, sign_dev),
+        Os::Windows => {
+            let build = match target {
+                Some(t) => Build {
+                    arch: Arch::from_triple(t)?,
+                    target: Some(t),
+                },
+                None => Build {
+                    arch: Arch::host()?,
+                    target: None,
+                },
+            };
+            windows(&root, debug, version, sign_dev, build)
+        }
         Os::Linux => linux::run(&root, debug, version),
         Os::Mac => macos::run(&root, debug, version),
     }
@@ -115,15 +210,45 @@ pub fn profile(debug: bool) -> &'static str {
     if debug { "debug" } else { "release" }
 }
 
+/// What a Windows build is for: its architecture, and `--target`'s triple when one was given.
+#[derive(Debug, Clone, Copy)]
+struct Build<'a> {
+    arch: Arch,
+    target: Option<&'a str>,
+}
+
+/// Where cargo and Tauri put a build's programs and bundles in the target dir `dir`:
+/// `<dir>/<profile>`, or with `--target T`, `<dir>/<T>/<profile>`.
+fn out_dir(dir: &Path, target: Option<&str>, debug: bool) -> PathBuf {
+    match target {
+        Some(t) => dir.join(t).join(profile(debug)),
+        None => dir.join(profile(debug)),
+    }
+}
+
 /// Builds the CLI (and on Windows the Explorer menu's DLL) into `target/dist-cli`, apart from the
 /// app's target dir, and returns the folder they're in.
 fn build_cli(root: &Path, debug: bool, packages: &[&str]) -> anyhow::Result<PathBuf> {
+    build_cli_for(root, debug, packages, None)
+}
+
+/// [`build_cli`] for `--target`'s triple, when there is one.
+fn build_cli_for(
+    root: &Path,
+    debug: bool,
+    packages: &[&str],
+    target: Option<&str>,
+) -> anyhow::Result<PathBuf> {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo.current_dir(root).args(["build", "--locked"]);
     for p in packages {
         cargo.args(["-p", p]);
     }
-    cargo.arg("--target-dir").arg(root.join("target/dist-cli"));
+    let dir = root.join("target/dist-cli");
+    cargo.arg("--target-dir").arg(&dir);
+    if let Some(t) = target {
+        cargo.args(["--target", t]);
+    }
     if !debug {
         cargo.arg("--release");
     }
@@ -131,7 +256,7 @@ fn build_cli(root: &Path, debug: bool, packages: &[&str]) -> anyhow::Result<Path
         cargo.status(),
         &format!("cargo build -p {}", packages.join(" -p ")),
     )?;
-    Ok(root.join("target/dist-cli").join(profile(debug)))
+    Ok(out_dir(&dir, target, debug))
 }
 
 /// Writes Tauri's `--config` overlay to `path`, refusing a `null` anywhere in it.
@@ -156,10 +281,21 @@ fn template(root: &Path, dir: &str) -> anyhow::Result<Value> {
     .with_context(|| format!("reading {}", path.display()))
 }
 
-/// The Windows installer.
-fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::Result<()> {
+/// The Windows installer, the portable zip and the Store package, for `build`'s architecture.
+fn windows(
+    root: &Path,
+    debug: bool,
+    version: &str,
+    sign_dev: bool,
+    build: Build,
+) -> anyhow::Result<()> {
     let root = root.to_path_buf();
     let profile = profile(debug);
+    let arch = build.arch;
+    match build.target {
+        Some(t) => println!("for {} ({t}), cross-compiled", arch.name()),
+        None => println!("for {}, this machine's architecture", arch.name()),
+    }
 
     // Everything signing needs is checked before a build of several minutes.
     let env = |name: &str| std::env::var(name).ok();
@@ -175,10 +311,11 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
     }
 
     println!("building the CLI, the Explorer menu and the preview pane ({profile})");
-    let built = build_cli(
+    let built = build_cli_for(
         &root,
         debug,
         &["beezip-cli", "beezip-shell", "beezip-preview"],
+        build.target,
     )?;
     let cli = built.join(format!("beezip{}", std::env::consts::EXE_SUFFIX));
     let dll = built.join("beezip_shell.dll");
@@ -230,22 +367,24 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
     // Each file type's icon, for the installer and the Store package.
     let file_icons = dir.join("filetypes");
     crate::filetypes::render(&root, &crate::filetypes::windows_exts()?, &file_icons)?;
+    // Where cargo and Tauri put this build's app, Tauri's copy of NSIS and the bundles.
+    let out = out_dir(&dir, build.target, debug);
     let programs = portable::Programs {
-        app: &dir.join(profile).join("BeeZip.exe"),
+        app: &out.join("BeeZip.exe"),
         cli: &cli,
         dll: &dll,
         preview: &preview,
     };
-    let mut config = config(&root, &programs, version, &package, &file_icons)?;
+    let mut config = config(&root, &programs, version, arch, &package, &file_icons)?;
     if mode != Mode::None {
         config["bundle"]["windows"]["signCommand"] = sign::sign_command(&root);
     }
     let config_path = dir.join("tauri.dist.json");
     write_overlay(&config, &config_path)?;
 
-    let bundles = dir.join(profile).join("bundle");
+    let bundles = out.join("bundle");
     let bundle = bundles.join("nsis");
-    let installer = bundle.join(installer_name(version));
+    let installer = bundle.join(installer_name(version, arch));
     // A signature or update manifest from an earlier build would describe another installer.
     // (Before the portable copy, latest.json was written beside the installer.)
     for stale in [
@@ -266,6 +405,9 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         .env("CARGO_TARGET_DIR", &dir)
         .args(["tauri", "build", "--bundles", "nsis", "--config"])
         .arg(&config_path);
+    if let Some(t) = build.target {
+        tauri.args(["--target", t]);
+    }
     if debug {
         tauri.arg("--debug");
     }
@@ -278,7 +420,12 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         bail!("no installer at {}", installer.display());
     }
     if mode != Mode::None {
-        let plugins = dir.join(profile).join("nsis/x64/Plugins/x86-unicode");
+        // Tauri's folder is named for the installer's architecture; NSIS's plugins in it are
+        // x86 for both, as the installer itself is.
+        let plugins = out
+            .join("nsis")
+            .join(arch.name())
+            .join("Plugins/x86-unicode");
         check_signed(&[&installer, &cli, &dll, &preview], &plugins)?;
     }
     println!("installer: {}", installer.display());
@@ -287,6 +434,7 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         &root,
         &programs,
         version,
+        arch,
         mode,
         &dir.join("portable"),
         &bundles.join("portable"),
@@ -295,6 +443,7 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         &root,
         &dir.join("portable"),
         version,
+        arch,
         &bundles.join("store"),
         &file_icons,
     )?;
@@ -303,11 +452,11 @@ fn windows(root: &Path, debug: bool, version: &str, sign_dev: bool) -> anyhow::R
         version,
         &[
             Updatable {
-                key: "windows-x86_64-nsis",
+                key: &nsis_key(arch),
                 file: &installer,
             },
             Updatable {
-                key: portable::KEY,
+                key: &portable::key(arch),
                 file: &zip,
             },
         ],
@@ -368,9 +517,9 @@ fn write_latest_json(version: &str, bundles: &[Updatable], dir: &Path) -> anyhow
     Ok(())
 }
 
-/// The installer Tauri names for `version` (productName, version, arch).
-pub fn installer_name(version: &str) -> String {
-    format!("BeeZip_{version}_x64-setup.exe")
+/// The installer Tauri names for `version` and `arch` (productName, version, arch).
+pub fn installer_name(version: &str, arch: Arch) -> String {
+    format!("BeeZip_{version}_{}-setup.exe", arch.name())
 }
 
 /// The updater's manifest, beside the installer (docs/M6.md §9.4).
@@ -464,6 +613,7 @@ fn config(
     root: &Path,
     programs: &portable::Programs,
     version: &str,
+    arch: Arch,
     package: &Package,
     file_icons: &Path,
 ) -> anyhow::Result<Value> {
@@ -502,7 +652,7 @@ fn config(
         resources.insert(slashes(&icon), json!(format!("filetypes/{ext}.ico")));
     }
     bundle["resources"] = Value::Object(resources);
-    let hooks = hooks(root, &associations, version)?;
+    let hooks = hooks(root, &associations, version, arch)?;
     bundle["fileAssociations"] = Value::Array(associations);
     bundle["windows"]["nsis"]["installerHooks"] = json!(slashes(&hooks));
     installer_languages(root, &mut bundle["windows"]["nsis"])?;
@@ -618,41 +768,72 @@ fn installer_languages(root: &Path, nsis: &mut Value) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The hooks' own phrases: each LangString, and its phrase in `setup.ftl`.
+const HOOK_STRINGS: [(&str, &str); 2] = [
+    ("BEEZIP_DESCRIPTION", "setup-description"),
+    // The x64 installer's question on an ARM64 PC (docs/M20.md §3.3).
+    ("BEEZIP_X64_ON_ARM", "setup-x64-on-arm"),
+];
+
 /// The hooks' own text in each of the installer's languages, from `setup.ftl`. By language ID:
 /// Tauri includes the hooks before it loads the languages, so `${LANG_GERMAN}` isn't there yet.
 fn hook_strings() -> anyhow::Result<String> {
     let mut text =
         String::from("; Generated by `cargo xtask dist` from locales/<tag>/setup.ftl.\n");
-    for tag in locales::languages() {
-        let lang =
-            locales::nsis(tag).with_context(|| format!("{tag} has no NSIS language in xtask"))?;
-        let words = locales::setup(tag);
-        text.push_str(&format!(
-            "LangString BEEZIP_DESCRIPTION {} \"{}\"\n",
-            lang.id,
-            locales::nsis_text(&words.get("setup-description"))
-        ));
+    for (name, id) in HOOK_STRINGS {
+        for tag in locales::languages() {
+            let lang = locales::nsis(tag)
+                .with_context(|| format!("{tag} has no NSIS language in xtask"))?;
+            let words = locales::setup(tag);
+            text.push_str(&format!(
+                "LangString {name} {} \"{}\"\n",
+                lang.id,
+                locales::nsis_text(&words.get(id))
+            ));
+        }
     }
     text.push('\n');
     Ok(text)
 }
 
-/// `target/dist/hooks.nsh`: the DLLs' names, where BeeZip's capabilities are registered, the
-/// hooks' text in each language, `packaging/windows/hooks.nsh`, and the list of associations
-/// its hooks walk.
-fn hooks(root: &Path, associations: &[Value], version: &str) -> anyhow::Result<PathBuf> {
+/// `target/dist/hooks.nsh`: [`hooks_text`], for Tauri's `installerHooks`.
+fn hooks(
+    root: &Path,
+    associations: &[Value],
+    version: &str,
+    arch: Arch,
+) -> anyhow::Result<PathBuf> {
+    let text = hooks_text(root, associations, version, arch)?;
+    let path = root.join("target/dist/hooks.nsh");
+    std::fs::create_dir_all(root.join("target/dist"))?;
+    std::fs::write(&path, text)?;
+    Ok(path)
+}
+
+/// The installer's hooks: the DLLs' names, where BeeZip's capabilities are registered, the
+/// installer's architecture, the hooks' text in each language, `packaging/windows/hooks.nsh`, and
+/// the list of associations its hooks walk.
+fn hooks_text(
+    root: &Path,
+    associations: &[Value],
+    version: &str,
+    arch: Arch,
+) -> anyhow::Result<String> {
     let template = root.join("packaging/windows/hooks.nsh");
     let mut text = format!(
         "; Generated by `cargo xtask dist`: the Explorer menu's and the preview pane's DLLs in \
-         this version, and the name and key of BeeZip's capabilities for Windows' Settings.\n\
+         this version, the name and key of BeeZip's capabilities for Windows' Settings, and the \
+         installer's architecture (x64 or arm64).\n\
          !define BEEZIP_SHELL_DLL \"{}\"\n\
          !define BEEZIP_PREVIEW_DLL \"{}\"\n\
          !define BEEZIP_REGISTERED_APP \"{}\"\n\
-         !define BEEZIP_CAPABILITIES \"{}\"\n\n",
+         !define BEEZIP_CAPABILITIES \"{}\"\n\
+         !define BEEZIP_ARCH \"{}\"\n\n",
         dll_name(version),
         preview_dll_name(version),
         beezip_commands::associations::REGISTERED_APP,
         beezip_commands::associations::CAPABILITIES,
+        arch.name(),
     );
     text.push_str(&hook_strings()?);
     text.push_str(
@@ -673,10 +854,7 @@ fn hooks(root: &Path, associations: &[Value], version: &str) -> anyhow::Result<P
         ));
     }
     text.push_str("!macroend\n");
-    let path = root.join("target/dist/hooks.nsh");
-    std::fs::create_dir_all(root.join("target/dist"))?;
-    std::fs::write(&path, text)?;
-    Ok(path)
+    Ok(text)
 }
 
 /// One association per extension, `BeeZip.<ext>`, from `formats.list`: every archive and
@@ -785,6 +963,85 @@ mod tests {
             .collect();
         assert_eq!(installer, at_run_time);
         assert!(installer.len() > 40, "{}", installer.len());
+    }
+
+    #[test]
+    fn architectures_are_named_as_tauri_and_rust_name_them() {
+        assert_eq!(
+            Arch::from_triple("aarch64-pc-windows-msvc").unwrap(),
+            Arch::Arm64
+        );
+        assert_eq!(
+            Arch::from_triple("x86_64-pc-windows-msvc").unwrap(),
+            Arch::X64
+        );
+        for other in [
+            "aarch64-unknown-linux-gnu",
+            "i686-pc-windows-msvc",
+            "arm64",
+            "",
+        ] {
+            assert!(Arch::from_triple(other).is_err(), "{other}");
+        }
+        assert_eq!(
+            installer_name("1.0.0", Arch::X64),
+            "BeeZip_1.0.0_x64-setup.exe"
+        );
+        assert_eq!(
+            installer_name("1.0.0", Arch::Arm64),
+            "BeeZip_1.0.0_arm64-setup.exe"
+        );
+        assert_eq!(nsis_key(Arch::Arm64), "windows-aarch64-nsis");
+        // Cargo's and Tauri's layout: a `--target` build goes under its triple.
+        let dir = Path::new("t");
+        assert_eq!(out_dir(dir, None, true), dir.join("debug"));
+        assert_eq!(
+            out_dir(dir, Some("aarch64-pc-windows-msvc"), false),
+            dir.join("aarch64-pc-windows-msvc").join("release")
+        );
+        if cfg!(target_arch = "aarch64") {
+            assert_eq!(Arch::host().unwrap(), Arch::Arm64);
+        } else {
+            assert_eq!(Arch::host().unwrap(), Arch::X64);
+        }
+    }
+
+    /// The hooks know the installer's architecture, and have the x64 installer's question on an
+    /// ARM64 PC in every language, its lines kept (docs/M20.md §3.3).
+    #[test]
+    fn the_hooks_know_their_architecture_and_ask_in_every_language() {
+        let root = workspace_root();
+        let list = associations(Os::Windows).unwrap();
+        let x64 = hooks_text(&root, &list, "1.0.0", Arch::X64).unwrap();
+        assert!(x64.contains("!define BEEZIP_ARCH \"x64\"\n"), "{x64}");
+        assert!(x64.contains("!if \"${BEEZIP_ARCH}\" == \"x64\""));
+        assert!(x64.contains("\"$(BEEZIP_X64_ON_ARM)\" /SD IDYES"));
+        let arm = hooks_text(&root, &list, "1.0.0", Arch::Arm64).unwrap();
+        assert!(arm.contains("!define BEEZIP_ARCH \"arm64\"\n"));
+        for tag in locales::languages() {
+            let id = locales::nsis(tag).unwrap().id;
+            for (name, _) in HOOK_STRINGS {
+                assert_eq!(
+                    x64.matches(&format!("LangString {name} {id} \"")).count(),
+                    1,
+                    "{name} in {tag}"
+                );
+            }
+            let line = x64
+                .lines()
+                .find(|l| l.starts_with(&format!("LangString BEEZIP_X64_ON_ARM {id} ")))
+                .unwrap();
+            assert!(line.contains("x64") && line.contains("ARM64"), "{line}");
+            // A paragraph, a blank line, then the question, all on the LangString's line.
+            assert_eq!(line.matches("$\\n").count(), 2, "{line}");
+            assert!(line.contains("$\\n$\\n"), "{line}");
+            assert!(line.ends_with('"'), "{line}");
+        }
+        assert!(x64.contains(
+            "LangString BEEZIP_X64_ON_ARM 1033 \"This PC has an ARM processor. For BeeZip's items \
+             in Explorer's right-click menu and its preview pane, use BeeZip's ARM64 installer \
+             instead.$\\n$\\nInstall the x64 version anyway?\"\n"
+        ));
     }
 
     #[test]

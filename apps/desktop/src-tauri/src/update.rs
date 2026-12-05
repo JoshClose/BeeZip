@@ -15,9 +15,14 @@
 //!   signature made for another version nor a downgrade installs. Older versions aren't offered.
 //! - **A portable copy** (Windows: no `uninstall.exe` beside `BeeZip.exe`, as with the release's
 //!   zip) never installs one: the installer would put a second BeeZip beside it. It looks up the
-//!   zip's entry in `latest.json`, [`PORTABLE`], and the banner links to the new zip instead.
+//!   zip's entry in `latest.json` ([`target`]), and the banner links to the new zip instead.
 //! - **The Store copy** (docs/M12.md §3.3) never checks or installs: the Microsoft Store updates
 //!   it. Its install folder is read-only, and it has no installer beside it either.
+//! - **By architecture** (docs/M20.md §3.2): each build asks for its own architecture's entry,
+//!   `windows-x86_64-…` or `windows-aarch64-…`. An x64 copy on a PC with an ARM processor runs
+//!   emulated, and Explorer there can't load its menu or preview pane, so it asks for the ARM64
+//!   build's entry instead: an installed copy installs the ARM64 installer over itself, and a
+//!   portable copy's banner links to the ARM64 zip. The folder and the settings stay.
 
 use std::{
     path::{Path, PathBuf},
@@ -36,8 +41,84 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Where the last check is remembered, in BeeZip's local data folder.
 const STATE_FILE: &str = "update-check.json";
 
-/// The portable zip's entry in `latest.json` (xtask's `dist::portable::KEY`).
-pub const PORTABLE: &str = "windows-x86_64-portable";
+/// An architecture as `latest.json`'s keys name it, which are Tauri's updater's names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arch {
+    X86_64,
+    Aarch64,
+}
+
+impl Arch {
+    /// This program's.
+    pub const BUILT: Self = if cfg!(target_arch = "aarch64") {
+        Self::Aarch64
+    } else {
+        Self::X86_64
+    };
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::X86_64 => "x86_64",
+            Self::Aarch64 => "aarch64",
+        }
+    }
+}
+
+/// The portable zip's entry in `latest.json` for `arch` (xtask's `dist::portable::key`).
+pub fn portable_key(arch: Arch) -> String {
+    format!("windows-{}-portable", arch.key())
+}
+
+/// The installer's entry in `latest.json` for `arch` (xtask's `dist::nsis_key`), which Tauri's
+/// updater looks up itself in a copy built for `arch`.
+pub fn nsis_key(arch: Arch) -> String {
+    format!("windows-{}-nsis", arch.key())
+}
+
+/// The entry of `latest.json` this copy asks for, when it isn't the one Tauri's updater looks up
+/// itself (`windows-<built>-nsis`, then `windows-<built>`): a portable copy asks for the zip's,
+/// and a copy built for x64 on an ARM64 PC (`native`) for the ARM64 build's (docs/M20.md §3.2).
+pub fn target(built: Arch, native: Option<Arch>, portable: bool) -> Option<String> {
+    let arch = match native {
+        Some(Arch::Aarch64) => Arch::Aarch64,
+        _ => built,
+    };
+    if portable {
+        Some(portable_key(arch))
+    } else if arch != built {
+        Some(nsis_key(arch))
+    } else {
+        None
+    }
+}
+
+/// The PC's own architecture. An x64 program on an ARM64 PC runs emulated and is told it's on
+/// x64 (`GetNativeSystemInfo` says so too); only `IsWow64Process2` names the real machine.
+#[cfg(windows)]
+#[allow(unsafe_code)] // IsWow64Process2
+pub fn native() -> Option<Arch> {
+    use windows::Win32::System::{
+        SystemInformation::{
+            IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64,
+        },
+        Threading::{GetCurrentProcess, IsWow64Process2},
+    };
+    let mut process = IMAGE_FILE_MACHINE::default();
+    let mut machine = IMAGE_FILE_MACHINE::default();
+    // SAFETY: both pointers are to locals that outlive the call.
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut machine)) }.ok()?;
+    match machine {
+        IMAGE_FILE_MACHINE_ARM64 => Some(Arch::Aarch64),
+        IMAGE_FILE_MACHINE_AMD64 => Some(Arch::X86_64),
+        _ => None,
+    }
+}
+
+/// Elsewhere each bundle is built for its own machine, and asks for its own entry.
+#[cfg(not(windows))]
+pub fn native() -> Option<Arch> {
+    None
+}
 
 /// What Tauri's NSIS installer puts beside `BeeZip.exe`, and nothing else does.
 const UNINSTALLER: &str = "uninstall.exe";
@@ -157,16 +238,16 @@ fn available(update: &Update, portable: bool) -> Checked {
     }
 }
 
-/// The updater, whose `on_before_exit` does what quitting does. A portable copy's looks up the
-/// zip's entry.
+/// The updater, whose `on_before_exit` does what quitting does. It looks up [`target`]'s entry
+/// when there is one: a portable copy's zip, or an x64 copy's move to ARM64.
 fn updater(app: &AppHandle, portable: bool) -> Result<tauri_plugin_updater::Updater, String> {
     let handle = app.clone();
     let mut builder = app.updater_builder().on_before_exit(move || {
         crate::cancel_and_wait(&handle);
         handle.cleanup_before_exit();
     });
-    if portable {
-        builder = builder.target(PORTABLE);
+    if let Some(key) = target(Arch::BUILT, native(), portable) {
+        builder = builder.target(key);
     }
     builder.build().map_err(|e| e.to_string())
 }
@@ -343,6 +424,69 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&p).unwrap(),
             serde_json::json!({ "stage": "downloading", "done": 5, "total": 10 })
+        );
+    }
+
+    /// Each build asks for its own architecture's entry, and an x64 copy on an ARM64 PC for the
+    /// ARM64 build's (docs/M20.md §3.2), as xtask's `dist` names them in `latest.json`.
+    #[test]
+    fn each_copy_asks_for_its_architectures_entry() {
+        use Arch::{Aarch64, X86_64};
+        // Installed: Tauri's own lookup (windows-<arch>-nsis), unless the PC is ARM64 and the
+        // copy x64.
+        assert_eq!(target(X86_64, Some(X86_64), false), None);
+        assert_eq!(target(Aarch64, Some(Aarch64), false), None);
+        assert_eq!(
+            target(X86_64, Some(Aarch64), false).as_deref(),
+            Some("windows-aarch64-nsis")
+        );
+        // Portable: always the zip's.
+        assert_eq!(
+            target(X86_64, Some(X86_64), true).as_deref(),
+            Some("windows-x86_64-portable")
+        );
+        assert_eq!(
+            target(Aarch64, Some(Aarch64), true).as_deref(),
+            Some("windows-aarch64-portable")
+        );
+        assert_eq!(
+            target(X86_64, Some(Aarch64), true).as_deref(),
+            Some("windows-aarch64-portable")
+        );
+        // A machine it can't tell: its own build's.
+        assert_eq!(target(X86_64, None, false), None);
+        assert_eq!(
+            target(X86_64, None, true).as_deref(),
+            Some("windows-x86_64-portable")
+        );
+        assert_eq!(nsis_key(X86_64), "windows-x86_64-nsis");
+    }
+
+    /// The machine is the one this test runs on: an ARM64 build runs only on ARM64, and an x64
+    /// build on x64 or, emulated, on ARM64, which `PROCESSOR_ARCHITECTURE` hides from it.
+    #[cfg(windows)]
+    #[test]
+    fn the_machine_is_found() {
+        let machine = native().expect("IsWow64Process2 names the machine");
+        if cfg!(target_arch = "aarch64") {
+            assert_eq!(machine, Arch::Aarch64);
+        } else {
+            assert!(
+                machine == Arch::X86_64 || machine == Arch::Aarch64,
+                "{machine:?}"
+            );
+        }
+        // CI's runners: the windows job is x64, windows-arm64 builds for ARM64.
+        if std::env::var("PROCESSOR_ARCHITECTURE").as_deref() == Ok("ARM64") {
+            assert_eq!(machine, Arch::Aarch64);
+        }
+        assert_eq!(
+            Arch::BUILT,
+            if cfg!(target_arch = "aarch64") {
+                Arch::Aarch64
+            } else {
+                Arch::X86_64
+            }
         );
     }
 

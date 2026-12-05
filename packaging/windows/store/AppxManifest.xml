@@ -5,6 +5,7 @@
 
   `cargo xtask dist` fills in the placeholders (store.rs): the identity Partner Center assigned
   to the product (`beezip_commands::shell::store`), the version in four parts with the last 0,
+  the architecture (x64 or arm64: one package each, in one submission, docs/M20.md §3.4),
   the menu's and the preview's DLLs' file names, the Store root's and the Store preview's
   classes, and one file type association per extension the installer associates, from
   formats.list, each naming the preview as its desktop2:DesktopPreviewHandler.
@@ -36,7 +37,7 @@
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   IgnorableNamespaces="uap uap5 rescap com desktop2 desktop4 desktop5">
-  <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
+  <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="{{ARCH}}" />
   <Properties>
     <DisplayName>BeeZip</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>

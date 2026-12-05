@@ -1,5 +1,5 @@
-//! The Microsoft Store package (docs/M12.md §2): `bundle/store/BeeZip_<V>_x64.msix`, the
-//! installer's programs with a full manifest (`packaging/windows/store/AppxManifest.xml`), the
+//! The Microsoft Store package (docs/M12.md §2): `bundle/store/BeeZip_<V>_<arch>.msix` (`x64` or
+//! `arm64`, docs/M20.md §3.1), the installer's programs with a full manifest (`packaging/windows/store/AppxManifest.xml`), the
 //! logos `xtask icons` makes and a `resources.pri` indexing them. `dist` builds it on Windows from
 //! the portable copy's staged files, so a signed build's programs are signed in it too.
 //!
@@ -15,7 +15,7 @@ use beezip_commands::shell::store;
 use beezip_menu::clsid;
 use serde_json::Value;
 
-use crate::dist::{Os, associations};
+use crate::dist::{Arch, Os, associations};
 use crate::filetypes::{ICO_SIZES, STORE_DIR};
 use crate::icons::{STORE_ASSETS, STORE_ASSETS_DIR};
 use crate::locales;
@@ -29,9 +29,9 @@ const PRI_CONFIG: &str = "packaging/windows/store/priconfig.xml";
 /// about unzipping it, so it stays out.
 const DOCUMENTS: [&str; 3] = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md"];
 
-/// The package's name, beside the installer's `BeeZip_<V>_x64-setup.exe`.
-pub fn msix_name(version: &str) -> String {
-    format!("BeeZip_{version}_x64.msix")
+/// The package's name, beside the installer's `BeeZip_<V>_<arch>-setup.exe`.
+pub fn msix_name(version: &str, arch: Arch) -> String {
+    format!("BeeZip_{version}_{}.msix", arch.name())
 }
 
 /// Whether `version` can be a Store version. A package version drops a pre-release's suffix, so
@@ -147,11 +147,12 @@ fn xml_text(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// The manifest for `version`, naming `dll` and this version's preview DLL, with `associations`
-/// (`dist::associations`).
+/// The manifest for `version` on `arch`, naming `dll` and this version's preview DLL, with
+/// `associations` (`dist::associations`).
 pub fn manifest(
     root: &Path,
     version: &str,
+    arch: Arch,
     dll: &str,
     associations: &[Value],
 ) -> anyhow::Result<String> {
@@ -166,6 +167,7 @@ pub fn manifest(
             &xml_text(store::PUBLISHER_DISPLAY_NAME),
         )
         .replace("{{VERSION}}", &package_version(version)?)
+        .replace("{{ARCH}}", arch.name())
         .replace("{{DLL}}", dll)
         .replace("{{CLSID}}", &bare(clsid::STORE_ROOT))
         .replace("{{CLOSE_CLSID}}", &bare(clsid::STORE_CLOSE))
@@ -192,13 +194,14 @@ pub fn program_files(version: &str) -> Vec<String> {
     files
 }
 
-/// Lays out the package in `layout`, emptied first: the programs from `stage` (the portable
+/// Lays out `arch`'s package in `layout`, emptied first: the programs from `stage` (the portable
 /// copy's), the logos, each file type's icons from `file_icons` (`filetypes::render`'s output),
 /// the manifest and `resources.pri`. `work` holds the copy of the logos makepri indexes.
 pub fn layout(
     root: &Path,
     stage: &Path,
     version: &str,
+    arch: Arch,
     layout: &Path,
     work: &Path,
     file_icons: &Path,
@@ -250,6 +253,7 @@ pub fn layout(
         manifest(
             root,
             version,
+            arch,
             &crate::dist::dll_name(version),
             &associations,
         )?,
@@ -293,12 +297,13 @@ pub fn pack(layout: &Path, msix: &Path) -> anyhow::Result<()> {
     .context("makeappx pack")
 }
 
-/// The package for `version` in `out` (`bundle/store`), from the portable copy's `stage` and the
-/// file types' icons in `file_icons`, with its layout beside it. A pre-release gets none.
+/// `arch`'s package for `version` in `out` (`bundle/store`), from the portable copy's `stage` and
+/// the file types' icons in `file_icons`, with its layout beside it. A pre-release gets none.
 pub fn build(
     root: &Path,
     stage: &Path,
     version: &str,
+    arch: Arch,
     out: &Path,
     file_icons: &Path,
 ) -> anyhow::Result<Option<PathBuf>> {
@@ -311,11 +316,12 @@ pub fn build(
         root,
         stage,
         version,
+        arch,
         &layout_dir,
         &out.join("work"),
         file_icons,
     )?;
-    let msix = out.join(msix_name(version));
+    let msix = out.join(msix_name(version, arch));
     pack(&layout_dir, &msix)?;
     println!("Store package: {}", msix.display());
     Ok(Some(msix))
@@ -343,6 +349,7 @@ mod tests {
         let text = manifest(
             &workspace_root(),
             "0.7.0",
+            Arch::X64,
             "beezip_shell_0.7.0.dll",
             &sample(),
         )
@@ -448,7 +455,14 @@ mod tests {
     #[test]
     fn every_installer_association_is_in_the_manifest() {
         let all = associations(Os::Windows).unwrap();
-        let text = manifest(&workspace_root(), "0.7.0", "beezip_shell_0.7.0.dll", &all).unwrap();
+        let text = manifest(
+            &workspace_root(),
+            "0.7.0",
+            Arch::X64,
+            "beezip_shell_0.7.0.dll",
+            &all,
+        )
+        .unwrap();
         let exts: Vec<&str> = all
             .iter()
             .flat_map(|a| a["ext"].as_array().unwrap())
@@ -461,6 +475,24 @@ mod tests {
                 "{ext}"
             );
         }
+    }
+
+    /// Each architecture's package says which it is, and is named for it, as Tauri names the
+    /// installers (docs/M20.md §3.1): the Store gives each PC its own.
+    #[test]
+    fn each_architecture_has_its_own_package() {
+        let arm = manifest(
+            &workspace_root(),
+            "0.7.0",
+            Arch::Arm64,
+            "beezip_shell_0.7.0.dll",
+            &sample(),
+        )
+        .unwrap();
+        assert!(arm.contains(r#"Version="0.7.0.0" ProcessorArchitecture="arm64" />"#));
+        assert_eq!(arm.matches("ProcessorArchitecture=").count(), 1);
+        assert_eq!(msix_name("0.7.0", Arch::X64), "BeeZip_0.7.0_x64.msix");
+        assert_eq!(msix_name("0.7.0", Arch::Arm64), "BeeZip_0.7.0_arm64.msix");
     }
 
     #[test]
@@ -476,6 +508,7 @@ mod tests {
         let text = manifest(
             &workspace_root(),
             "0.7.0",
+            Arch::X64,
             "beezip_shell_0.7.0.dll",
             &sample(),
         )
@@ -496,6 +529,7 @@ mod tests {
         let text = manifest(
             &workspace_root(),
             "0.7.0",
+            Arch::X64,
             "beezip_shell_0.7.0.dll",
             &sample(),
         )
