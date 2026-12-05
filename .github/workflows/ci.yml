@@ -52,6 +52,8 @@ jobs:
         run: |
           cargo xtask codegen
           git diff --exit-code -- apps/desktop/src/gen crates/beezip-menu/src/gen_exts.rs
+      - name: Every language has every phrase, and the app asks only for phrases English has (docs/M19.md §3.5)
+        run: cargo xtask i18n --check
       - name: clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Windows' Projected File System, so the tests open archives as folders (docs/M18.md §5)

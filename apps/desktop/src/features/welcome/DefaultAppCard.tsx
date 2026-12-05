@@ -8,9 +8,11 @@ import { Button } from "../../components/ui/button";
 import type { AssociationsStatusOutput } from "../../gen/commands";
 import { chooseBeeZip, chooseLine, defaultAppAsked, rememberDefaultAppAsked, worthAsking } from "../../lib/defaultApp";
 import { run } from "../../lib/engine";
+import { useT } from "../../lib/i18n";
 import { startup } from "../../lib/startup";
 
 export function DefaultAppCard() {
+  const t = useT();
   const [status, setStatus] = useState<AssociationsStatusOutput>();
 
   useEffect(() => {
@@ -36,11 +38,11 @@ export function DefaultAppCard() {
 
   return (
     <section aria-labelledby="default-app-title" className="relative w-full rounded-[8px] border border-rule bg-panel py-3 pr-9 pl-4">
-      <button type="button" className="absolute top-2 right-2 rounded p-1 text-muted hover:bg-sunken hover:text-ink" aria-label="Close" onClick={done}>
+      <button type="button" className="absolute top-2 right-2 rounded p-1 text-muted hover:bg-sunken hover:text-ink" aria-label={t("default-app-close")} onClick={done}>
         <X className="size-3.5" />
       </button>
       <h2 id="default-app-title" className="text-[13px] font-semibold">
-        Open archives with BeeZip?
+        {t("default-app-title")}
       </h2>
       <p className="mt-0.5 text-[12px] text-muted">{chooseLine(startup().platform, status)}</p>
       <div className="mt-2.5 flex gap-2">
@@ -52,10 +54,10 @@ export function DefaultAppCard() {
             void chooseBeeZip();
           }}
         >
-          Choose BeeZip…
+          {t("default-app-choose")}
         </Button>
         <Button size="sm" onClick={done}>
-          Not now
+          {t("default-app-not-now")}
         </Button>
       </div>
     </section>

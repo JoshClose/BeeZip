@@ -258,6 +258,8 @@ pub(crate) fn checked(err: CmdError, c: &RecoveryDataCheck, archive: &Path) -> C
             "recovery_data",
             serde_json::to_value(c).unwrap_or_default(),
         ),
+        // The message grew: a phrase the app had for it would leave that out.
+        text: None,
         ..err
     }
 }
@@ -308,6 +310,8 @@ pub(crate) fn hint(command: &str, args: &Value, err: CmdError) -> CmdError {
             repair_command(given)
         ),
         details: with_detail(err.details, "recovery_data_info", info),
+        // The message grew: a phrase the app had for it would leave that out.
+        text: None,
         ..err
     }
 }

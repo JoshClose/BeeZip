@@ -4,6 +4,7 @@
 // state, not a setting for config.toml.
 import type { AssociationsStatusOutput, TypeOpener } from "../gen/commands";
 import { run } from "./engine";
+import { t } from "./i18n";
 import { toastError, useToasts } from "./toasts";
 
 const KEY = "beezip.default-app-asked";
@@ -34,21 +35,18 @@ export function worthAsking(s: AssociationsStatusOutput): boolean {
 /** What choosing BeeZip does here, for the card and Settings. Windows has no one-click default for archives: you pick BeeZip for each type. */
 export function chooseLine(platform: string, s: AssociationsStatusOutput): string {
   if (platform === "windows") {
-    return s.page?.includes("?registered")
-      ? "Windows lets you choose BeeZip for each type you use, on BeeZip's page in Settings."
-      : "Windows lets you choose BeeZip for each type you use, in Settings → Apps → Default apps.";
+    return s.page?.includes("?registered") ? t("default-app-windows-page") : t("default-app-windows-settings");
   }
-  const line = "BeeZip becomes the app for zip, 7z, tar and the other archives it reads.";
-  return platform === "macos" ? `${line} macOS may ask you to confirm.` : line;
+  return platform === "macos" ? t("default-app-macos") : t("default-app-other");
 }
 
 /** "Choose BeeZip…": BeeZip's page in Windows' Settings, or macOS or Linux asked. A failure, or a type the system refused, shows in a toast. */
 export async function chooseBeeZip(): Promise<void> {
   try {
     const out = await run("associations.choose", {});
-    if (out.problems.length > 0) useToasts.getState().push({ tone: "error", title: "Choosing BeeZip", body: out.problems.join(" ") });
+    if (out.problems.length > 0) useToasts.getState().push({ tone: "error", title: t("default-app-choosing"), body: out.problems.join(" ") });
   } catch (e) {
-    toastError(e, "Choosing BeeZip");
+    toastError(e, t("default-app-choosing"));
   }
 }
 
@@ -64,12 +62,12 @@ export type OpenerGroups = {
 /** The types by what opens them. */
 export function groupTypes(types: TypeOpener[]): OpenerGroups {
   const groups: OpenerGroups = { beezip: [], asks: [], others: [] };
-  for (const t of types) {
-    const ext = `.${t.ext}`;
-    if (t.opener === "beezip") groups.beezip.push(ext);
-    else if (t.opener === "asks") groups.asks.push(ext);
+  for (const type of types) {
+    const ext = `.${type.ext}`;
+    if (type.opener === "beezip") groups.beezip.push(ext);
+    else if (type.opener === "asks") groups.asks.push(ext);
     else {
-      const app = t.app ?? "Another app";
+      const app = type.app ?? t("default-app-another");
       const other = groups.others.find((o) => o.app === app);
       if (other) other.exts.push(ext);
       else groups.others.push({ app, exts: [ext] });

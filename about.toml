@@ -63,6 +63,9 @@ tauri-plugin-single-instance.clarify = { license = "Apache-2.0 OR MIT", files = 
 # tauri-plugin (the plugins' build helper) lives in Tauri's own repository and ships no license:
 # the tauri crate's is that repository's. Its path follows tauri's exact pin in Cargo.toml.
 tauri-plugin.clarify = { license = "Apache-2.0 OR MIT", files = [{ path = "../tauri-2.12.5/LICENSE-MIT", license = "MIT", checksum = "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d" }] }
+# type-map (Fluent's, docs/M19.md) says `MIT/Apache-2.0` and ships both texts; its MIT text,
+# with its copyright line, is wrapped narrowly enough that cargo-about doesn't recognize it.
+type-map.clarify = { license = "MIT", files = [{ path = "LICENSE-MIT", license = "MIT", checksum = "b47fb719a40d9ef9c8e3be525c41ce129c46d613cfc96a91bddd7c19dcebf7a1" }] }
 # alloc-stdlib lives in alloc-no-stdlib's repository and ships no license; alloc-no-stdlib does.
 alloc-stdlib.clarify = { license = "BSD-3-Clause", files = [{ path = "../alloc-no-stdlib-3.0.0/LICENSE", checksum = "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae" }] }
 # BSD-3-Clause OR MIT, and it ships only the BSD text (© Dropbox): BeeZip takes BSD-3-Clause.

@@ -58,6 +58,11 @@ pub struct Startup {
     pub warnings: Vec<String>,
     /// `[desktop] theme`, as the window opened with it.
     pub theme: Theme,
+    /// The language the page shows (docs/M19.md §3.2): `[desktop] language` resolved to one
+    /// BeeZip has (`locales/<tag>/`), or `qps-ploc` in a debug build.
+    pub language: &'static str,
+    /// The language `system` means here, for the settings page to name and switch to.
+    pub system_language: &'static str,
     /// `windows`, `macos` or `linux`: the page leaves out what this one doesn't have, such as
     /// Explorer's menu (docs/M6.md §8.3).
     pub platform: &'static str,
@@ -281,6 +286,13 @@ pub fn startup_script(
         .as_ref()
         .map(|c| c.desktop.theme)
         .unwrap_or_default();
+    let setting = app
+        .state::<Engine>()
+        .config()
+        .as_ref()
+        .as_ref()
+        .map(|c| c.desktop.language.clone())
+        .unwrap_or_default();
     let exe = std::env::current_exe().unwrap_or_default();
     let store = beezip_commands::shell::store::running();
     let path_var = std::env::var_os("PATH");
@@ -299,6 +311,8 @@ pub fn startup_script(
         cli,
         warnings,
         theme,
+        language: beezip_i18n::resolve(&setting),
+        system_language: beezip_i18n::best(&beezip_i18n::system_languages()),
         platform: std::env::consts::OS,
         store,
         default_app: job.is_none() && beezip_commands::associations::offer(),

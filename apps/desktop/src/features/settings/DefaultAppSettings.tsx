@@ -9,21 +9,24 @@ import type { AssociationsStatusOutput } from "../../gen/commands";
 import { chooseBeeZip, chooseLine, groupTypes } from "../../lib/defaultApp";
 import { run } from "../../lib/engine";
 import { describeError } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { Section, Setting } from "./fields";
 
 type Status = { state: "checking" } | { state: "known"; status: AssociationsStatusOutput } | { state: "failed"; message: string };
 
 /** One line of the list: who opens them, and the types. */
 function Opens({ who, exts }: { who: string; exts: string[] }) {
+  const t = useT();
   return (
     <div className="flex flex-col">
       <dt className="font-semibold">{who}</dt>
-      <dd className="selectable text-[12px] text-muted">{exts.length > 0 ? exts.join(", ") : "No types yet"}</dd>
+      <dd className="selectable text-[12px] text-muted">{exts.length > 0 ? exts.join(", ") : t("opening-no-types")}</dd>
     </div>
   );
 }
 
 export function DefaultAppSettings({ platform }: { platform: string }) {
+  const t = useT();
   const [status, setStatus] = useState<Status>({ state: "checking" });
   const [busy, setBusy] = useState(false);
 
@@ -55,34 +58,33 @@ export function DefaultAppSettings({ platform }: { platform: string }) {
   const windows = platform === "windows";
   const known = status.state === "known" ? status.status : undefined;
   const groups = known && known.types.length > 0 ? groupTypes(known.types) : undefined;
-  const where = windows ? "Explorer" : platform === "macos" ? "Finder" : "your file manager";
 
   return (
-    <Section title="Opening archives" description={`The app ${where} opens each type of archive with.`}>
-      <Setting label="Now" hint={known?.offer ? chooseLine(platform, known) : undefined}>
+    <Section title={t("opening-title")} description={t("opening-description", { platform })}>
+      <Setting label={t("opening-now")} hint={known?.offer ? chooseLine(platform, known) : undefined}>
         <div className="flex flex-col gap-1.5 pt-1" aria-live="polite">
-          {status.state === "checking" && <span className="text-muted">Checking…</span>}
-          {status.state === "failed" && <span className="selectable text-danger">Couldn't check: {status.message}</span>}
-          {known && !groups && <span className="text-muted">The system doesn't say which app opens each type.</span>}
+          {status.state === "checking" && <span className="text-muted">{t("opening-checking")}</span>}
+          {status.state === "failed" && <span className="selectable text-danger">{t("opening-check-failed", { error: status.message })}</span>}
+          {known && !groups && <span className="text-muted">{t("opening-unknown")}</span>}
           {groups && (
             <dl className="flex flex-col gap-1.5">
               <Opens who="BeeZip" exts={groups.beezip} />
-              {groups.asks.length > 0 && <Opens who={windows ? "Windows asks" : "No app"} exts={groups.asks} />}
+              {groups.asks.length > 0 && <Opens who={windows ? t("opening-windows-asks") : t("opening-no-app")} exts={groups.asks} />}
               {groups.others.map((o) => (
                 <Opens key={o.app} who={o.app} exts={o.exts} />
               ))}
             </dl>
           )}
-          {known && !known.offer && <p className="text-[12px] text-muted">This copy of BeeZip isn't installed, so it leaves file types alone.</p>}
+          {known && !known.offer && <p className="text-[12px] text-muted">{t("opening-not-installed")}</p>}
           {known?.offer && (
             <div className="flex gap-2">
               <Button
                 size="sm"
                 disabled={busy}
-                title={windows ? "BeeZip's page in Windows' Settings, where you choose it for each type" : undefined}
+                title={windows ? t("opening-default-apps-title") : undefined}
                 onClick={() => void choose()}
               >
-                {windows ? "Default apps" : "Open archives with BeeZip"}
+                {windows ? t("opening-default-apps") : t("opening-with-beezip")}
               </Button>
             </div>
           )}

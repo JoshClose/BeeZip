@@ -5,6 +5,7 @@ import { create } from "zustand";
 import type { SettingsGetOutput, SettingsSetOutput, Theme } from "../gen/commands";
 import { run } from "./engine";
 import { describeError } from "./format";
+import { t } from "./i18n";
 import { startup } from "./startup";
 
 export function loadSettings(): Promise<SettingsGetOutput> {
@@ -38,19 +39,16 @@ export async function chooseTheme(theme: Theme): Promise<void> {
   }
 }
 
-export const THEMES: { id: Theme; label: string }[] = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-];
+/** The themes, in the order Settings shows them; each is named by `theme-<id>` in app.ftl. */
+export const THEMES: Theme[] = ["system", "light", "dark"];
 
 /** The palette's "Theme: …" entries; the current one says so. */
 export function themeActions(current: Theme, onError: (e: unknown) => void) {
-  return THEMES.map((t) => ({
-    id: `theme-${t.id}`,
-    label: `Theme: ${t.label}`,
-    hint: t.id === current ? "current" : undefined,
-    run: () => void chooseTheme(t.id).catch(onError),
+  return THEMES.map((theme) => ({
+    id: `theme-${theme}`,
+    label: `Theme: ${t(`theme-${theme}`)}`,
+    hint: theme === current ? "current" : undefined,
+    run: () => void chooseTheme(theme).catch(onError),
   }));
 }
 

@@ -270,6 +270,8 @@ Licensed under either of
 
 at your option.
 
+[CONTRIBUTING.md](CONTRIBUTING.md) has how to contribute, and how to correct or add a translation.
+
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
 
 BeeZip reads RAR archives with UnRAR by Alexander Roshal, which has its own license: it may be used to extract RAR archives, not to create them. Its text, and the other notices BeeZip ships, are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

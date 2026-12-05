@@ -40,7 +40,7 @@ const settings: Config = {
     },
   },
   jobs: { close_when_done: true },
-  desktop: { theme: "system" },
+  desktop: { theme: "system", language: "system" },
   updates: { check: true },
 };
 
@@ -108,6 +108,21 @@ describe("the settings page", () => {
     expect(screen.getByLabelText("deflate")).toHaveValue("6");
     expect(screen.getAllByText("6 (default)")).toHaveLength(2);
     expect(screen.getByRole("radio", { name: "System" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("chooses the language, and shows it at once (docs/M19.md §3.2)", async () => {
+    fake.handlers.set("settings.set", () => ({ ...got(), settings: { ...settings, desktop: { theme: "system", language: "en" } }, changed: ["desktop.language"] }));
+    const user = userEvent.setup();
+    render(<SettingsDialog onClose={() => {}} />);
+    const select = await screen.findByLabelText("Language");
+    expect(select).toHaveValue("system");
+    expect(screen.getByRole("option", { name: "Same as Windows (English)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "English" })).toBeInTheDocument();
+    // English is the source: no note that it's a machine translation.
+    expect(screen.queryByText("Translated by Claude (AI).")).not.toBeInTheDocument();
+    await user.selectOptions(select, "en");
+    await waitFor(() => expect(fake.calls).toContainEqual({ name: "settings.set", args: { set: { "desktop.language": "en" } } }));
+    await waitFor(() => expect(select).toHaveValue("en"));
   });
 
   it("turns the daily update check off (docs/M6.md §8.2)", async () => {
@@ -250,7 +265,7 @@ describe("the settings page", () => {
       delete window.__BEEZIP__;
     });
     const page = async (platform: string) => {
-      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", platform };
+      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", language: "en", system_language: "en", platform };
       render(<SettingsDialog onClose={() => {}} />);
       await screen.findByLabelText("A file is already there");
     };
@@ -284,7 +299,7 @@ describe("the settings page", () => {
       fake.handlers.set("settings.get", () =>
         got({ path: "C:\\Users\\me\\AppData\\Local\\Packages\\CloseConsultingInc.BeeZip_x5m1y1n6e4ce4\\LocalCache\\Roaming\\BeeZip\\config.toml" }),
       );
-      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", platform: "windows", store: true };
+      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", language: "en", system_language: "en", platform: "windows", store: true };
       render(<SettingsDialog onClose={() => {}} />);
       await screen.findByLabelText("A file is already there");
       expect(screen.queryByRole("heading", { name: "Updates" })).not.toBeInTheDocument();

@@ -73,6 +73,20 @@ pub struct CmdError {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub details: Option<serde_json::Value>,
+    /// What the app shows instead of `message`, in the person's language (docs/M19.md §3.3):
+    /// a phrase in `locales/<tag>/app.ftl` and its values. The CLI and MCP show `message`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<Text>,
+}
+
+/// A phrase of the app's (`locales/<tag>/app.ftl`) and the values it takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
+pub struct Text {
+    pub id: String,
+    /// `{ $name }` → its value: text or a number.
+    #[ts(type = "Record<string, string | number>")]
+    pub args: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl CmdError {
@@ -81,7 +95,23 @@ impl CmdError {
             code,
             message: message.into(),
             details: None,
+            text: None,
         }
+    }
+
+    /// The phrase the app shows for this error (docs/M19.md §3.3): `id` in `app.ftl`, with
+    /// `args` its values. `message` stays the English the CLI and MCP show.
+    #[must_use]
+    pub fn with_text<'a>(
+        mut self,
+        id: &str,
+        args: impl IntoIterator<Item = (&'a str, serde_json::Value)>,
+    ) -> Self {
+        self.text = Some(Text {
+            id: id.to_owned(),
+            args: args.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        });
+        self
     }
 
     #[must_use]
@@ -144,6 +174,7 @@ impl From<beezip_core::Error> for CmdError {
             code,
             message: e.message,
             details,
+            text: None,
         }
     }
 }
