@@ -1,0 +1,99 @@
+// The app's text (docs/M19.md): phrases from locales/en/app.ftl, the pseudo-language that finds
+// text left out of it, and how errors show in a language other than English.
+import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Welcome } from "../features/welcome/Welcome";
+import { ENGLISH, errorParts, errorText, language, LANGUAGES, listOf, PSEUDO, pseudoText, pseudoWrap, setLanguage, t } from "../lib/i18n";
+
+afterEach(async () => {
+  await setLanguage(ENGLISH);
+});
+
+describe("phrases", () => {
+  it("come from English's app.ftl, with their values", () => {
+    expect(t("welcome-drop-here")).toBe("Drop files here");
+    expect(t("settings-load-failed", { error: "denied" })).toBe("Couldn't read the settings: denied");
+    expect(t("explorer-preview-skipped", { count: 1, types: ".zip" })).toBe(".zip keeps its preview from another app.");
+    expect(t("explorer-preview-skipped", { count: 2, types: ".zip, .7z" })).toBe(".zip, .7z keep their preview from another app.");
+    expect(t("settings-language-system", { platform: "windows", name: "English" })).toBe("Same as Windows (English)");
+  });
+
+  it("fail a test when the phrase isn't there, or misses a value", () => {
+    expect(() => t("no-such-phrase")).toThrow(/no-such-phrase/);
+    expect(() => t("settings-load-failed")).toThrow(/settings-load-failed/);
+  });
+
+  it("list English first, each language named in itself", () => {
+    expect(LANGUAGES[0]).toEqual({ tag: "en", name: "English" });
+    expect(new Set(LANGUAGES.map((l) => l.tag)).size).toBe(LANGUAGES.length);
+  });
+
+  it("join lists as the language does, English without a comma before its last and", () => {
+    expect(listOf([".zst"])).toBe(".zst");
+    expect(listOf([".gz", ".tar.gz", ".cpio.gz"])).toBe(".gz, .tar.gz and .cpio.gz");
+  });
+
+  it("show English for a language BeeZip doesn't have", async () => {
+    await setLanguage("xx");
+    expect(language()).toBe(ENGLISH);
+    expect(document.documentElement.lang).toBe(ENGLISH);
+  });
+});
+
+describe("the pseudo-language", () => {
+  it("accents the words but not the values, as Rust's does", async () => {
+    expect(pseudoWrap(pseudoText("Extract here"))).toBe("[Éẋţŕáçţ ĥéŕé·····]");
+    await setLanguage(PSEUDO);
+    expect(language()).toBe(PSEUDO);
+    expect(t("settings-load-failed", { error: "denied" })).toBe("[Çöûļðñ'ţ ŕéáð ţĥé šéţţîñĝš: denied··············]");
+  });
+
+  it("leaves no English on the welcome screen", async () => {
+    await setLanguage(PSEUDO);
+    // Without the open folders' list, which Folders.tsx's own phrases bring in later (PR 2).
+    const { container } = render(<Welcome dragging={false} onOpen={() => {}} onNew={() => {}} onSettings={() => {}} />);
+    const english = untranslated(container);
+    expect(english).toEqual([]);
+  });
+});
+
+describe("errors", () => {
+  const corrupt = { code: "Corrupt" as const, message: "bad CRC in a.txt" };
+
+  it("show their message in English", () => {
+    expect(errorParts(corrupt)).toEqual({ text: "bad CRC in a.txt" });
+    expect(errorText(corrupt)).toBe("bad CRC in a.txt");
+  });
+
+  it("show their code's sentence in another language, the message as the detail", async () => {
+    await setLanguage(PSEUDO);
+    expect(errorParts(corrupt)).toEqual({ text: "[Ţĥé áŕçĥîṽé îš ðáɱáĝéð.··········]", detail: "bad CRC in a.txt" });
+  });
+
+  it("show their own phrase where they have one", () => {
+    const e = { code: "Io" as const, message: "Couldn't read the settings: x", text: { id: "settings-load-failed", args: { error: "x" } } };
+    expect(errorText(e)).toBe("Couldn't read the settings: x");
+  });
+});
+
+/**
+ * The text a screen shows that isn't a phrase of the pseudo-language: text nodes, and the
+ * labels, titles and placeholders people read. Each phrase is bracketed; values inside one are
+ * part of it.
+ */
+function untranslated(root: HTMLElement): string[] {
+  const found: string[] = [];
+  const phrase = (s: string) => /^\[.*\]$/s.test(s.trim());
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+    if (text.trim() !== "" && !phrase(text)) found.push(text);
+  }
+  for (const el of root.querySelectorAll("[aria-label], [title], [placeholder]")) {
+    for (const attr of ["aria-label", "title", "placeholder"]) {
+      const value = el.getAttribute(attr);
+      if (value && !phrase(value)) found.push(`${attr}=${value}`);
+    }
+  }
+  return found;
+}

@@ -631,7 +631,7 @@ describe("on and off Windows", () => {
   });
 
   it("isn't there off Windows", async () => {
-    window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", platform: "linux" };
+    window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", language: "en", system_language: "en", platform: "linux" };
     fake.handlers.set("archive.list", () => ({ entries: [], total: 0, offset: 0, has_more: false }));
     const id = useArchives.getState().open(ZIP);
     render(<Live id={id} />);

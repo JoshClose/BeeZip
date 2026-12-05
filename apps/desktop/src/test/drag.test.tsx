@@ -352,7 +352,7 @@ describe("rows that drag", () => {
     });
 
     it("don't drag off Windows", async () => {
-      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", platform: "linux" };
+      window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", language: "en", system_language: "en", platform: "linux" };
       const tab = openTab();
       render(<Live id={tab.id} />);
       const row = (await screen.findByText("b.txt")).closest("[role=row]")!;

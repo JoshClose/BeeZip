@@ -21,6 +21,10 @@ export type Startup = {
   warnings: string[];
   /** `[desktop] theme`, which the window opened with. */
   theme: Theme;
+  /** The language to show (docs/M19.md §3.2): `[desktop] language` resolved to one in `locales/`, or `qps-ploc`. */
+  language: string;
+  /** The language `system` means here. */
+  system_language: string;
   /** Rust's `std::env::consts::OS`: the page leaves out what this platform doesn't have (docs/M6.md §8.3). */
   platform: "windows" | "macos" | "linux" | (string & {});
   /** Running from the Microsoft Store package: the Store updates BeeZip and provides its menu (docs/M12.md §3). */
@@ -40,7 +44,17 @@ declare global {
 }
 
 export function startup(): Startup {
-  return { paths: [], cli: "beezip", warnings: [], theme: "system", platform: "windows", store: false, ...window.__BEEZIP__ };
+  return {
+    paths: [],
+    cli: "beezip",
+    warnings: [],
+    theme: "system",
+    language: "en",
+    system_language: "en",
+    platform: "windows",
+    store: false,
+    ...window.__BEEZIP__,
+  };
 }
 
 /**

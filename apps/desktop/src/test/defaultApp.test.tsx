@@ -32,7 +32,7 @@ describe("asking once to open archives (pre-1.0 item 9)", () => {
   beforeEach(() => {
     fake.reset();
     localStorage.clear();
-    window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", platform: "windows", default_app: true };
+    window.__BEEZIP__ = { paths: [], cli: "beezip", warnings: [], theme: "system", language: "en", system_language: "en", platform: "windows", default_app: true };
     useToasts.setState({ toasts: [] });
     fake.handlers.set("associations.status", () => status());
     fake.handlers.set("associations.choose", () => ({ page: OWN_PAGE, set: [], problems: [] }));

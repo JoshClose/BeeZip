@@ -40,7 +40,7 @@ const settings: Config = {
     },
   },
   jobs: { close_when_done: true },
-  desktop: { theme: "system" },
+  desktop: { theme: "system", language: "system" },
   updates: { check: true },
 };
 

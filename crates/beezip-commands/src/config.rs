@@ -47,6 +47,7 @@
 //!
 //! [desktop]
 //! theme = "system"           # system | light | dark
+//! language = "system"        # system, or a language in locales/: "de", "pt-BR" (docs/M19.md)
 //!
 //! [updates]                  # the desktop app only; the CLI and MCP never check (docs/M6.md §8.2)
 //! check = true               # look for a new release on GitHub at most once a day
@@ -346,11 +347,25 @@ impl Default for JobsConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, TS)]
 #[serde(default)]
 pub struct DesktopConfig {
     /// Light or dark, or as Windows is set.
     pub theme: Theme,
+    /// The language of the app, its job windows, Explorer's menu and the preview pane:
+    /// `system` for the system's display language, or one BeeZip has, such as `de` or `pt-BR`
+    /// (docs/M19.md §3.2). One it doesn't have means the system's. The command line stays
+    /// English.
+    pub language: String,
+}
+
+impl Default for DesktopConfig {
+    fn default() -> Self {
+        Self {
+            theme: Theme::default(),
+            language: "system".to_owned(),
+        }
+    }
 }
 
 /// The desktop app's updates (docs/M6.md §8.2). The CLI and MCP never check.

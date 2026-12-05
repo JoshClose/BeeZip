@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Field, Input, Select, Textarea } from "../../components/ui/input";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 
 /** How long text waits after the last keystroke before it saves. */
 export const TEXT_DELAY_MS = 600;
@@ -146,6 +147,7 @@ export function PathSetting({
 
 /** One path per line. */
 export function PathsSetting({ id, value, onCommit }: { id: string; value: string[]; onCommit: (value: string[]) => void }) {
+  const t = useT();
   const [text, setText] = useState(value.join("\n"));
   const { schedule, flush, isPending } = useDelayedCommit(onCommit);
   useEffect(() => {
@@ -156,7 +158,7 @@ export function PathsSetting({ id, value, onCommit }: { id: string; value: strin
       id={id}
       rows={2}
       value={text}
-      placeholder="None"
+      placeholder={t("settings-paths-none")}
       onChange={(e) => {
         setText(e.target.value);
         schedule(
@@ -286,6 +288,7 @@ export function LevelSetting({
   error?: string;
   onCommit: (value: number | null) => void;
 }) {
+  const t = useT();
   const label = (level: number) => names?.[level] ?? String(level);
   const [shown, setShown] = useState(value);
   const { schedule, flush, isPending } = useDelayedCommit(onCommit);
@@ -317,14 +320,14 @@ export function LevelSetting({
             className={cn("w-48 accent-[var(--amber)]", shown === undefined && "opacity-60")}
           />
           <span className={cn("tabular text-[12px]", names ? "w-32" : "w-20", shown === undefined && "text-muted")}>
-            {shown === undefined ? `${label(own)} (default)` : label(shown)}
+            {shown === undefined ? t("level-default", { level: label(own) }) : label(shown)}
           </span>
           {shown !== undefined && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Put ${name} back to its default`}
-              title={others ? "Back to the defaults" : `Back to the default, ${label(own)}`}
+              aria-label={t("level-reset", { name })}
+              title={others ? t("level-reset-all-title") : t("level-reset-title", { level: label(own) })}
               onClick={() => {
                 setShown(undefined);
                 onCommit(null);

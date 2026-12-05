@@ -32,7 +32,7 @@ pub use beezip_mount as mount;
 pub use command::{CLI_GROUPS, CliSpec, Command, Effect, Surfaces};
 pub use config::{Config, LoadedConfig, McpConfig, Theme};
 pub use engine::{Engine, EngineOptions, JobHandle, JobInfo};
-pub use error::{CmdError, ErrorCode};
+pub use error::{CmdError, ErrorCode, Text};
 pub use job::{
     CancelToken, EventSink, Interactor, JobCtx, JobEvent, JobId, KeyStub, LogLevel, NonInteractive,
     OverwriteChoice, PASSWORD_PROMPTS, Progress, Prompt, PromptReply, SystemKeys, discard_events,

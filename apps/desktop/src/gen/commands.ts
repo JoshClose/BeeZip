@@ -1608,7 +1608,12 @@ export type CmdError = { code: ErrorCode, message: string,
  * (`recovery_data`, from `archive.test`, `archive.repair` and `archive.recovery_data`), or
  * only that it has some (`recovery_data_info`, from the other commands).
  */
-details?: JsonValue, };
+details?: JsonValue,
+/**
+ * What the app shows instead of `message`, in the person's language (docs/M19.md §3.3):
+ * a phrase in `locales/<tag>/app.ftl` and its values. The CLI and MCP show `message`.
+ */
+text?: Text, };
 
 export type CodecInfo = { id: string, name: string, extensions: Array<string>, levels: LevelRange | null,
 /**
@@ -1664,7 +1669,14 @@ export type DesktopConfig = {
 /**
  * Light or dark, or as Windows is set.
  */
-theme: Theme, };
+theme: Theme,
+/**
+ * The language of the app, its job windows, Explorer's menu and the preview pane:
+ * `system` for the system's display language, or one BeeZip has, such as `de` or `pt-BR`
+ * (docs/M19.md §3.2). One it doesn't have means the system's. The command line stays
+ * English.
+ */
+language: string, };
 
 /**
  * Changing archives in place (docs/M5.md §7).
@@ -3202,6 +3214,15 @@ export type StrengthName = "standard" | "strong";
  * The front ends that expose a command.
  */
 export type Surfaces = { cli: boolean, gui: boolean, mcp: boolean, };
+
+/**
+ * A phrase of the app's (`locales/<tag>/app.ftl`) and the values it takes.
+ */
+export type Text = { id: string,
+/**
+ * `{ $name }` → its value: text or a number.
+ */
+args: Record<string, string | number>, };
 
 /**
  * How `entry.read` returns data.

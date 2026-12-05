@@ -6,6 +6,7 @@ mod devcert;
 mod dist;
 mod filetypes;
 mod fixtures;
+mod i18n;
 mod icons;
 mod notices;
 mod release;
@@ -46,6 +47,9 @@ const USAGE: &str = "usage: cargo xtask <task>
                         [default: target/file-icons], as `dist` does for the installer and
                         the Store package
   bigzip [PATH]         write a zip of a million entries [default: target/bigzip.zip]
+  i18n --check          fail if a translation in locales/ lacks a phrase English has, has one it
+                        doesn't, uses other values, or doesn't parse, or if the app asks for a
+                        phrase English doesn't have (docs/M19.md §3.5)
   notices               regenerate THIRD_PARTY_NOTICES.md from Cargo.lock and the frontend bundle
                         (cargo-about 0.9.3, after `pnpm --dir apps/desktop build`)
   notices --check       fail if the committed file is out of date
@@ -136,6 +140,7 @@ fn main() -> ExitCode {
             Some((mode, remove)) => shell::run(mode, remove),
             None => return usage(),
         },
+        ["i18n", "--check"] => i18n::run(),
         ["icons"] => icons::run(false),
         ["icons", "--check"] => icons::run(true),
         ["file-icons"] => filetypes::run(None),

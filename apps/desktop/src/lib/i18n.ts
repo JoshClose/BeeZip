@@ -1,0 +1,137 @@
+// The app's text in the person's language (docs/M19.md §3): Fluent files at the repository's
+// root, `locales/<tag>/app.ftl`, English the source. English is in the bundle; another language
+// is loaded when chosen. A phrase that language lacks shows in English.
+import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
+import { create } from "zustand";
+import type { CmdError } from "../gen/commands";
+import english from "../../../../locales/en/app.ftl?raw";
+import languageList from "../../../../locales/languages.json";
+
+export const ENGLISH = "en";
+/** The pseudo-language (§3.6): English accented, longer and bracketed. Debug builds only. */
+export const PSEUDO = "qps-ploc";
+
+const DIR = "../../../../locales";
+
+/** Each other language's `app.ftl`, loaded when it's chosen; English's is in the bundle. */
+const files = import.meta.glob<string>(["../../../../locales/*/app.ftl", "!../../../../locales/en/app.ftl"], {
+  query: "?raw",
+  import: "default",
+});
+
+/** A language BeeZip has: its tag and its name, in itself ("Deutsch"). */
+export type Language = { tag: string; name: string };
+
+/** The languages in `locales/`, English first. */
+export const LANGUAGES: Language[] = languageList;
+
+/** A phrase's values: `{ $name }`, `{ $count }`. */
+export type Values = Record<string, FluentVariable>;
+
+function bundleOf(tag: string, text: string, pseudo = false): FluentBundle {
+  // Left to right only, for now (decision 12): no isolation marks around values.
+  const bundle = new FluentBundle(pseudo ? ENGLISH : tag, {
+    useIsolating: false,
+    transform: pseudo ? pseudoText : undefined,
+  });
+  bundle.addResource(new FluentResource(text));
+  return bundle;
+}
+
+/** The chosen language's bundle, then English's. */
+let bundles: FluentBundle[] = [bundleOf(ENGLISH, english)];
+let pseudo = false;
+
+/** The language shown; components re-render when it changes ({@link useT}). */
+export const useLanguage = create<{ language: string }>(() => ({ language: ENGLISH }));
+
+const testing = import.meta.env.MODE === "test";
+
+/**
+ * The phrase `id` in the language shown, with its values. One no file has shows as its id (and
+ * fails a test); `cargo xtask i18n --check` finds ids the code uses that English lacks.
+ */
+export function t(id: string, values?: Values): string {
+  for (const bundle of bundles) {
+    const message = bundle.getMessage(id);
+    if (!message?.value) continue;
+    const errors: Error[] = [];
+    const text = bundle.formatPattern(message.value, values, errors);
+    if (testing && errors.length > 0) throw new Error(`${id}: ${errors.map(String).join("; ")}`);
+    return pseudo ? pseudoWrap(text) : text;
+  }
+  if (testing) throw new Error(`no phrase \`${id}\` in locales/en/app.ftl`);
+  return id;
+}
+
+/** Whether the language shown, or English, has the phrase `id`. */
+export function has(id: string): boolean {
+  return bundles.some((b) => b.hasMessage(id));
+}
+
+/** {@link t}, for a component, which then re-renders when the language changes. */
+export function useT(): typeof t {
+  useLanguage((s) => s.language);
+  return t;
+}
+
+/** The language shown now. */
+export function language(): string {
+  return useLanguage.getState().language;
+}
+
+/**
+ * Shows `tag`'s text: one of {@link LANGUAGES}, or {@link PSEUDO}; any other shows English. The
+ * page's `lang` follows, which picks the right glyphs for Japanese and Chinese.
+ */
+export async function setLanguage(tag: string): Promise<void> {
+  let shown = ENGLISH;
+  if (tag === PSEUDO) {
+    bundles = [bundleOf(ENGLISH, english, true)];
+    pseudo = true;
+    shown = PSEUDO;
+  } else {
+    const load = tag === ENGLISH ? undefined : files[`${DIR}/${tag}/app.ftl`];
+    const own = load ? [bundleOf(tag, await load())] : [];
+    bundles = [...own, bundleOf(ENGLISH, english)];
+    pseudo = false;
+    if (load) shown = tag;
+  }
+  document.documentElement.lang = shown === PSEUDO ? ENGLISH : shown;
+  useLanguage.setState({ language: shown });
+}
+
+/** What an error shows (§3.3): its phrase, or else its message in English, or else, in
+ * another language, the sentence for its code with the English message as the detail. */
+export function errorParts(e: Pick<CmdError, "code" | "message" | "text">): { text: string; detail?: string } {
+  if (e.text && has(e.text.id)) return { text: t(e.text.id, e.text.args) };
+  if (language() === ENGLISH) return { text: e.message };
+  return { text: t(`error-${e.code}`), detail: e.message };
+}
+
+/** {@link errorParts} on one line. */
+export function errorText(e: Pick<CmdError, "code" | "message" | "text">): string {
+  const { text, detail } = errorParts(e);
+  return detail ? t("error-with-detail", { text, detail }) : text;
+}
+
+const FROM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const TO = [..."áƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ"];
+
+/** The pseudo-language's letters, as Rust's `beezip_i18n::pseudo_text`: each ASCII letter accented. */
+export function pseudoText(s: string): string {
+  return [...s].map((c) => (FROM.includes(c) ? TO[FROM.indexOf(c)] : c)).join("");
+}
+
+/** A pseudo-language phrase, as Rust's `beezip_i18n::pseudo_wrap`: bracketed, 40% longer. */
+export function pseudoWrap(s: string): string {
+  return `[${s}${"·".repeat(Math.ceil(([...s].length * 2) / 5))}]`;
+}
+
+/** "a", "a and b", "a, b and c", as the language shown joins a list (English without the
+ * comma before "and", as BeeZip writes it). */
+export function listOf(items: string[]): string {
+  const shown = language();
+  const locale = shown === ENGLISH || shown === PSEUDO ? "en-GB" : shown;
+  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+}

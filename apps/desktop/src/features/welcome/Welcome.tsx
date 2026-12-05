@@ -5,6 +5,7 @@
 import { FilePlus2, FolderOpen, FolderSymlink, Settings } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 import { OpenFolders } from "../folders/Folders";
 import { DefaultAppCard } from "./DefaultAppCard";
 
@@ -39,6 +40,7 @@ export function Welcome({
   /** "Open as folder…", where archives open as folders: Windows only. */
   onOpenAsFolder?: () => void;
 }) {
+  const t = useT();
   return (
     // Centred by its margins, so a long list of open folders scrolls rather than going off the top.
     <div className="flex min-h-0 flex-1 overflow-auto p-8">
@@ -50,29 +52,26 @@ export function Welcome({
       >
         <Cell active={dragging} />
         <div>
-          <h1 className="text-[22px] leading-tight font-semibold">{dragging ? "Drop to open" : "Drop files here"}</h1>
-          <p className="mt-1.5 max-w-[46ch] text-muted">
-            Drop an archive to browse it, or files and folders to pack them into a new one. BeeZip reads zip, 7z, RAR, tar
-            and compressed files, split archives included.
-          </p>
+          <h1 className="text-[22px] leading-tight font-semibold">{dragging ? t("welcome-drop-to-open") : t("welcome-drop-here")}</h1>
+          <p className="mt-1.5 max-w-[46ch] text-muted">{t("welcome-intro")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={onOpen}>
-            <FolderOpen /> Open archive…
+            <FolderOpen /> {t("welcome-open")}
           </Button>
           {onOpenAsFolder && (
-            <Button onClick={onOpenAsFolder} title="Show an archive as a folder any program can use">
-              <FolderSymlink /> Open as folder…
+            <Button onClick={onOpenAsFolder} title={t("welcome-open-as-folder-title")}>
+              <FolderSymlink /> {t("welcome-open-as-folder")}
             </Button>
           )}
           <Button onClick={onNew}>
-            <FilePlus2 /> New archive…
+            <FilePlus2 /> {t("welcome-new")}
           </Button>
           <Button variant="ghost" onClick={onSettings}>
-            <Settings /> Settings
+            <Settings /> {t("welcome-settings")}
           </Button>
         </div>
-        <p className="text-[12px] text-muted">Ctrl+K lists every command.</p>
+        <p className="text-[12px] text-muted">{t("welcome-palette")}</p>
         <DefaultAppCard />
         {onOpenAsFolder && <OpenFolders />}
       </div>

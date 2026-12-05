@@ -12,6 +12,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fluent/bundle": "0.19.1",
     "@tailwindcss/vite": "4.3.3",
     "@tanstack/react-virtual": "3.14.22",
     "@tauri-apps/api": "2.12.4",

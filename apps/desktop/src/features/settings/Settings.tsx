@@ -2,7 +2,7 @@
 // Explorer's menu, updates (docs/M6.md §8.2), your keys (docs/M14.md §6), and which app opens
 // archives (pre-1.0 item 9). Off Windows it leaves out Explorer's menu and its job windows, and
 // on Linux the downloaded mark, which nothing there sets (§8.3).
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openPath, openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FileCog, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
@@ -10,6 +10,7 @@ import { Dialog } from "../../components/ui/dialog";
 import type { CodecName, FormatsListOutput, LevelRange, MarkOfTheWeb, OverwritePolicy, SettingsGetOutput } from "../../gen/commands";
 import { NAME_ENCODINGS } from "../../lib/encodings";
 import { useFormats } from "../../lib/formats";
+import { ENGLISH, LANGUAGES, listOf, PSEUDO, setLanguage, t, useLanguage, useT } from "../../lib/i18n";
 import { amountOptions, configuredRecoveryData } from "../../lib/recovery";
 import { chooseTheme, errorMessage, loadSettings, saveSettings, THEMES, useTheme } from "../../lib/settings";
 import { startup } from "../../lib/startup";
@@ -20,28 +21,24 @@ import { DefaultAppSettings } from "./DefaultAppSettings";
 import { CheckSetting, ChoiceSetting, LevelSetting, NumberSetting, PathsSetting, Section, Segmented, Setting } from "./fields";
 import { KeysSettings } from "./KeysSettings";
 
-const OVERWRITE: { id: OverwritePolicy; label: string }[] = [
-  { id: "ask", label: "Ask" },
-  { id: "always", label: "Replace it" },
-  { id: "newer", label: "Replace it if the archive's copy is newer" },
-  { id: "rename", label: "Keep both, renaming the new one" },
-  { id: "never", label: "Keep the existing file" },
-];
+function overwrite(): { id: OverwritePolicy; label: string }[] {
+  return (["ask", "always", "newer", "rename", "never"] as const).map((id) => ({ id, label: t(`overwrite-${id}`) }));
+}
 
 /** The downloaded mark's setting, as each platform calls its mark (docs/M6.md §8.3); Linux has none. */
 function motw(platform: string): { hint: string; options: { id: MarkOfTheWeb; label: string }[] } | null {
   if (platform === "linux") return null;
-  const mac = platform === "macos";
   return {
-    hint: mac
-      ? "macOS checks an app marked as downloaded from the internet before it first opens."
-      : "Windows warns before opening files marked as downloaded from the internet.",
+    hint: t("settings-motw-hint", { platform }),
     options: [
-      { id: "all", label: mac ? "Keep it on the extracted files, as Archive Utility does" : "Keep it on the extracted files, as Explorer does" },
-      { id: "none", label: "Leave it off" },
+      { id: "all", label: t("settings-motw-all", { platform }) },
+      { id: "none", label: t("settings-motw-none") },
     ],
   };
 }
+
+/** Where people send corrections to a translation (docs/M19.md §3.5). */
+const TRANSLATIONS_URL = "https://github.com/JoshClose/BeeZip/blob/master/CONTRIBUTING.md#translations";
 
 /** A name `[levels]` takes, and everything it sets the level of. */
 export type LevelTarget = {
@@ -60,11 +57,6 @@ export type LevelTarget = {
 
 /** How the levels name a format that has methods. */
 const ARCHIVE_NAMES: Record<string, string> = { zip: "zip", "7z": "7z", squashfs: "SquashFS", bhive: ".bhive" };
-
-/** "a", "a and b", "a, b and c". */
-function list(items: string[]): string {
-  return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
 
 /** Every codec and method with levels, once by the name `[levels]` takes, with what it applies to. */
 export function levelTargets(f: FormatsListOutput): LevelTarget[] {
@@ -92,18 +84,20 @@ export function levelTargets(f: FormatsListOutput): LevelTarget[] {
       const ranges = [...(codec ? [codec.levels] : []), ...archives.map((a) => a.levels)];
       const own = codec?.levels.default ?? archives[0].levels.default;
       const parts = [
-        ...(codec ? [codec.files.length > 0 ? `${list(codec.files)} files` : `${codec.name} streams`] : []),
-        ...(archives.length > 0 ? [`${list(archives.map((a) => a.name))} archives`] : []),
+        ...(codec
+          ? [codec.files.length > 0 ? t("settings-levels-files", { list: listOf(codec.files) }) : t("settings-levels-streams", { name: codec.name })]
+          : []),
+        ...(archives.length > 0 ? [t("settings-levels-archives", { list: listOf(archives.map((a) => a.name)) })] : []),
       ];
       const others = archives
         .filter((a) => a.levels.default !== own)
-        .map((a, i) => `${a.name}'s ${i === 0 ? "default " : ""}is ${a.levels.default}`);
+        .map((a) => t("settings-levels-default-of", { name: a.name, level: a.levels.default }));
       return {
         name,
         range: { min: Math.max(...ranges.map((r) => r.min)), max: Math.min(...ranges.map((r) => r.max)) },
         own,
-        applies: `For ${parts.join(", and ")}.`,
-        others: others.length > 0 ? `${others.join("; ")}.` : null,
+        applies: t("settings-levels-for", { what: parts.length > 1 ? t("settings-levels-and", { first: parts[0], second: parts[1] }) : parts[0] }),
+        others: others.length > 0 ? others.join(" ") : null,
         ...(names ? { names } : {}),
       };
     })
@@ -117,6 +111,8 @@ function without(errors: Record<string, string>, key: string): Record<string, st
 }
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const shown = useLanguage((s) => s.language);
   const [data, setData] = useState<SettingsGetOutput>();
   const [loadError, setLoadError] = useState<string>();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -150,10 +146,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     });
   }, []);
 
-  const pickTheme = (t: (typeof THEMES)[number]["id"]) => {
+  const pickTheme = (theme: (typeof THEMES)[number]) => {
     setErrors((e) => without(e, "desktop.theme"));
-    chooseTheme(t).catch((e) => setErrors((x) => ({ ...x, "desktop.theme": errorMessage(e) })));
+    chooseTheme(theme).catch((e) => setErrors((x) => ({ ...x, "desktop.theme": errorMessage(e) })));
   };
+
+  // Saved, and shown at once in this window; job windows opened later take it too (docs/M19.md §3.2).
+  const pickLanguage = (tag: string) => {
+    save("desktop.language", tag === "system" ? null : tag);
+    void setLanguage(tag === "system" ? startup().system_language : tag).catch(() => {});
+  };
+  const systemName = LANGUAGES.find((l) => l.tag === startup().system_language)?.name ?? startup().system_language;
+  const languages = [
+    { id: "system", label: t("settings-language-system", { platform, name: systemName }) },
+    ...LANGUAGES.map((l) => ({ id: l.tag, label: l.name })),
+    ...(import.meta.env.DEV ? [{ id: PSEUDO, label: t("settings-language-pseudo") }] : []),
+  ];
 
   const s = data?.settings;
   const codecs = (formats?.codecs.map((c) => c.id) ?? [s?.stream.codec ?? "zstd"]) as CodecName[];
@@ -166,35 +174,35 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
-      title="Settings"
-      description="Changes are saved as you make them."
+      title={t("settings-title")}
+      description={t("settings-description")}
       className="w-[46rem]"
       footer={
         <>
           <span className="selectable mr-auto min-w-0 flex-1 truncate text-[12px] text-muted" title={path}>
             {path}
-            {data && !data.exists && " (created when you change a setting)"}
+            {data && !data.exists && ` ${t("settings-created-later")}`}
           </span>
-          <Button size="sm" disabled={!path || !data?.exists} onClick={() => path && openPath(path).catch((e) => toastError(e, "Opening config.toml"))}>
-            <FileCog /> Open config.toml
+          <Button size="sm" disabled={!path || !data?.exists} onClick={() => path && openPath(path).catch((e) => toastError(e, t("settings-opening-config")))}>
+            <FileCog /> {t("settings-open-config")}
           </Button>
-          <Button size="sm" disabled={!path || !data?.exists} onClick={() => path && revealItemInDir(path).catch((e) => toastError(e, "Showing config.toml"))}>
-            <FolderOpen /> Show in folder
+          <Button size="sm" disabled={!path || !data?.exists} onClick={() => path && revealItemInDir(path).catch((e) => toastError(e, t("settings-showing-config")))}>
+            <FolderOpen /> {t("settings-show-in-folder")}
           </Button>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t("settings-done")}
           </Button>
         </>
       }
     >
       {loadError && (
         <p role="alert" className="selectable pb-2 text-danger">
-          Couldn't read the settings: {loadError}
+          {t("settings-load-failed", { error: loadError })}
         </p>
       )}
       {data?.error && (
         <p role="alert" className="selectable mb-1 rounded-[5px] border border-danger/40 px-3 py-2 text-[12px] text-danger">
-          config.toml can't be used, so BeeZip uses the defaults until it's fixed. Changing a setting here fixes the file if it's still valid TOML.
+          {t("settings-config-broken")}
           <br />
           {data.error}
         </p>
@@ -207,54 +215,71 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </ul>
       )}
 
-      <Section title="Appearance">
-        <Setting label="Theme" hint="System follows Windows' light or dark mode." error={errors["desktop.theme"]}>
-          <Segmented label="Theme" value={theme} options={THEMES} onChange={pickTheme} />
+      <Section title={t("settings-appearance")}>
+        <Setting label={t("settings-theme")} hint={t("settings-theme-hint", { platform })} error={errors["desktop.theme"]}>
+          <Segmented label={t("settings-theme")} value={theme} options={THEMES.map((id) => ({ id, label: t(`theme-${id}`) }))} onChange={pickTheme} />
         </Setting>
+        {s && (
+          <Setting label={t("settings-language")} htmlFor="desktop-language" hint={t("settings-language-hint", { platform })} error={errors["desktop.language"]}>
+            <ChoiceSetting id="desktop-language" value={s.desktop.language} options={languages} onCommit={pickLanguage} />
+            {shown !== ENGLISH && shown !== PSEUDO && (
+              <p className="text-[12px] text-muted">
+                {t("settings-language-ai")}{" "}
+                <button
+                  type="button"
+                  className="text-amber underline-offset-2 hover:underline"
+                  onClick={() => void openUrl(TRANSLATIONS_URL).catch((e) => toastError(e))}
+                >
+                  {t("settings-language-correct")}
+                </button>
+              </p>
+            )}
+          </Setting>
+        )}
       </Section>
 
       {s && (
         <>
-          <Section title="Extracting">
-            <Setting label="A file is already there" htmlFor="extract-overwrite" error={errors["extract.overwrite"]}>
-              <ChoiceSetting id="extract-overwrite" value={s.extract.overwrite} options={OVERWRITE} onCommit={(v) => save("extract.overwrite", v)} />
+          <Section title={t("settings-extracting")}>
+            <Setting label={t("settings-extract-overwrite")} htmlFor="extract-overwrite" error={errors["extract.overwrite"]}>
+              <ChoiceSetting id="extract-overwrite" value={s.extract.overwrite} options={overwrite()} onCommit={(v) => save("extract.overwrite", v)} />
             </Setting>
-            <Setting label="Links" hint="Off, an archive's symbolic and hard links are skipped." error={errors["extract.links"]}>
-              <CheckSetting checked={s.extract.links} label="Create the links an archive holds" onCommit={(v) => save("extract.links", v)} />
+            <Setting label={t("settings-links")} hint={t("settings-links-hint")} error={errors["extract.links"]}>
+              <CheckSetting checked={s.extract.links} label={t("settings-links-check")} onCommit={(v) => save("extract.links", v)} />
             </Setting>
             {mark && (
-              <Setting label="Downloaded mark" htmlFor="extract-motw" hint={mark.hint} error={errors["extract.mark_of_the_web"]}>
+              <Setting label={t("settings-motw")} htmlFor="extract-motw" hint={mark.hint} error={errors["extract.mark_of_the_web"]}>
                 <ChoiceSetting id="extract-motw" value={s.extract.mark_of_the_web} options={mark.options} onCommit={(v) => save("extract.mark_of_the_web", v)} />
               </Setting>
             )}
             <Setting
-              label="Name encoding"
+              label={t("settings-names")}
               htmlFor="names-encoding"
-              hint="For names an archive stores as bytes: zips without the UTF-8 flag, and tars. Each tab can choose its own."
+              hint={t("settings-names-hint")}
               error={errors["names.encoding"]}
             >
               <ChoiceSetting id="names-encoding" value={s.names.encoding} options={NAME_ENCODINGS} onCommit={(v) => save("names.encoding", v)} />
             </Setting>
-            <Setting label="Threads" htmlFor="extract-threads" hint="For zips and xz. 0 is one per core; 1 uses one." error={errors["extract.threads"]}>
+            <Setting label={t("settings-threads")} htmlFor="extract-threads" hint={t("settings-extract-threads-hint")} error={errors["extract.threads"]}>
               <NumberSetting id="extract-threads" value={s.extract.threads} placeholder="0" onCommit={(v) => save("extract.threads", v)} />
             </Setting>
           </Section>
 
-          <Section title="Editing" description="Adding files to an archive, from the add dialog or beezip add.">
-            <Setting label="An entry is already there" htmlFor="edit-overwrite" error={errors["edit.overwrite"]}>
+          <Section title={t("settings-editing")} description={t("settings-editing-description")}>
+            <Setting label={t("settings-edit-overwrite")} htmlFor="edit-overwrite" error={errors["edit.overwrite"]}>
               <ChoiceSetting id="edit-overwrite" value={s.edit.overwrite} options={EDIT_OVERWRITE} onCommit={(v) => save("edit.overwrite", v)} />
             </Setting>
           </Section>
 
-          <Section title="Creating">
-            <Setting label="Threads" htmlFor="create-threads" hint="0 is one per core." error={errors["create.threads"]}>
+          <Section title={t("settings-creating")}>
+            <Setting label={t("settings-threads")} htmlFor="create-threads" hint={t("settings-create-threads-hint")} error={errors["create.threads"]}>
               <NumberSetting id="create-threads" value={s.create.threads} placeholder="0" onCommit={(v) => save("create.threads", v)} />
             </Setting>
             {recovery !== undefined && (
               <Setting
-                label="Recovery data"
+                label={t("settings-recovery")}
                 htmlFor="bhive-recovery"
-                hint="For new .bhive archives, from New archive and the command line: lets Repair rebuild damaged parts byte for byte."
+                hint={t("settings-recovery-hint")}
                 error={errors["bhive.recovery_data"]}
               >
                 <ChoiceSetting
@@ -266,9 +291,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               </Setting>
             )}
             <Setting
-              label="Single-file codec"
+              label={t("settings-codec")}
               htmlFor="stream-codec"
-              hint="What beezip compress uses when no codec is given."
+              hint={t("settings-codec-hint")}
               error={errors["stream.codec"]}
             >
               <ChoiceSetting
@@ -282,8 +307,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           {levels.length > 0 && (
             <Section
-              title="Compression levels"
-              description={`The level BeeZip compresses at when you don't choose one, as from ${platform === "windows" ? "Explorer's menu or " : ""}the command line. New archive and Add files start at it too. Lower is faster; higher makes smaller files. Until you move a slider, each format keeps its own default.`}
+              title={t("settings-levels")}
+              description={t("settings-levels-description", { platform })}
             >
               {levels.map((l) => (
                 <LevelSetting
@@ -302,22 +327,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </Section>
           )}
 
-          <Section title="Limits" description="What stops zip bombs and runaway archives. Empty puts a limit back to its default.">
-            <Setting label="Expansion" htmlFor="limits-ratio" hint="The most an archive may grow: unpacked size over packed size." error={errors["limits.max_ratio"]}>
+          <Section title={t("settings-limits")} description={t("settings-limits-description")}>
+            <Setting label={t("settings-expansion")} htmlFor="limits-ratio" hint={t("settings-expansion-hint")} error={errors["limits.max_ratio"]}>
               <NumberSetting id="limits-ratio" min={1} value={s.limits.max_ratio} onCommit={(v) => save("limits.max_ratio", v)} />
             </Setting>
-            <Setting label="Entries" htmlFor="limits-entries" hint="The most entries an archive may hold." error={errors["limits.max_entries"]}>
+            <Setting label={t("settings-entries")} htmlFor="limits-entries" hint={t("settings-entries-hint")} error={errors["limits.max_entries"]}>
               <NumberSetting id="limits-entries" min={1} value={s.limits.max_entries} onCommit={(v) => save("limits.max_entries", v)} />
             </Setting>
-            <Setting label="Decoder memory" htmlFor="limits-memory" hint="In MiB, for each decoder." error={errors["limits.decoder_memory_mib"]}>
+            <Setting label={t("settings-memory")} htmlFor="limits-memory" hint={t("settings-memory-hint")} error={errors["limits.decoder_memory_mib"]}>
               <NumberSetting id="limits-memory" min={1} value={s.limits.decoder_memory_mib} onCommit={(v) => save("limits.decoder_memory_mib", v)} />
             </Setting>
-            <Setting label="Total size" htmlFor="limits-total" hint="The most one job may unpack, in bytes." error={errors["limits.max_total_bytes"]}>
+            <Setting label={t("settings-total")} htmlFor="limits-total" hint={t("settings-total-hint")} error={errors["limits.max_total_bytes"]}>
               <NumberSetting
                 id="limits-total"
                 min={1}
                 value={s.limits.max_total_bytes}
-                placeholder="Unlimited"
+                placeholder={t("settings-unlimited")}
                 onCommit={(v) => save("limits.max_total_bytes", v)}
               />
             </Setting>
@@ -326,11 +351,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <KeysSettings />
 
           {platform === "windows" && (
-            <Section title="Job windows" description="Explorer's menu opens one for each click: Extract here, Test archive, Add to…">
-              <Setting label="When it's done" error={errors["jobs.close_when_done"]}>
+            <Section title={t("settings-job-windows")} description={t("settings-job-windows-description")}>
+              <Setting label={t("settings-when-done")} error={errors["jobs.close_when_done"]}>
                 <CheckSetting
                   checked={s.jobs.close_when_done}
-                  label="Close the window after a success where nothing was skipped or renamed"
+                  label={t("settings-close-when-done")}
                   onCommit={(v) => save("jobs.close_when_done", v)}
                 />
               </Setting>
@@ -339,15 +364,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           {store ? (
             <Section
-              title="Microsoft Store"
-              description={`The Microsoft Store keeps this copy of BeeZip up to date.${
-                path?.includes("\\LocalCache\\") ? " These settings are in the Store package's own folder, which Windows removes when BeeZip is uninstalled." : ""
-              }`}
+              title={t("settings-store")}
+              description={`${t("settings-store-description")}${path?.includes("\\LocalCache\\") ? ` ${t("settings-store-local-cache")}` : ""}`}
             />
           ) : (
-            <Section title="Updates" description="BeeZip asks GitHub for its newest release. An update is downloaded and installed only when you click it.">
-              <Setting label="Look for updates" error={errors["updates.check"]}>
-                <CheckSetting checked={s.updates.check} label="When BeeZip starts, at most once a day" onCommit={(v) => save("updates.check", v)} />
+            <Section title={t("settings-updates")} description={t("settings-updates-description")}>
+              <Setting label={t("settings-look-for-updates")} error={errors["updates.check"]}>
+                <CheckSetting checked={s.updates.check} label={t("settings-updates-check")} onCommit={(v) => save("updates.check", v)} />
               </Setting>
             </Section>
           )}
@@ -356,12 +379,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           {platform === "windows" && <ExplorerSettings shell={s.shell} errors={errors} save={save} />}
 
-          <Section title="MCP server" description="For beezip mcp, which AI assistants use. Its --root and --read-only flags win over these.">
-            <Setting label="May write under" htmlFor="mcp-roots" hint="One folder per line. With none, assistants can read archives but write nothing." error={errors["mcp.roots"]}>
+          <Section title={t("settings-mcp")} description={t("settings-mcp-description")}>
+            <Setting label={t("settings-mcp-roots")} htmlFor="mcp-roots" hint={t("settings-mcp-roots-hint")} error={errors["mcp.roots"]}>
               <PathsSetting id="mcp-roots" value={s.mcp.roots} onCommit={(v) => save("mcp.roots", v.length > 0 ? v : null)} />
             </Setting>
-            <Setting label="Read only" error={errors["mcp.read_only"]}>
-              <CheckSetting checked={s.mcp.read_only} label="Offer only the commands that don't write" onCommit={(v) => save("mcp.read_only", v)} />
+            <Setting label={t("settings-read-only")} error={errors["mcp.read_only"]}>
+              <CheckSetting checked={s.mcp.read_only} label={t("settings-read-only-check")} onCommit={(v) => save("mcp.read_only", v)} />
             </Setting>
           </Section>
         </>
