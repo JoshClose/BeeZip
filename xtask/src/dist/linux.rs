@@ -10,7 +10,10 @@
 //!    `CARGO_TARGET_DIR=target/dist`.
 //! 4. With `TAURI_SIGNING_PRIVATE_KEY`, Tauri signs each bundle for the updater (`<bundle>.sig`),
 //!    and `latest.json` goes beside them in `target/dist/<profile>/bundle/`, under the updater's
-//!    keys for each kind of bundle ([`BUNDLES`]).
+//!    keys for each kind of bundle ([`bundles`]).
+//!
+//! The bundles are for the machine `dist` runs on, x86_64 or aarch64 (docs/M20.md §3.1), and
+//! named as Tauri names them for it ([`Arch`]): `beezip_<V>_amd64.deb` or `beezip_<V>_arm64.deb`.
 //!
 //! The package is `beezip` (`productName`: Tauri names the deb and rpm packages
 //! kebab-case(productName), which would be `bee-zip`); the window's title and the desktop entry's
@@ -146,18 +149,69 @@ const TEXT: [(&str, &str, &str); 3] = [
 /// The package's name, and its folder under `/usr/share/doc`.
 const PACKAGE: &str = "beezip";
 
-/// The bundles Tauri builds, under `target/dist/<profile>/bundle/`, and the updater's key for
-/// each (tauri-plugin-updater 2.14.1 looks for `linux-x86_64-<bundle type>`, then
-/// `linux-x86_64`). The generic key is left out: a binary whose bundle type Tauri couldn't patch
-/// in would take the AppImage, and the plugin installs that over the running executable.
-pub const BUNDLES: &[(&str, &str)] = &[
-    ("linux-x86_64-deb", "deb/{name}_{version}_amd64.deb"),
-    ("linux-x86_64-rpm", "rpm/{name}-{version}-1.x86_64.rpm"),
-    (
-        "linux-x86_64-appimage",
-        "appimage/{name}_{version}_amd64.AppImage",
-    ),
-];
+/// A machine's architecture as each of Tauri's bundles names it (tauri-bundler 2.10.4's
+/// `debian.rs`, `rpm.rs` and `linuxdeploy.rs`) and as the updater does (tauri-plugin-updater
+/// 2.14.1's `updater_arch`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Arch {
+    /// In the updater's keys, `linux-<arch>-<bundle type>`.
+    updater: &'static str,
+    deb: &'static str,
+    rpm: &'static str,
+    appimage: &'static str,
+}
+
+impl Arch {
+    /// The machine `dist` runs on, which Tauri builds for.
+    fn this() -> anyhow::Result<Self> {
+        Self::of(std::env::consts::ARCH)
+    }
+
+    /// Rust's name for an architecture (`std::env::consts::ARCH`).
+    fn of(arch: &str) -> anyhow::Result<Self> {
+        Ok(match arch {
+            "x86_64" => Self {
+                updater: "x86_64",
+                deb: "amd64",
+                rpm: "x86_64",
+                appimage: "amd64",
+            },
+            "aarch64" => Self {
+                updater: "aarch64",
+                deb: "arm64",
+                rpm: "aarch64",
+                appimage: "aarch64",
+            },
+            other => bail!("BeeZip's Linux bundles are for x86_64 and aarch64, not {other}"),
+        })
+    }
+}
+
+/// The bundles Tauri builds for `arch`, under `bundle` (`target/dist/<profile>/bundle/`), each
+/// with its key in `latest.json`: tauri-plugin-updater 2.14.1 looks for
+/// `linux-<arch>-<bundle type>`, then `linux-<arch>`. The generic key is left out: a binary whose
+/// bundle type Tauri couldn't patch in would take the AppImage, and the plugin installs that over
+/// the running executable.
+fn bundles(bundle: &Path, version: &str, arch: Arch) -> Vec<(String, PathBuf)> {
+    let key = |kind: &str| format!("linux-{}-{kind}", arch.updater);
+    vec![
+        (
+            key("deb"),
+            bundle.join(format!("deb/{PACKAGE}_{version}_{}.deb", arch.deb)),
+        ),
+        (
+            key("rpm"),
+            bundle.join(format!("rpm/{PACKAGE}-{version}-1.{}.rpm", arch.rpm)),
+        ),
+        (
+            key("appimage"),
+            bundle.join(format!(
+                "appimage/{PACKAGE}_{version}_{}.AppImage",
+                arch.appimage
+            )),
+        ),
+    ]
+}
 
 /// The Linux associations: [`super::associations`] without [`LEFT_OUT`], each with its MIME
 /// type. Refused if one has none, before a build of several minutes.
@@ -363,21 +417,9 @@ fn stage(root: &Path, dir: &Path, cli: PathBuf, associations: &[Value]) -> anyho
     })
 }
 
-/// The bundles of `version`, under `bundle`, with their updater keys.
-fn bundles(bundle: &Path, version: &str) -> Vec<(&'static str, PathBuf)> {
-    BUNDLES
-        .iter()
-        .map(|(key, path)| {
-            let path = path
-                .replace("{name}", PACKAGE)
-                .replace("{version}", version);
-            (*key, bundle.join(path))
-        })
-        .collect()
-}
-
 pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
     let profile = profile(debug);
+    let arch = Arch::this()?;
     let associations = associations()?;
 
     println!("building the CLI ({profile})");
@@ -396,7 +438,7 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
     write_overlay(&config, &config_path)?;
 
     let bundle = dir.join(profile).join("bundle");
-    let bundles = bundles(&bundle, version);
+    let bundles = bundles(&bundle, version, arch);
     // A signature or update manifest from an earlier build would describe other bundles.
     let mut stale: Vec<PathBuf> = bundles
         .iter()
@@ -630,9 +672,44 @@ mod tests {
         let list = config["bundle"]["fileAssociations"].as_array().unwrap();
         assert_eq!(list.len(), count);
         assert!(list.iter().all(|a| a["mimeType"].is_string()));
+    }
+
+    /// Each bundle under the name Tauri gives it on x86_64 and on aarch64 (docs/M20.md §3.1),
+    /// and the key the updater there looks for.
+    #[test]
+    fn the_bundles_are_named_for_the_machine() {
+        let b = Path::new("b");
+        let named = |arch| bundles(b, "1.2.3", Arch::of(arch).unwrap());
         assert_eq!(
-            bundles(Path::new("b"), "1.2.3")[2].1,
-            Path::new("b").join("appimage/beezip_1.2.3_amd64.AppImage")
+            named("x86_64"),
+            [
+                ("linux-x86_64-deb", "deb/beezip_1.2.3_amd64.deb"),
+                ("linux-x86_64-rpm", "rpm/beezip-1.2.3-1.x86_64.rpm"),
+                (
+                    "linux-x86_64-appimage",
+                    "appimage/beezip_1.2.3_amd64.AppImage"
+                ),
+            ]
+            .map(|(key, path)| (key.to_owned(), b.join(path)))
+        );
+        assert_eq!(
+            named("aarch64"),
+            [
+                ("linux-aarch64-deb", "deb/beezip_1.2.3_arm64.deb"),
+                ("linux-aarch64-rpm", "rpm/beezip-1.2.3-1.aarch64.rpm"),
+                (
+                    "linux-aarch64-appimage",
+                    "appimage/beezip_1.2.3_aarch64.AppImage"
+                ),
+            ]
+            .map(|(key, path)| (key.to_owned(), b.join(path)))
+        );
+        assert!(Arch::of("riscv64").is_err());
+        assert!(Arch::of("x86").is_err());
+        // The machines the tests run on, x64 and ARM64, are both.
+        assert_eq!(
+            Arch::this().unwrap(),
+            Arch::of(std::env::consts::ARCH).unwrap()
         );
     }
 

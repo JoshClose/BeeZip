@@ -3,9 +3,10 @@
 #
 #   bash .github/scripts/linux-bundle.sh <step> [debug|release]     (the profile defaults to debug)
 #
-#   check    what's in the deb, the rpm and the AppImage: the package's name and dependencies,
-#            the CLI, the desktop entry (desktop-file-validate, `%F`), the MIME package
-#            (update-mime-database takes it), the notices, the files' modes;
+#   check    what's in the deb, the rpm and the AppImage, built for this machine (x86_64 or
+#            aarch64): the package's name, architecture and dependencies, the CLI, the desktop
+#            entry (desktop-file-validate, `%F`), the MIME package (update-mime-database takes
+#            it), the notices, the files' modes;
 #   install  `apt-get install` of the deb; `beezip --version`; the MIME database types BeeZip's
 #            files as its desktop entry expects (gio, through xdg-mime), and the desktop database
 #            offers BeeZip for every type it claims;
@@ -25,6 +26,15 @@ profile=${2:-debug}
 bundle=$root/target/dist/$profile/bundle
 sudo=sudo
 [ "$(id -u)" = 0 ] && sudo=
+
+# The bundles are for this machine (docs/M20.md §3.1): its architecture as the deb, the rpm and
+# the AppImage name it (Tauri's names, xtask/src/dist/linux.rs), and as `file` describes its
+# programs.
+case "$(uname -m)" in
+  x86_64) deb_arch=amd64 rpm_arch=x86_64 app_arch=amd64 elf_arch=x86-64 ;;
+  aarch64) deb_arch=arm64 rpm_arch=aarch64 app_arch=aarch64 elf_arch="ARM aarch64" ;;
+  *) fail "BeeZip's Linux bundles are for x86_64 and aarch64, not $(uname -m)" ;;
+esac
 
 # The one bundle matching a pattern, into $found.
 one() {
@@ -58,14 +68,15 @@ has_files() {
 
 check() {
   local deb rpm app x
-  one 'deb/beezip_*_amd64.deb'; deb=$found
-  one 'rpm/beezip-*.x86_64.rpm'; rpm=$found
-  one 'appimage/beezip_*_amd64.AppImage'; app=$found
+  one "deb/beezip_*_$deb_arch.deb"; deb=$found
+  one "rpm/beezip-*.$rpm_arch.rpm"; rpm=$found
+  one "appimage/beezip_*_$app_arch.AppImage"; app=$found
   for f in "$deb" "$rpm" "$app"; do echo "$f: $(stat -c %s "$f") bytes"; done
 
   echo "== the deb"
   dpkg-deb -f "$deb"
   [ "$(dpkg-deb -f "$deb" Package)" = beezip ] || fail "the deb's package isn't beezip"
+  [ "$(dpkg-deb -f "$deb" Architecture)" = "$deb_arch" ] || fail "the deb isn't for $deb_arch"
   local depends
   depends=$(dpkg-deb -f "$deb" Depends)
   for d in libwebkit2gtk-4.1-0 libgtk-3-0; do
@@ -76,6 +87,9 @@ check() {
 
   x=$(mktemp -d)
   dpkg-deb -x "$deb" "$x"
+  for f in beezip-desktop beezip; do
+    file "$x/usr/bin/$f" | grep -qF ", $elf_arch," || fail "the deb's $f isn't for $elf_arch: $(file "$x/usr/bin/$f")"
+  done
   local desktop=$x/usr/share/applications/beezip.desktop types
   echo "== its desktop entry"
   cat "$desktop"
@@ -102,6 +116,7 @@ check() {
   echo "== the rpm"
   rpm -qpi "$rpm"
   [ "$(rpm -qp --qf '%{NAME}' "$rpm")" = beezip ] || fail "the rpm's package isn't beezip"
+  [ "$(rpm -qp --qf '%{ARCH}' "$rpm")" = "$rpm_arch" ] || fail "the rpm isn't for $rpm_arch"
   echo "requires:"; rpm -qpR "$rpm"
   rpm -qp --recommends "$rpm" | grep -q 'libwim.so.15' || fail "the rpm doesn't recommend wimlib's library"
   local rpmlist
@@ -114,7 +129,7 @@ check() {
 
   echo "== the AppImage"
   [ -x "$app" ] || fail "the AppImage isn't executable"
-  file "$app" | grep -q 'ELF 64-bit' || fail "the AppImage isn't an ELF executable: $(file "$app")"
+  file "$app" | grep -q "ELF 64-bit.*, $elf_arch," || fail "the AppImage isn't an ELF executable for $elf_arch: $(file "$app")"
   (cd "$x" && "$app" --appimage-extract > /dev/null) || fail "the AppImage doesn't extract"
   for f in usr/bin/beezip-desktop usr/bin/beezip usr/share/applications/beezip.desktop \
     usr/share/mime/packages/beezip.xml usr/share/doc/beezip/THIRD_PARTY_NOTICES.md; do
@@ -152,7 +167,7 @@ TYPES=(
 
 install() {
   local deb
-  one 'deb/beezip_*_amd64.deb'; deb=$found
+  one "deb/beezip_*_$deb_arch.deb"; deb=$found
   $sudo apt-get install -y -q "$deb"
   dpkg-query -W -f '${Package} ${Version} ${Status}\n' beezip
   [ "$(command -v beezip)" = /usr/bin/beezip ] || fail "beezip isn't /usr/bin/beezip"
