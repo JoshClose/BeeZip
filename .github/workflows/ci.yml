@@ -287,60 +287,6 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File .github/scripts/x64-on-arm.ps1 (Get-ChildItem setup -Filter '*_x64-setup.exe').FullName
 
-  # TEMPORARY, removed before merging: the release's cross build (docs/M20.md §3.1), `xtask dist
-  # --target aarch64-pc-windows-msvc` on x64, and each output's PE machine.
-  windows-arm64-cross:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    defaults: { run: { shell: bash } }
-    steps:
-      - uses: actions/checkout@v7
-      - name: Rust from rust-toolchain.toml alone, with the ARM64 target
-        run: |
-          rustup toolchain install
-          rustup default "$(sed -n '/^channel = /{s/^channel = "//;s/"$//;p;}' rust-toolchain.toml)"
-          rustup target add aarch64-pc-windows-msvc
-      - uses: pnpm/action-setup@v6
-        with: { package_json_file: apps/desktop/package.json }
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/pnpm-lock.yaml }
-      - name: pnpm install
-        working-directory: apps/desktop
-        run: pnpm install --frozen-lockfile
-      - name: A throwaway certificate
-        shell: pwsh
-        run: |
-          cargo xtask dev-cert
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Tauri's NSIS
-        run: pwsh -NoProfile -File .github/scripts/tauri-nsis.ps1
-      - name: The ARM64 installer, portable zip and Store package, cross-compiled and signed
-        run: cargo xtask dist --debug --sign-dev --target aarch64-pc-windows-msvc
-      - name: What it made, and each program's machine
-        shell: pwsh
-        run: |
-          $out = 'target/dist/aarch64-pc-windows-msvc/debug'
-          Get-ChildItem "$out/bundle" -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](layout|work)[\\/]' } | ForEach-Object { "{0} {1}" -f $_.FullName, $_.Length }
-          Get-ChildItem "$out/nsis" -Directory | ForEach-Object FullName
-          $bad = 0
-          $programs = @(Get-Item "$out/BeeZip.exe") + @(Get-ChildItem target/dist-cli/aarch64-pc-windows-msvc/debug -File | Where-Object { $_.Name -in 'beezip.exe', 'beezip_shell.dll', 'beezip_preview.dll' })
-          if ($programs.Count -ne 4) { "only $($programs.Count) of the 4 programs"; $bad++ }
-          foreach ($f in $programs) {
-            $b = [IO.File]::ReadAllBytes($f.FullName); $m = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b, 0x3c) + 4)
-            "{0}: machine 0x{1:X4}" -f $f.FullName, $m
-            if ($m -ne 0xAA64) { $bad++ }
-          }
-          foreach ($want in "$out/bundle/nsis/BeeZip_*_arm64-setup.exe", "$out/bundle/portable/BeeZip_*_arm64-portable.zip", "$out/bundle/store/BeeZip_*_arm64.msix", "$out/nsis/arm64") {
-            if (-not (Get-Item $want -ErrorAction SilentlyContinue)) { "missing: $want"; $bad++ }
-          }
-          if ($bad) { exit 1 }
-      - name: Every program in the cross-built installer is signed
-        run: pwsh -NoProfile -File .github/scripts/signed-setup.ps1 target/dist/aarch64-pc-windows-msvc/debug/bundle/nsis/*_arm64-setup.exe -Subject 'CN=BeeZip Dev'
-      - name: The cross-built portable zip and Store package (their programs can't run on x64)
-        run: |
-          pwsh -NoProfile -File .github/scripts/portable.ps1 target/dist/aarch64-pc-windows-msvc/debug/bundle/portable/*_arm64-portable.zip -Subject 'CN=BeeZip Dev'
-          pwsh -NoProfile -File .github/scripts/store-package.ps1 target/dist/aarch64-pc-windows-msvc/debug/bundle/store/*_arm64.msix target/dist/aarch64-pc-windows-msvc/debug/bundle/portable/*_arm64-portable.zip
-
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
