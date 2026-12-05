@@ -9,7 +9,7 @@ use beezip_core::preview::{PreviewOptions, Summary};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
-use crate::strings;
+use crate::strings::{self, Label, label};
 use crate::tree::Tree;
 
 /// At most this many lines of a comment show.
@@ -20,7 +20,7 @@ pub struct Prepared {
     /// `ZIP archive`, `tar archive, Zstandard`.
     pub type_line: String,
     /// Label and value; a comment's later lines have an empty label.
-    pub rows: Vec<(&'static str, String)>,
+    pub rows: Vec<(String, String)>,
     /// Paragraphs under the rows: the time limit, encrypted names, an empty archive.
     pub notes: Vec<String>,
     pub tree: Tree,
@@ -40,40 +40,44 @@ fn describe(s: &Summary, tree: Tree, opts: &PreviewOptions) -> Prepared {
     let listed = !s.names_encrypted && (s.complete || tree.rows() > 0);
     if listed {
         rows.push((
-            strings::CONTENTS,
+            label(Label::Contents),
             strings::contents(tree.files, tree.folders, tree.links, s.complete),
         ));
         if let Some(size) = tree.size {
-            rows.push((strings::SIZE, strings::size(size)));
+            rows.push((label(Label::Size), strings::size(size)));
         }
     }
     let unpacked = tree.size.filter(|_| s.complete && listed);
     rows.push((
-        strings::PACKED,
+        label(Label::Packed),
         strings::packed(s.packed, unpacked, s.volumes),
     ));
     if !s.methods.is_empty() {
-        rows.push((strings::METHOD, strings::method(&s.methods, s.solid)));
+        rows.push((label(Label::Method), strings::method(&s.methods, s.solid)));
     }
     if !s.names_encrypted
         && let Some(e) = strings::encrypted(s.encryption)
     {
-        rows.push((strings::ENCRYPTED, e.to_owned()));
+        rows.push((label(Label::Encrypted), e));
     }
     if let Some(v) = &s.versions {
         let latest = v.latest.and_then(local_time);
         rows.push((
-            strings::VERSIONS,
+            label(Label::Versions),
             strings::versions(v.count, latest.as_deref()),
         ));
     }
     if s.signed {
-        rows.push((strings::SIGNED, strings::SIGNED_YES.to_owned()));
+        rows.push((label(Label::Signed), strings::signed_yes()));
     }
     if let Some(comment) = &s.comment {
         let lines: Vec<&str> = comment.lines().collect();
         for (i, line) in lines.iter().take(COMMENT_LINES).enumerate() {
-            let label = if i == 0 { strings::COMMENT } else { "" };
+            let label = if i == 0 {
+                label(Label::Comment)
+            } else {
+                String::new()
+            };
             let mut line = (*line).to_owned();
             if i + 1 == COMMENT_LINES && lines.len() > COMMENT_LINES {
                 line.push('…');
@@ -82,11 +86,11 @@ fn describe(s: &Summary, tree: Tree, opts: &PreviewOptions) -> Prepared {
         }
     }
     if s.names_encrypted || s.encryption == Encryption::All && tree.rows() == 0 {
-        notes.push(strings::NAMES_ENCRYPTED.to_owned());
+        notes.push(strings::names_encrypted());
     } else if !s.complete {
         notes.push(strings::stopped(limit_seconds(!s.codecs.is_empty(), opts)));
     } else if tree.rows() == 0 {
-        notes.push(strings::EMPTY.to_owned());
+        notes.push(strings::empty());
     }
     Prepared {
         type_line: strings::type_line(s.format, &s.codecs),
@@ -211,9 +215,9 @@ mod tests {
         s.encryption = Encryption::All;
         s.comment = None;
         let p = prepare(s, &PreviewOptions::default());
-        assert!(!p.rows.iter().any(|(l, _)| *l == strings::CONTENTS));
-        assert!(!p.rows.iter().any(|(l, _)| *l == strings::ENCRYPTED));
-        assert_eq!(p.notes, [strings::NAMES_ENCRYPTED]);
+        assert!(!p.rows.iter().any(|(l, _)| *l == label(Label::Contents)));
+        assert!(!p.rows.iter().any(|(l, _)| *l == label(Label::Encrypted)));
+        assert_eq!(p.notes, [strings::names_encrypted()]);
         assert_eq!(p.tree.rows(), 0);
     }
 }

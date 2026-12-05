@@ -126,8 +126,9 @@ impl IInitializeWithItem_Impl for Handler_Impl {
     fn Initialize(&self, psi: Ref<IShellItem>, _mode: u32) -> Result<()> {
         guard(|| {
             let item = Item::from_shell(psi.ok()?);
-            // One registry read, here; the installer's class is switched off by removing it.
+            // The registry is read here; the installer's class is switched off by removing it.
             let off = self.class == Class::Store && !settings::preview_on();
+            strings::set_language(settings::language());
             let mut s = self.state.borrow_mut();
             s.item = Some(item);
             s.off = off;
@@ -187,13 +188,13 @@ impl IPreviewHandler_Impl for Handler_Impl {
             if parent.is_invalid() {
                 return Err(E_UNEXPECTED.into());
             }
-            let line = |s: &str| (Content::Message(s.to_owned()), None);
+            let line = |s: String| (Content::Message(s), None);
             let (content, path) = if off {
-                line(strings::TURNED_OFF)
+                line(strings::turned_off())
             } else {
                 match &item.path {
-                    None => line(strings::NO_PATH),
-                    Some(p) if item::online_only(p) => line(strings::ONLINE_ONLY),
+                    None => line(strings::no_path()),
+                    Some(p) if item::online_only(p) => line(strings::online_only()),
                     Some(p) => (Content::Loading, Some(p.clone())),
                 }
             };
@@ -207,7 +208,7 @@ impl IPreviewHandler_Impl for Handler_Impl {
             if let (Some(path), Some(job)) = (path, job)
                 && worker::start(path, hwnd, job).is_err()
             {
-                pane::show_line(hwnd, strings::cant_read(strings::INTERNAL));
+                pane::show_line(hwnd, strings::cant_read(&strings::internal()));
             }
             Ok(())
         })

@@ -248,3 +248,21 @@ menu-item-add-bhive = Add to "a.bhive"
 menu-item-add-7z = Add to "a.7z"
 menu-item-add-tar-zst = Add to "a.tar.zst"
 menu-item-compress-to = Compress to…
+
+## What the app's own process says, outside its pages: a message box, and the updater's
+## answers, which the app shows.
+
+# A password whose key takes a lot of memory to work out. { $need } and { $total } are numbers
+# of GiB, already written as your language writes numbers.
+memory-question = Opening this archive with its password needs { $need } GiB of memory, more than half of this computer's { $total } GiB. Other programs may slow down until it's done.
+memory-question-ask = Use that much memory?
+memory-use = Use it
+memory-dont = Don't open it
+update-store = The Microsoft Store keeps this copy of BeeZip up to date.
+update-not-built = This build of BeeZip doesn't look for updates.
+update-off = Looking for updates is off in Settings.
+update-portable = A portable copy of BeeZip doesn't install updates: download the new version from the banner.
+update-none = There's no update to install: check for updates first.
+# { $error } is the updater's own message, in English.
+update-download-failed = The update to { $version } couldn't be downloaded: { $error }
+update-install-failed = The update to { $version } couldn't be installed: { $error }

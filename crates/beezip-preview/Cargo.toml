@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 # Windows' preview host loads it, never Explorer (docs/M16.md §3). It carries BeeZip's readers.
 [target.'cfg(windows)'.dependencies]
 beezip-core.workspace = true
+beezip-i18n.workspace = true
 beezip-menu.workspace = true
 windows-core.workspace = true
 windows = { workspace = true, features = [

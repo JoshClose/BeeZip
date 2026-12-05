@@ -218,7 +218,7 @@ impl IExplorerCommand_Impl for Root_Impl {
                     .filter(|i| !self.settings.hidden.contains(i))
                     .map(|item| Entry {
                         item,
-                        title: beezip_menu::title(item, &[]),
+                        title: beezip_menu::title(item, &[], self.settings.language),
                         separator_before: false,
                     })
                     .collect()
@@ -301,7 +301,9 @@ impl IExplorerCommand_Impl for ItemCommand_Impl {
         guard("Item.GetTitle", || {
             let title = match (array.as_ref(), &self.entry) {
                 (None, Some(entry)) => entry.title.clone(),
-                (array, _) => beezip_menu::title(self.item, &self.selected(array)?),
+                (array, _) => {
+                    beezip_menu::title(self.item, &self.selected(array)?, self.settings.language)
+                }
             };
             log::line(|| {
                 format!(

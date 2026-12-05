@@ -173,7 +173,12 @@ fn turn() -> Turn {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     let _ = CURRENT_USER.remove_tree(&dll().key);
-    CURRENT_USER.create(&dll().key).unwrap();
+    // English, whatever this machine's display language (docs/M19.md §4).
+    CURRENT_USER
+        .create(&dll().key)
+        .unwrap()
+        .set_string("Language", "en")
+        .unwrap();
     Turn(guard)
 }
 

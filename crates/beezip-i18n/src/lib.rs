@@ -2,14 +2,19 @@
 //!
 //! The text is in `locales/<tag>/`, in Fluent's format, English (`en`) the source:
 //! - `app.ftl`: the app's windows, which its page reads itself; and the app's Rust side.
-//! - `shell.ftl`: Explorer's menu and the preview pane.
-//! - `setup.ftl`: the installer, the packages and the names of file types.
+//! - `shell.ftl`: Explorer's menu, the preview pane, and the names of file types, which
+//!   Explorer's Type column and the packages show too.
+//! - `setup.ftl`: the installer and the packages.
 //!
 //! Each binary embeds the files it reads ([`Domain`]). A phrase a language lacks shows in English.
 
+mod number;
 mod system;
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue, concurrent::FluentBundle};
 use unic_langid::LanguageIdentifier;
@@ -174,12 +179,31 @@ macro_rules! number_arg {
 }
 number_arg!(u8, u16, u32, u64, usize, i32, i64, f64);
 
+/// The text of `language` for `domain`, made once per process and shared: Explorer asks for the
+/// menu on every right-click.
+pub fn shared(language: &str, domain: Domain) -> Arc<Strings> {
+    type Made = Vec<(String, Domain, Arc<Strings>)>;
+    static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+    let mut made = MADE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, _, s)) = made.iter().find(|(l, d, _)| l == language && *d == domain) {
+        return Arc::clone(s);
+    }
+    let strings = Arc::new(Strings::new(language, domain));
+    made.push((language.to_owned(), domain, Arc::clone(&strings)));
+    strings
+}
+
 /// One language's text for a [`Domain`], with English behind it.
 pub struct Strings {
     language: &'static str,
     /// The language's, then English's.
     bundles: Vec<FluentBundle<FluentResource>>,
     pseudo: bool,
+    /// How the language writes numbers (`number.rs`).
+    style: usize,
 }
 
 impl std::fmt::Debug for Strings {
@@ -202,27 +226,42 @@ impl Strings {
         let chosen = files
             .iter()
             .find(|(t, _)| !pseudo && *t == language && *t != ENGLISH);
+        let shown = if pseudo {
+            PSEUDO
+        } else {
+            chosen.map_or(ENGLISH, |(t, _)| *t)
+        };
+        // English behind a language writes its numbers as that language does.
+        let style = number::style_of(shown);
         let mut bundles = Vec::new();
         if let Some((tag, text)) = chosen {
-            bundles.extend(bundle(tag, text, false));
+            bundles.extend(bundle(tag, text, false, style));
         }
         if let Some(text) = file(ENGLISH) {
-            bundles.extend(bundle(ENGLISH, text, pseudo));
+            bundles.extend(bundle(ENGLISH, text, pseudo, style));
         }
         Self {
-            language: if pseudo {
-                PSEUDO
-            } else {
-                chosen.map_or(ENGLISH, |(t, _)| *t)
-            },
+            language: shown,
             bundles,
             pseudo,
+            style,
         }
+    }
+
+    /// `value` as the language writes it, with exactly `fraction_digits` digits after the
+    /// separator: `1,234.5`, `1.234,5`.
+    pub fn number(&self, value: f64, fraction_digits: usize) -> String {
+        number::write(self.style, value, fraction_digits, fraction_digits, true)
     }
 
     /// The language shown.
     pub fn language(&self) -> &'static str {
         self.language
+    }
+
+    /// Whether the language, or English behind it, has the phrase `id`.
+    pub fn has(&self, id: &str) -> bool {
+        self.bundles.iter().any(|b| b.has_message(id))
     }
 
     /// The phrase `id`, which takes no values.
@@ -255,11 +294,17 @@ impl Strings {
     }
 }
 
-fn bundle(tag: &str, text: &'static str, pseudo: bool) -> Option<FluentBundle<FluentResource>> {
+fn bundle(
+    tag: &str,
+    text: &'static str,
+    pseudo: bool,
+    style: usize,
+) -> Option<FluentBundle<FluentResource>> {
     let lang: LanguageIdentifier = tag.parse().ok()?;
     let mut b = FluentBundle::new_concurrent(vec![lang]);
     // Left to right only, for now (docs/M19.md §8, decision 12): no isolation marks around values.
     b.set_use_isolating(false);
+    b.set_formatter(Some(number::formatter_for(style)));
     if pseudo {
         b.set_transform(Some(pseudo_text));
     }
@@ -357,6 +402,15 @@ mod tests {
         assert_eq!(de.format("hello", &[("name", "Ana".into())]), "Hallo, Ana.");
         assert_eq!(de.get("only-english"), "Only in English");
         assert_eq!(de.get("nowhere"), "nowhere");
+        // English's phrase, behind German, writes the number as German does.
+        assert_eq!(
+            de.format("files", &[("count", 1_234_567u32.into())]),
+            "1.234.567 files"
+        );
+        assert_eq!(de.number(36.45, 1), "36,5");
+        let en = Strings::from_files("en", FILES);
+        assert_eq!(en.format("files", &[("count", 1.into())]), "1 file");
+        assert_eq!(en.format("files", &[("count", 2500.into())]), "2,500 files");
         let en = Strings::from_files("en", FILES);
         assert_eq!(en.format("files", &[("count", 1u64.into())]), "1 file");
         assert_eq!(en.format("files", &[("count", 3u64.into())]), "3 files");

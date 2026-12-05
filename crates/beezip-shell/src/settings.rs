@@ -30,6 +30,9 @@ pub struct Settings {
     /// Where archives are open as folders, for "Close" (docs/M18.md §4): not from the key, but
     /// from [`open_roots`], which the class factory calls for the copy it serves.
     pub open_roots: Vec<String>,
+    /// `Language`, `[desktop] language` (docs/M19.md §4), resolved as the app resolves it: the
+    /// system's display language when it is absent or `system`.
+    pub language: &'static str,
 }
 
 impl Settings {
@@ -37,6 +40,7 @@ impl Settings {
         beezip_menu::Settings {
             hidden: self.hidden.clone(),
             open_roots: self.open_roots.clone(),
+            language: self.language.to_owned(),
         }
     }
 }
@@ -103,7 +107,10 @@ pub fn key_path() -> String {
 pub fn read() -> Settings {
     let Ok(key) = windows_registry::CURRENT_USER.open(key_path()) else {
         crate::log::set(false);
-        return Settings::default();
+        return Settings {
+            language: beezip_i18n::resolve(beezip_i18n::SYSTEM),
+            ..Settings::default()
+        };
     };
     let settings = Settings {
         app: key
@@ -124,6 +131,10 @@ pub fn read() -> Settings {
             None
         },
         open_roots: Vec::new(),
+        language: beezip_i18n::resolve(
+            &key.get_string("Language")
+                .unwrap_or_else(|_| beezip_i18n::SYSTEM.to_owned()),
+        ),
     };
     crate::log::set(settings.log);
     settings

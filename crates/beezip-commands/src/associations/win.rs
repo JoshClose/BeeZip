@@ -23,8 +23,9 @@ use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows_registry::CURRENT_USER;
 
 use super::{REGISTERED_APP, WindowsLookup, classify_windows};
+use crate::CmdError;
 use crate::commands::Opener;
-use crate::shell::{Hive, install_dir, store, system};
+use crate::shell::{Hive, install_dir, reg_error, store, system};
 
 /// Windows 11's first build: Windows 10's Settings has no page for one app.
 const WINDOWS_11: u32 = 22_000;
@@ -63,6 +64,29 @@ fn registered(hive: &Hive) -> bool {
                 .open(format!(r"{}\FileAssociations", p.trim()))
                 .is_ok()
     })
+}
+
+/// Explorer's Type column for BeeZip's types (docs/M19.md §4): the description of each
+/// `BeeZip.<ext>` class the installer made, in `language` (`[desktop] language`, resolved). A
+/// class that isn't there is left alone: the Store copy's are its package's, named in the
+/// package's languages, and a portable copy has none. Returns how many it named.
+pub fn name_types(hive: &Hive, language: &str) -> Result<usize, CmdError> {
+    let mut named = 0;
+    for a in super::windows_in(language) {
+        let path = hive.key(&format!(r"Classes\BeeZip.{}", a.ext));
+        if CURRENT_USER.open(&path).is_err() {
+            continue;
+        }
+        CURRENT_USER
+            .create(&path)
+            .and_then(|k| k.set_string("", &a.description))
+            .map_err(|e| reg_error(&format!("naming the .{} file type", a.ext), &e))?;
+        named += 1;
+    }
+    if named > 0 {
+        crate::shell::preview::notify(hive);
+    }
+    Ok(named)
 }
 
 /// Each type the installer and the Store package associate, and what opens it now. `app` is the
@@ -130,6 +154,35 @@ fn query(what: ASSOCSTR, ext: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The installer's classes take the language's names; one it didn't make isn't made.
+    #[test]
+    fn the_installers_file_types_are_named_in_the_language() {
+        let hive = Hive::test("name-types");
+        let zip = hive.key(r"Classes\BeeZip.zip");
+        CURRENT_USER
+            .create(&zip)
+            .unwrap()
+            .set_string("", "ZIP archive")
+            .unwrap();
+        let language = if cfg!(debug_assertions) {
+            beezip_i18n::PSEUDO
+        } else {
+            beezip_i18n::ENGLISH
+        };
+        let named = name_types(&hive, language);
+        let after = CURRENT_USER.open(&zip).unwrap().get_string("");
+        let gz = CURRENT_USER.open(hive.key(r"Classes\BeeZip.gz")).is_ok();
+        crate::shell::classic::remove_tree(hive.base()).unwrap();
+        assert_eq!(named.unwrap(), 1);
+        assert!(!gz, "no class is made");
+        let after = after.unwrap();
+        if cfg!(debug_assertions) {
+            assert!(after.starts_with("[ŽÎÞ "), "{after}");
+        } else {
+            assert_eq!(after, "ZIP archive");
+        }
+    }
 
     #[test]
     fn the_page_is_beezips_own_on_windows_11() {

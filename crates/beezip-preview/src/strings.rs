@@ -1,101 +1,142 @@
-//! Every word the pane shows (docs/M16.md §3), in one place for translations (item 8 of the list
-//! before 1.0.0). Names that come from the archive aren't here: they're shown as the archive
-//! gives them, escaped (`beezip_core::preview::shown_line`). Compression methods and codecs keep
-//! the names beezip-core gives them.
+//! Every word the pane shows (docs/M16.md §3), from `locales/<tag>/shell.ftl` in the pane's
+//! language (docs/M19.md §4). Names that come from the archive aren't here: they're shown as the
+//! archive gives them, escaped (`beezip_core::preview::shown_line`). Compression methods and
+//! codecs keep the names beezip-core gives them.
 
-use beezip_core::{CodecId, Encryption, External, FormatId};
+use std::sync::{Arc, PoisonError, RwLock};
+
+use beezip_core::{CodecId, Encryption, FormatId};
+use beezip_i18n::{Arg, Domain, Strings};
+
+/// The pane's language, which `Initialize` sets from the settings mirror. The reading threads
+/// make their text with it too.
+static LANGUAGE: RwLock<&str> = RwLock::new(beezip_i18n::ENGLISH);
+
+pub fn set_language(language: &'static str) {
+    *LANGUAGE.write().unwrap_or_else(PoisonError::into_inner) = language;
+}
+
+fn words() -> Arc<Strings> {
+    let language = *LANGUAGE.read().unwrap_or_else(PoisonError::into_inner);
+    beezip_i18n::shared(language, Domain::Shell)
+}
 
 // Lines shown instead of a preview.
-pub const NO_PATH: &str = "Open it in BeeZip to see what's inside.";
-pub const ONLINE_ONLY: &str = "This file is online-only. Open it to download it.";
-pub const TURNED_OFF: &str = "Previews are turned off in BeeZip's settings.";
-pub const NAMES_ENCRYPTED: &str =
-    "The names are encrypted. Open it in BeeZip and enter the password to see what's inside.";
+pub fn no_path() -> String {
+    words().get("preview-no-path")
+}
+pub fn online_only() -> String {
+    words().get("preview-online-only")
+}
+pub fn turned_off() -> String {
+    words().get("preview-turned-off")
+}
+pub fn names_encrypted() -> String {
+    words().get("preview-names-encrypted")
+}
 /// An archive inside a compression layer whose format must be decoded whole to be listed (an
 /// `.iso.xz`), past the time limit while opening.
-pub const TOO_SLOW: &str =
-    "Opening it took longer than a preview may take. Open it in BeeZip to see what's inside.";
-pub const READING: &str = "Reading…";
-pub const EMPTY: &str = "There's nothing in it.";
+pub fn too_slow() -> String {
+    words().get("preview-too-slow")
+}
+pub fn reading() -> String {
+    words().get("preview-reading")
+}
+pub fn empty() -> String {
+    words().get("preview-empty")
+}
 /// What a reader that panicked reports.
-pub const INTERNAL: &str = "something went wrong while reading it.";
+pub fn internal() -> String {
+    words().get("preview-internal")
+}
 
 /// An error from the reader.
 pub fn cant_read(message: &str) -> String {
-    format!("BeeZip can't read this: {message}")
+    words().format("preview-cant-read", &[("message", message.into())])
 }
 
 /// A listing the time limit stopped.
 pub fn stopped(seconds: u64) -> String {
-    if seconds == 1 {
-        "Stopped after 1 second of reading. Open it in BeeZip to see everything.".to_owned()
-    } else {
-        format!("Stopped after {seconds} seconds of reading. Open it in BeeZip to see everything.")
-    }
+    words().format("preview-stopped", &[("seconds", seconds.into())])
 }
 
-// The summary's labels.
-pub const CONTENTS: &str = "Contents";
-pub const SIZE: &str = "Size";
-pub const PACKED: &str = "Packed";
-pub const METHOD: &str = "Method";
-pub const ENCRYPTED: &str = "Encrypted";
-pub const VERSIONS: &str = "Versions";
-pub const SIGNED: &str = "Signed";
-pub const COMMENT: &str = "Comment";
+/// The summary's labels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Label {
+    Contents,
+    Size,
+    Packed,
+    Method,
+    Encrypted,
+    Versions,
+    Signed,
+    Comment,
+}
+
+pub fn label(l: Label) -> String {
+    words().get(match l {
+        Label::Contents => "preview-label-contents",
+        Label::Size => "preview-label-size",
+        Label::Packed => "preview-label-packed",
+        Label::Method => "preview-label-method",
+        Label::Encrypted => "preview-label-encrypted",
+        Label::Versions => "preview-label-versions",
+        Label::Signed => "preview-label-signed",
+        Label::Comment => "preview-label-comment",
+    })
+}
 
 // The list's columns.
-pub const COLUMN_NAME: &str = "Name";
-pub const COLUMN_SIZE: &str = "Size";
-
-/// Never a signer's name: nothing in the pane checks a signature (docs/M16.md §8, decision 8).
-pub const SIGNED_YES: &str = "Yes · check it in BeeZip";
-pub const ENCRYPTED_ALL: &str = "Yes";
-pub const ENCRYPTED_SOME: &str = "Some files";
-
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{} {many}", grouped(n))
-    }
+pub fn column_name() -> String {
+    words().get("preview-column-name")
+}
+pub fn column_size() -> String {
+    words().get("preview-column-size")
 }
 
-/// `331,254`.
-fn grouped(n: usize) -> String {
-    let digits = n.to_string();
-    let mut s = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, d) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            s.push(',');
-        }
-        s.push(d);
-    }
-    s
+/// Never a signer's name: nothing in the pane checks a signature (docs/M16.md §8, decision 8).
+pub fn signed_yes() -> String {
+    words().get("preview-signed-yes")
 }
 
 /// `156 files in 31 folders, 2 links`, and ` so far` when the listing was cut short.
 pub fn contents(files: usize, folders: usize, links: usize, complete: bool) -> String {
-    let mut s = count(files, "file", "files");
+    let w = words();
+    let count = |id: &str, n: usize| w.format(id, &[("count", n.into())]);
+    let mut s = count("preview-files", files);
     if folders > 0 {
-        s.push_str(" in ");
-        s.push_str(&count(folders, "folder", "folders"));
+        let folders = count("preview-folders", folders);
+        s = w.format(
+            "preview-contents",
+            &[("files", s.into()), ("folders", folders.into())],
+        );
     }
     if links > 0 {
-        s.push_str(", ");
-        s.push_str(&count(links, "link", "links"));
+        let links = count("preview-links", links);
+        s = w.format(
+            "preview-contents-links",
+            &[("contents", s.into()), ("links", links.into())],
+        );
     }
     if !complete {
-        s.push_str(" so far");
+        s = w.format("preview-so-far", &[("contents", s.into())]);
     }
     s
 }
 
 /// A size as BeeZip writes it: `512 B`, `1.5 KiB`, `36.4 MiB`, `866 KiB`. One decimal under 100.
 pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 6] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+    size_in(&words(), bytes)
+}
+
+fn size_in(w: &Strings, bytes: u64) -> String {
+    const UNITS: [&str; 6] = [
+        "size-b", "size-kib", "size-mib", "size-gib", "size-tib", "size-pib",
+    ];
+    let n = |text: String| [("n", Arg::from(text))];
     if bytes < 1024 {
-        return format!("{bytes} B");
+        // At most four digits, never grouped: `1023 B`.
+        return w.format(UNITS[0], &n(bytes.to_string()));
     }
     let mut v = bytes as f64;
     let mut unit = 0;
@@ -104,49 +145,57 @@ pub fn size(bytes: u64) -> String {
         unit += 1;
     }
     // 99.96 would print as 100.0: it's 100 then.
-    if v < 99.95 {
-        format!("{v:.1} {}", UNITS[unit])
-    } else {
-        format!("{v:.0} {}", UNITS[unit])
-    }
+    let digits = usize::from(v < 99.95);
+    w.format(UNITS[unit], &n(w.number(v, digits)))
 }
 
 /// `866 KiB (36%)`: the archive's bytes, and what share of the unpacked size they are when it's
 /// known. ` in 3 parts` for a split archive.
 pub fn packed(packed: u64, unpacked: Option<u64>, volumes: usize) -> String {
-    let mut s = size(packed);
+    let w = words();
+    let mut s = size_in(&w, packed);
     if let Some(unpacked) = unpacked.filter(|&u| u > 0) {
-        let pct = (packed as f64 * 100.0 / unpacked as f64).round();
-        s.push_str(&format!(" ({pct:.0}%)"));
+        let pct = w.number((packed as f64 * 100.0 / unpacked as f64).round(), 0);
+        s = w.format(
+            "preview-packed-share",
+            &[("size", s.into()), ("percent", pct.into())],
+        );
     }
     if volumes > 1 {
-        s.push_str(&format!(" in {volumes} parts"));
+        s = w.format(
+            "preview-packed-parts",
+            &[("size", s.into()), ("count", volumes.into())],
+        );
     }
     s
 }
 
 /// `LZMA2:24, solid`.
 pub fn method(methods: &[String], solid: bool) -> String {
-    let mut s = methods.join(", ");
+    let s = methods.join(", ");
     if solid {
-        s.push_str(", solid");
+        words().format("preview-solid", &[("methods", s.into())])
+    } else {
+        s
     }
-    s
 }
 
-pub fn encrypted(encryption: Encryption) -> Option<&'static str> {
+pub fn encrypted(encryption: Encryption) -> Option<String> {
     match encryption {
         Encryption::None => None,
-        Encryption::Some => Some(ENCRYPTED_SOME),
-        Encryption::All => Some(ENCRYPTED_ALL),
+        Encryption::Some => Some(words().get("preview-encrypted-some")),
+        Encryption::All => Some(words().get("preview-encrypted-all")),
     }
 }
 
 /// `3 · latest 2026-11-03 14:05`.
 pub fn versions(count: u32, latest: Option<&str>) -> String {
     match latest {
-        Some(when) => format!("{count} · latest {when}"),
-        None => count.to_string(),
+        Some(when) => words().format(
+            "preview-versions-latest",
+            &[("count", count.into()), ("when", when.into())],
+        ),
+        None => words().number(f64::from(count), 0),
     }
 }
 
@@ -155,59 +204,15 @@ pub fn link(name: &str, target: &str) -> String {
     format!("{name} → {target}")
 }
 
-/// What it is: `ZIP archive`, `tar archive, Zstandard`, `Compressed file, gzip`.
+/// What it is: `ZIP archive`, `tar archive, Zstandard`, `Compressed file, gzip`. Its phrase is
+/// `type-<format>` (`type-zip`, `type-wim`), which Explorer's Type column shares.
 pub fn type_line(format: FormatId, codecs: &[CodecId]) -> String {
-    let mut s = type_name(format).to_owned();
+    let mut s = words().get(&format!("type-{}", format.name()));
     for codec in codecs {
         s.push_str(", ");
         s.push_str(codec.display_name());
     }
     s
-}
-
-fn type_name(format: FormatId) -> &'static str {
-    match format {
-        FormatId::Bhive => "BeeZip archive",
-        FormatId::Zip => "ZIP archive",
-        FormatId::Tar => "tar archive",
-        FormatId::SevenZ => "7z archive",
-        FormatId::Rar => "RAR archive",
-        FormatId::Cpio => "cpio archive",
-        FormatId::Ar => "ar archive",
-        FormatId::Deb => "Debian package",
-        FormatId::Rpm => "RPM package",
-        FormatId::Cab => "Cabinet file",
-        FormatId::Lzh => "LHA archive",
-        FormatId::Iso => "ISO image",
-        FormatId::Squashfs => "squashfs image",
-        FormatId::Dmg => "Apple disk image",
-        FormatId::Arj => "ARJ archive",
-        FormatId::Ace => "ACE archive",
-        FormatId::Zoo => "ZOO archive",
-        FormatId::Arc => "ARC archive",
-        FormatId::Pkg => "macOS package",
-        FormatId::Xar => "XAR archive",
-        FormatId::Stream => "Compressed file",
-        FormatId::External(e) => match e {
-            External::Wim => "WIM image",
-            External::Chm => "CHM help file",
-            External::Msi => "Windows Installer package",
-            External::Nsis => "NSIS installer",
-            External::Vhdx => "VHDX disk image",
-            External::Vhd => "VHD disk image",
-            External::Vmdk => "VMDK disk image",
-            External::Qcow2 => "QCOW2 disk image",
-            External::Vdi => "VDI disk image",
-            External::Fat => "FAT image",
-            External::Ntfs => "NTFS image",
-            External::Ext => "ext2/3/4 image",
-            External::Hfs => "HFS+ image",
-            External::Apfs => "APFS image",
-            External::Cramfs => "CramFS image",
-            External::Gpt => "GPT disk image",
-            External::Mbr => "MBR disk image",
-        },
-    }
 }
 
 #[cfg(test)]
@@ -235,8 +240,6 @@ mod tests {
             contents(331_254, 1_000, 0, false),
             "331,254 files in 1,000 folders so far"
         );
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1_234_567), "1,234,567");
         assert_eq!(packed(866 * 1024, Some(2406 * 1024), 1), "866 KiB (36%)");
         assert_eq!(packed(2048, None, 3), "2.0 KiB in 3 parts");
         assert_eq!(
@@ -253,6 +256,18 @@ mod tests {
             "tar archive, Zstandard"
         );
         assert_eq!(stopped(1), stopped(1).replace("seconds", "second"));
+        assert_eq!(
+            packed(866 * 1024, Some(866 * 1024 * 3), 2),
+            "866 KiB (33%) in 2 parts"
+        );
+        assert_eq!(versions(1200, None), "1,200");
+        for f in [
+            FormatId::Bhive,
+            FormatId::Stream,
+            FormatId::External(beezip_core::External::Ext),
+        ] {
+            assert!(!type_line(f, &[]).starts_with("type-"), "{f}");
+        }
         assert!(stopped(10).starts_with("Stopped after 10 seconds"));
     }
 }

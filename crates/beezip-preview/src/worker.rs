@@ -119,10 +119,10 @@ fn read(path: &std::path::Path, job: &Job) -> Done {
             if e.kind == ErrorKind::LimitExceeded
                 && started.elapsed() >= opts.decode_limit.min(opts.limit) =>
         {
-            Err(strings::TOO_SLOW.to_owned())
+            Err(strings::too_slow())
         }
         Ok(Err(e)) => Err(strings::cant_read(&e.message)),
-        Err(_) => Err(strings::cant_read(strings::INTERNAL)),
+        Err(_) => Err(strings::cant_read(&strings::internal())),
     };
     Done { outcome, integrity }
 }

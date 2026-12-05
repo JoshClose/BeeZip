@@ -3,7 +3,8 @@
   makepri's config for the Store package's resources.pri (xtask's store.rs, docs/M12.md §2.2):
   what `makepri createconfig /dq en-US /pv 10.0.0` writes, without its <packaging> section. That
   section splits each scale into a resource package of its own (resources.scale-200.pri), which
-  only a bundle can carry; in one .msix every logo must be in resources.pri.
+  only a bundle can carry; in one .msix every logo must be in resources.pri. The resw indexer
+  takes each language's strings, Strings/<language>/Resources.resw (docs/M19.md §4).
 -->
 <resources targetOsVersion="10.0.0" majorVersion="1">
 	<index root="\" startIndexAt="\">
@@ -22,5 +23,6 @@
 			<qualifier name="Custom" value=""/>
 		</default>
 		<indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="."/>
+		<indexer-config type="resw" convertDotsToSlashes="true" initialPath=""/>
 	</index>
 </resources>

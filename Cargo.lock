@@ -402,6 +402,7 @@ version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "beezip-core",
+ "beezip-i18n",
  "beezip-keys",
  "beezip-menu",
  "beezip-mount",
@@ -570,6 +571,7 @@ dependencies = [
 name = "beezip-menu"
 version = "0.9.0"
 dependencies = [
+ "beezip-i18n",
  "clap",
  "proptest",
  "schemars 1.2.3",
@@ -604,6 +606,7 @@ name = "beezip-preview"
 version = "0.9.0"
 dependencies = [
  "beezip-core",
+ "beezip-i18n",
  "beezip-menu",
  "windows",
  "windows-core",
@@ -615,6 +618,7 @@ dependencies = [
 name = "beezip-shell"
 version = "0.9.0"
 dependencies = [
+ "beezip-i18n",
  "beezip-menu",
  "serde_json",
  "windows",
@@ -7602,6 +7606,7 @@ dependencies = [
  "anyhow",
  "beezip-commands",
  "beezip-core",
+ "beezip-i18n",
  "beezip-menu",
  "bzip2",
  "crc32fast",

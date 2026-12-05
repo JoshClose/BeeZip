@@ -30,7 +30,8 @@ const FILES: [&str; 3] = ["app.ftl", "shell.ftl", "setup.ftl"];
 
 pub fn run() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let problems = check(&root.join("locales"), &root.join("apps/desktop/src"))?;
+    let mut problems = check(&root.join("locales"), &root.join("apps/desktop/src"))?;
+    problems.extend(check_rust(&root)?);
     if problems.is_empty() {
         println!("locales/ is complete and consistent");
         return Ok(());
@@ -364,11 +365,117 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// The Rust code that shows phrases, the file it reads, and the families of phrases it asks
+/// for (`menu-…`).
+const RUST: [(&str, &str, &[&str]); 5] = [
+    ("crates/beezip-menu/src", "shell.ftl", &["menu"]),
+    (
+        "crates/beezip-preview/src",
+        "shell.ftl",
+        &["preview", "size", "type"],
+    ),
+    ("crates/beezip-commands/src", "shell.ftl", &["type"]),
+    (
+        "apps/desktop/src-tauri/src",
+        "app.ftl",
+        &["memory", "update"],
+    ),
+    ("xtask/src", "setup.ftl", &["setup"]),
+];
+
+/// The phrases the Rust side asks for that English doesn't have. Rust names its phrases as
+/// string literals (`words.get("menu-open")`, a `match` of ids), so in each place any literal
+/// that looks like an id of one of its families must be one; ids made at run time
+/// (`type-{format}`) are their crates' tests' to check.
+fn check_rust(root: &Path) -> Result<Vec<String>> {
+    let mut problems = Vec::new();
+    for (dir, file, families) in RUST {
+        let path = root.join("locales").join(ENGLISH).join(file);
+        if !path.is_file() {
+            continue;
+        }
+        let en = read(&path, &mut problems)?;
+        let mut files = Vec::new();
+        rust_sources(&root.join(dir), &mut files)?;
+        for source in files {
+            let text = fs::read_to_string(&source)?;
+            for (i, literal) in literals(&text) {
+                let Some((family, _)) = literal.split_once('-') else {
+                    continue;
+                };
+                if is_id(literal)
+                    && !literal.ends_with('-')
+                    && families.contains(&family)
+                    && !en.messages.contains_key(literal)
+                {
+                    let line = text[..i].lines().count().max(1);
+                    problems.push(format!(
+                        "{}:{line}: asks for `{literal}`, which locales/en/{file} doesn't have",
+                        shown(&source)
+                    ));
+                }
+            }
+        }
+    }
+    Ok(problems)
+}
+
+/// Every `"…"` string literal in Rust code without an escape, with where it starts. Line
+/// comments are skipped; a quote in a character (`'"'`) isn't a literal's.
+fn literals(text: &str) -> Vec<(usize, &str)> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                i = text[i..].find('\n').map_or(bytes.len(), |n| i + n);
+            }
+            b'\'' if bytes.get(i + 1) == Some(&b'"') && bytes.get(i + 2) == Some(&b'\'') => {
+                i += 3;
+            }
+            b'"' => {
+                let start = i + 1;
+                let mut end = start;
+                let mut escaped = false;
+                while end < bytes.len() && bytes[end] != b'"' {
+                    escaped |= bytes[end] == b'\\';
+                    end += if bytes[end] == b'\\' { 2 } else { 1 };
+                }
+                let end = end.min(bytes.len());
+                if !escaped {
+                    out.push((i, &text[start..end]));
+                }
+                i = end + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)?.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_sources(&path, out)?;
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
 /// A path as the repository names it.
 fn shown(path: &Path) -> String {
     let s = path.to_string_lossy().replace('\\', "/");
     s.find("locales/")
         .or_else(|| s.find("apps/"))
+        .or_else(|| s.find("crates/"))
+        .or_else(|| s.find("xtask/"))
         .map_or(s.clone(), |at| s[at..].to_owned())
 }
 
@@ -473,5 +580,14 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let found = check(&root.join("locales"), &root.join("apps/desktop/src")).expect("checks");
         assert_eq!(found, Vec::<String>::new());
+        assert_eq!(check_rust(&root).expect("checks"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rust_literals_are_found_whole() {
+        let code = r#"let a = words.get("menu-open"); // "menu-not-this"
+let q = '"'; let b = "say \"menu-x\""; let c = match x { A => "preview-label-size", _ => "" };"#;
+        let found: Vec<&str> = literals(code).into_iter().map(|(_, s)| s).collect();
+        assert_eq!(found, ["menu-open", "preview-label-size", ""]);
     }
 }

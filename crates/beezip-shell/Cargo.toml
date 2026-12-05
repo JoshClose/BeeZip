@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 # Small and self-contained, since it loads into explorer.exe (docs/M4.md §4.2): the menu model
 # without its `wire` feature, and the Windows API.
 [target.'cfg(windows)'.dependencies]
+beezip-i18n.workspace = true
 beezip-menu.workspace = true
 windows-core.workspace = true
 windows-registry.workspace = true

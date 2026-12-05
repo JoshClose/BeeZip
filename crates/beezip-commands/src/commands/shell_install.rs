@@ -114,8 +114,11 @@ impl Command for ShellInstall {
         if crate::shell::store::running() {
             return Err(crate::shell::store::menu_refusal());
         }
-        let shell = cx.config().map(|c| c.shell.clone()).unwrap_or_default();
-        install(cx.shell_hive(), input, &shell, cx.shell_app())
+        let config = cx.config().cloned().unwrap_or_default();
+        let out = install(cx.shell_hive(), input, &config.shell, cx.shell_app())?;
+        // The menu's and the preview's language (docs/M19.md §4).
+        crate::shell::follow_language(cx.shell_hive(), &config.desktop.language)?;
+        Ok(out)
     }
 
     fn human(out: &ShellInstallOutput) -> Option<String> {
@@ -383,6 +386,7 @@ pub(crate) fn install(
                 cascade: shell.cascade,
                 preview: shell.preview,
                 preview_dll: plan.preview.clone(),
+                language: None,
                 log: false,
             },
         )

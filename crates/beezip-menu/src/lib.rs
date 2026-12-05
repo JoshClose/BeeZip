@@ -13,12 +13,16 @@ pub mod clsid;
 mod names;
 mod request;
 
+use std::sync::Arc;
+
+use beezip_i18n::{Arg, Domain, Strings};
 use serde::{Deserialize, Serialize};
 
 pub use names::{archive_stem, file_name, is_archive, volume_key};
 pub use request::{JobRequest, REQUEST_VERSION};
 
-/// The longest title the menu shows, in characters. Longer names are cut with an ellipsis.
+/// The longest title the menu shows, in characters: longer names are cut with an ellipsis. A
+/// language's own words are never cut, so a translation's longer phrase can go past it.
 pub const TITLE_MAX: usize = 40;
 
 /// An item of BeeZip's Explorer menu. The ids are stable: they are config keys
@@ -171,6 +175,9 @@ pub struct Settings {
     /// A folder directly in one of them, but not its state folder or an added files folder, is
     /// an open folder and gets [`Item::CloseFolder`]. Empty: nothing does.
     pub open_roots: Vec<String>,
+    /// The language of the titles, one of `beezip_i18n::languages` (docs/M19.md §4); English
+    /// when empty.
+    pub language: String,
 }
 
 /// A visible menu entry.
@@ -277,7 +284,7 @@ pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {
         .filter(|i| *i != Item::ExtractTo || kind.sets == 1)
         .map(|item| Entry {
             item,
-            title: title_for(item, selection, &kind),
+            title: title_for(item, selection, &kind, &strings(&settings.language)),
             separator_before: false,
         })
         .collect();
@@ -289,51 +296,86 @@ pub fn menu(selection: &[Selected], settings: &Settings) -> Vec<Entry> {
     out
 }
 
-/// The title an item shows for a selection, at most [`TITLE_MAX`] characters.
-pub fn title(item: Item, selection: &[Selected]) -> String {
-    match kind(selection, &[]) {
-        Some(kind) => title_for(item, selection, &kind),
-        None => title_for(
-            item,
-            selection,
-            &Kind {
-                paths: Vec::new(),
-                archives: false,
-                sets: 0,
-                open_folders: false,
-            },
-        ),
-    }
+/// The title an item shows for a selection in `language`, at most [`TITLE_MAX`] characters.
+pub fn title(item: Item, selection: &[Selected], language: &str) -> String {
+    let kind = kind(selection, &[]).unwrap_or(Kind {
+        paths: Vec::new(),
+        archives: false,
+        sets: 0,
+        open_folders: false,
+    });
+    title_for(item, selection, &kind, &strings(language))
 }
 
-fn title_for(item: Item, selection: &[Selected], kind: &Kind<'_>) -> String {
-    match item {
-        Item::Open => "Open with BeeZip".into(),
-        Item::OpenFolder if kind.sets > 1 => "Open as folders".into(),
-        Item::OpenFolder => "Open as folder".into(),
-        Item::ExtractHere => "Extract here".into(),
-        Item::ExtractFolder => match kind.paths.as_slice() {
-            [first, ..] if kind.sets == 1 => {
-                quoted("Extract to \"", &archive_stem(file_name(first)), "\\\"")
-            }
-            _ => "Extract each to its own folder".into(),
+/// The menu's words in `language` (`shell.ftl`).
+fn strings(language: &str) -> Arc<Strings> {
+    beezip_i18n::shared(
+        if language.is_empty() {
+            beezip_i18n::ENGLISH
+        } else {
+            language
         },
-        Item::ExtractTo => "Extract to…".into(),
-        Item::Test if kind.sets > 1 => "Test archives".into(),
-        Item::Test => "Test archive".into(),
-        Item::CloseFolder => "Close".into(),
-        Item::AddZip | Item::AddBhive | Item::Add7z | Item::AddTarZst => {
-            let ext = item.add_extension().unwrap_or_default();
-            quoted("Add to \"", &add_name(selection), &format!("{ext}\""))
-        }
-        Item::CompressTo => "Compress to…".into(),
+        Domain::Shell,
+    )
+}
+
+fn title_for(item: Item, selection: &[Selected], kind: &Kind<'_>, words: &Strings) -> String {
+    let count = |n: usize| [("count", Arg::from(n.max(1)))];
+    match item {
+        Item::Open => words.get("menu-open"),
+        Item::OpenFolder => words.format("menu-open-folder", &count(kind.sets)),
+        Item::ExtractHere => words.get("menu-extract-here"),
+        Item::ExtractFolder => match kind.paths.as_slice() {
+            [first, ..] if kind.sets == 1 => named(
+                words,
+                "menu-extract-folder",
+                &archive_stem(file_name(first)),
+                "",
+            ),
+            _ => words.get("menu-extract-each"),
+        },
+        Item::ExtractTo => words.get("menu-extract-to"),
+        Item::Test => words.format("menu-test", &count(kind.sets)),
+        Item::CloseFolder => words.get("menu-close"),
+        Item::AddZip | Item::AddBhive | Item::Add7z | Item::AddTarZst => named(
+            words,
+            "menu-add",
+            &add_name(selection),
+            item.add_extension().unwrap_or_default(),
+        ),
+        Item::CompressTo => words.get("menu-compress-to"),
     }
 }
 
-/// `prefix + name + suffix`, with the name cut so the whole fits in [`TITLE_MAX`].
-fn quoted(prefix: &str, name: &str, suffix: &str) -> String {
-    let room = TITLE_MAX.saturating_sub(prefix.chars().count() + suffix.chars().count());
-    format!("{prefix}{}{suffix}", cut(name, room))
+/// The phrase `id` with `name` and then `ext` as its `$name`, the name cut as little as lets the
+/// whole fit in [`TITLE_MAX`]; the extension always shows. A language's own words are never cut:
+/// when they leave no room, the name is only an ellipsis.
+fn named(words: &Strings, id: &str, name: &str, ext: &str) -> String {
+    let title = |room: usize| {
+        let name = format!("{}{ext}", cut(name, room));
+        words.format(id, &[("name", Arg::from(name))])
+    };
+    let fits = |t: &str| t.chars().count() <= TITLE_MAX;
+    let len = name.chars().count();
+    let whole = title(len);
+    if fits(&whole) {
+        return whole;
+    }
+    // A title grows with the room its name gets (the pseudo-language's padding too), so the
+    // longest cut that fits is found by halves.
+    let mut best = title(0);
+    let (mut lo, mut hi) = (1, len);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let t = title(mid);
+        if fits(&t) {
+            best = t;
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    best
 }
 
 /// `name`, or its first `max - 1` characters and an ellipsis.

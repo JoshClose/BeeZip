@@ -126,7 +126,12 @@ fn turn() -> Turn {
     // SAFETY: once per test thread; S_FALSE (already initialised) is fine.
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
     let _ = CURRENT_USER.remove_tree(&dll().key);
-    CURRENT_USER.create(&dll().key).unwrap();
+    // English, whatever this machine's display language (docs/M19.md §4).
+    CURRENT_USER
+        .create(&dll().key)
+        .unwrap()
+        .set_string("Language", "en")
+        .unwrap();
     Turn(guard)
 }
 
@@ -375,6 +380,27 @@ fn hidden_items_stay_out() {
         assert_eq!(
             unsafe { root.GetState(&array, true) }.unwrap(),
             ECS_HIDDEN.0 as u32
+        );
+    }
+    assert!(can_unload());
+}
+
+/// The titles are in the language the settings mirror names (docs/M19.md §4), read for each
+/// object Explorer makes: the pseudo-language, which this debug build has, then English again.
+#[test]
+fn titles_are_in_the_settings_language() {
+    let _turn = turn();
+    {
+        let txt = items(&["notes.txt"]);
+        settings().set_string("Language", "qps-ploc").unwrap();
+        let add = command(Item::AddZip.clsid());
+        let title = text(unsafe { add.GetTitle(&txt) }.unwrap());
+        assert!(title.starts_with("[Åðð ţö \"notes.zip\""), "{title}");
+        settings().set_string("Language", "en").unwrap();
+        let add = command(Item::AddZip.clsid());
+        assert_eq!(
+            text(unsafe { add.GetTitle(&txt) }.unwrap()),
+            "Add to \"notes.zip\""
         );
     }
     assert!(can_unload());

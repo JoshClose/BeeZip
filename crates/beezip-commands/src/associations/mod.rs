@@ -141,8 +141,19 @@ pub struct Association {
 }
 
 /// The types from `formats.list`'s answer, sorted by extension, leaving out what `owns` names:
-/// the extensions the system opens itself.
+/// the extensions the system opens itself. Their descriptions are English's.
 pub fn from_formats(formats: &FormatsListOutput, owns: &[&str]) -> Vec<Association> {
+    from_formats_in(formats, owns, beezip_i18n::ENGLISH)
+}
+
+/// [`from_formats`], with each type's description in `language` (docs/M19.md §4): the phrase
+/// `type-<format>` of `locales/<tag>/shell.ftl`, which the preview pane shows too.
+pub fn from_formats_in(
+    formats: &FormatsListOutput,
+    owns: &[&str],
+    language: &str,
+) -> Vec<Association> {
+    let words = beezip_i18n::shared(language, beezip_i18n::Domain::Shell);
     let mut by_ext: BTreeMap<String, String> = BTreeMap::new();
     let mut add = |exts: &[String], what: String| {
         for e in exts {
@@ -161,9 +172,10 @@ pub fn from_formats(formats: &FormatsListOutput, owns: &[&str]) -> Vec<Associati
         // The formats BeeZip reads but leaves out of Explorer's menu aren't associated: `.img`,
         // `.msi`, `.exe` (docs/M6.md §3.7, docs/M7.md §9).
         if f.caps.list && f.menu {
-            // "ZIP archive", but "Apple disk image" and "Debian package" as they are.
-            let what = if f.name.ends_with(" image") || f.name.ends_with(" package") {
-                f.name.clone()
+            let phrase = format!("type-{}", f.id);
+            // A format without its own phrase would fail the test below; this is its English.
+            let what = if words.has(&phrase) {
+                words.get(&phrase)
             } else {
                 format!("{} archive", f.name)
             };
@@ -171,9 +183,12 @@ pub fn from_formats(formats: &FormatsListOutput, owns: &[&str]) -> Vec<Associati
         }
     }
     for c in &formats.codecs {
-        add(&c.extensions, format!("{} compressed file", c.name));
+        add(
+            &c.extensions,
+            words.format("type-compressed", &[("codec", c.name.as_str().into())]),
+        );
     }
-    by_ext.insert("001".into(), "Split archive, first part".into());
+    by_ext.insert("001".into(), words.get("type-split"));
     by_ext
         .into_iter()
         .map(|(ext, description)| Association { ext, description })
@@ -184,6 +199,29 @@ pub fn from_formats(formats: &FormatsListOutput, owns: &[&str]) -> Vec<Associati
 /// handler is registered on.
 pub fn windows() -> Vec<Association> {
     from_formats(&crate::commands::formats_list(), WINDOWS_OWNS)
+}
+
+/// Explorer's Type column for the types the installer associated, in `language`, one of
+/// `beezip_i18n::languages` (docs/M19.md §4). Elsewhere, and in the Store copy, there is nothing
+/// to name: packages carry their own names.
+pub fn name_types(hive: &Hive, language: &str) -> Result<usize, CmdError> {
+    #[cfg(windows)]
+    {
+        if crate::shell::store::running() {
+            return Ok(0);
+        }
+        win::name_types(hive, language)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hive, language);
+        Ok(0)
+    }
+}
+
+/// [`windows`], described in `language`.
+pub fn windows_in(language: &str) -> Vec<Association> {
+    from_formats_in(&crate::commands::formats_list(), WINDOWS_OWNS, language)
 }
 
 /// `ext`'s MIME type on Linux.
@@ -492,6 +530,30 @@ mod tests {
         assert!(of("zip").is_some_and(|d| d.ends_with(" archive")));
         assert!(of("gz").is_some_and(|d| d.ends_with(" compressed file")));
         assert!(of("deb").is_some_and(|d| d.ends_with(" package")));
+        assert_eq!(of("tar").as_deref(), Some("tar archive"));
+        assert_eq!(of("gz").as_deref(), Some("gzip compressed file"));
+    }
+
+    /// Every format a package or the installer associates has its own `type-<format>` phrase
+    /// (docs/M19.md §4), so no description is made up in English behind a translation.
+    #[test]
+    fn every_associated_format_has_its_phrase() {
+        let words = beezip_i18n::Strings::new(beezip_i18n::ENGLISH, beezip_i18n::Domain::Shell);
+        let formats = crate::commands::formats_list();
+        for f in formats.formats.iter().filter(|f| f.caps.list && f.menu) {
+            assert!(
+                words.has(&format!("type-{}", f.id)),
+                "type-{} is missing",
+                f.id
+            );
+        }
+        let pseudo = from_formats_in(&formats, WINDOWS_OWNS, beezip_i18n::PSEUDO);
+        if cfg!(debug_assertions) {
+            assert!(
+                pseudo.iter().all(|a| a.description.starts_with('[')),
+                "{pseudo:?}"
+            );
+        }
     }
 
     #[test]
