@@ -579,11 +579,11 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
   });
 
   it("closes a folder, asking about the files the person added", async () => {
-    const added = { files: 2, items: ["notes.txt"], changed: ["src/a.txt"] };
+    const added = { files: 2, items: ["notes.txt"], changed: ["src/a.txt"], gone: [] };
     fake.handlers.set("folder.close", (args): FolderCloseOutput => {
       const a = args as { folder: string; added?: string };
       if (!a.added) throw { code: "Conflict", message: "photos has files you added", details: { added } };
-      return { name: "photos", path: a.folder, archive: String.raw`C:\dl\photos.zip`, added, added_to: `${ROOT}\\photos (added files)` };
+      return { name: "photos", path: a.folder, archive: String.raw`C:\dl\photos.zip`, added, added_to: `${ROOT}\\photos (added files)`, in_archive: false, not_in_archive: null };
     });
     show([closeFolder("photos")], false);
     const dialog = await screen.findByRole("dialog", { name: "Close photos?" });
@@ -601,7 +601,7 @@ describe("the job window's folder steps (docs/M18.md §4)", () => {
     fake.handlers.set("folder.close", (args) => {
       const folder = (args as { folder: string }).folder;
       if (folder.endsWith("gone")) throw { code: "NotFound", message: "no folder is open by that name" };
-      return { name: "photos", path: folder, archive: String.raw`C:\dl\photos.zip`, added: { files: 0, items: [], changed: [] }, added_to: null };
+      return { name: "photos", path: folder, archive: String.raw`C:\dl\photos.zip`, added: { files: 0, items: [], changed: [], gone: [] }, added_to: null, in_archive: false, not_in_archive: null };
     });
     show([closeFolder("photos"), closeFolder("gone")]);
     expect(await screen.findByRole("heading", { name: "Done, with 1 of 2 failed" })).toBeInTheDocument();

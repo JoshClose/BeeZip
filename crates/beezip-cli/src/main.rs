@@ -139,9 +139,10 @@ fn mount_command() -> clap::Command {
         .long_about(
             "Show an archive as a folder any program can use, until Ctrl+C (Windows).\n\n\
              The folder is %LOCALAPPDATA%\\BeeZip\\Open\\<name>, through Windows' Projected \
-             File System: each file is decoded when a program first reads it. The archive \
-             never changes: files saved or added in the folder are kept apart and, when it \
-             closes, moved to `<name> (added files)`. `folder.enable` turns ProjFS on.",
+             File System: each file is decoded when a program first reads it. Files saved or \
+             added in the folder are kept apart and, when it closes, moved to `<name> (added \
+             files)`; `--close NAME --added archive` puts them into the archive instead. \
+             `folder.enable` turns ProjFS on.",
         )
         .arg(
             Arg::new("archive")
@@ -174,7 +175,15 @@ fn mount_command() -> clap::Command {
             Arg::new("close")
                 .long("close")
                 .value_name("NAME|ARCHIVE")
-                .help("Close a folder: its name, its path, or its archive's path. Files added to it are moved to `<name> (added files)`"),
+                .help("Close a folder: its name, its path, or its archive's path. Files added to it are moved to `<name> (added files)`, unless --added says otherwise"),
+        )
+        .arg(
+            Arg::new("added")
+                .long("added")
+                .value_name("WHAT")
+                .value_parser(["keep", "delete", "archive"])
+                .conflicts_with_all(["archive", "list", "cleanup", "background"])
+                .help("With --close, what to do with the files added or changed in the folder: keep them in `<name> (added files)` (the default), delete them, or put them into the archive (kept if that fails)"),
         )
         .arg(
             Arg::new("cleanup")
@@ -492,6 +501,9 @@ mod tests {
         assert!(parses(&["--background", "a.zip"]));
         assert!(parses(&["--list"]));
         assert!(parses(&["--close", "photos"]));
+        assert!(parses(&["--close", "photos", "--added", "archive"]));
+        assert!(!parses(&["--close", "photos", "--added", "move"]));
+        assert!(!parses(&["a.zip", "--added", "archive"]));
         assert!(parses(&["--cleanup"]));
         assert!(!parses(&[]));
         assert!(!parses(&["--list", "a.zip"]));

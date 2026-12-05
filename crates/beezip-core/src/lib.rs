@@ -30,7 +30,7 @@ pub use ctx::{Ctx, Meter, MeteredCtx, OverwriteChoice, Progress, SimpleCtx};
 pub use detect::{Confidence, Detection, Layer, LayerKind, Probe, detect_bytes, detect_path};
 pub use edit::{
     Action, AddOptions, Change, Compare, ConvertOptions, ConvertReport, EditOp, EditOptions,
-    EditReport, Item, RewriteReport, UpdateOptions,
+    EditReport, Item, PutOptions, RewriteReport, UpdateOptions,
 };
 pub use error::{Error, ErrorKind, Result};
 pub use format::{

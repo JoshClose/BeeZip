@@ -621,8 +621,8 @@ fn an_archive_file_written_over_is_the_persons() {
 
 /// Saving works in every program (docs/M18.md §3.6): written in place as Notepad does, saved
 /// aside and renamed over as Office and ReplaceFile do, or renamed, a file of the archive is
-/// the person's from then on, listed, asked about at Close, and kept as they left it. The
-/// archive never changes.
+/// the person's from then on, listed, asked about at Close, and kept as they left it. Kept,
+/// the archive doesn't change.
 #[test]
 fn saving_a_file_of_the_archive_makes_it_the_persons() {
     let place = Place::new();
@@ -673,10 +673,13 @@ fn saving_a_file_of_the_archive_makes_it_the_persons() {
     );
     assert!(!src.join("zero.bin").exists() && !unicode.exists());
 
+    // The archive's files renamed away are gone from the folder; big.bin's name was taken
+    // again by the safe save.
     let expected = json!({
         "changed": ["src\\a.txt"],
         "files": 5,
         "items": ["mine", "src\\big.bin", "src\\nothing.bin", "src\\sub\\b.txt"],
+        "gone": ["src\\sub\\deeper\\ünïcödé.txt", "src\\zero.bin"],
     });
     let mut added = Value::Null;
     eventually("the state file lists what was saved", || {
@@ -712,6 +715,114 @@ fn saving_a_file_of_the_archive_makes_it_the_persons() {
     );
     assert_eq!(code, 0, "{err}");
     assert_eq!(hashes(&check.join("src")), src_hashes);
+}
+
+/// Close can put what was saved, added and renamed in the folder into the archive (docs/M18.md
+/// §3.6): one edit, after which the archive holds the folder as the person left it. An archive
+/// BeeZip can't change isn't offered, and asked anyway, the files are kept and the close says
+/// why.
+#[test]
+fn close_puts_the_folders_changes_into_the_archive() {
+    let place = Place::new();
+    if !projfs_on(&place) {
+        return;
+    }
+    let src_dir = source(place.path());
+    let src_hashes = hashes(&src_dir);
+    let archive = create(&place, "p.zip", None);
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+    let src = path.join("src");
+
+    // Saved in place, saved safely over big.bin, a file renamed, a folder added.
+    std::fs::write(src.join("a.txt"), b"edited").unwrap();
+    std::fs::write(src.join("~WRL0001.tmp"), b"saved").unwrap();
+    std::fs::rename(src.join("big.bin"), src.join("~WRL0002.tmp")).unwrap();
+    std::fs::rename(src.join("~WRL0001.tmp"), src.join("big.bin")).unwrap();
+    std::fs::remove_file(src.join("~WRL0002.tmp")).unwrap();
+    std::fs::rename(src.join("zero.bin"), src.join("nothing.bin")).unwrap();
+    std::fs::create_dir(path.join("mine")).unwrap();
+    std::fs::write(path.join("mine").join("new.txt"), b"new").unwrap();
+    eventually("the state file lists it all", || {
+        let list = place.ok("folder.list", json!({ "added": true }));
+        list["folders"][0]["added"]["gone"] == json!(["src\\zero.bin"])
+            && list["folders"][0]["added"]["files"] == 4
+    });
+
+    // Asked first: the zip can take them.
+    let (code, err) = place.command("folder.close", &json!({ "folder": name }), None);
+    assert_eq!(code, 10, "{err}");
+    assert_eq!(err["error"]["details"]["can_put"], true, "{err}");
+    assert_eq!(err["error"]["details"]["archive"], json!(archive));
+    let closed = place.ok(
+        "folder.close",
+        json!({ "folder": name, "added": "archive" }),
+    );
+    assert_eq!(closed["in_archive"], true, "{closed}");
+    assert_eq!(closed["added_to"], Value::Null);
+    assert_eq!(closed["not_in_archive"], Value::Null);
+    assert!(!path.exists());
+    assert!(!place.root().join(format!("{name} (added files)")).exists());
+
+    // The archive holds the folder as it was left.
+    let check = place.path().join("check");
+    let (code, err) = place.run(
+        &[
+            "--output",
+            "json",
+            "extract",
+            archive.to_str().unwrap(),
+            "-o",
+            check.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{err}");
+    let mut want = src_hashes.clone();
+    let sum = |data: &[u8]| -> String {
+        Sha256::digest(data)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    want.insert("a.txt".into(), sum(b"edited"));
+    want.insert("big.bin".into(), sum(b"saved"));
+    let zero = want.remove("zero.bin").unwrap();
+    want.insert("nothing.bin".into(), zero);
+    assert_eq!(hashes(&check.join("src")), want);
+    assert_eq!(
+        std::fs::read(check.join("mine").join("new.txt")).unwrap(),
+        b"new"
+    );
+
+    // A read-only archive can't take them: not offered, and asked anyway, kept.
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+    std::fs::write(path.join("later.txt"), b"later").unwrap();
+    eventually("the state file lists it", || {
+        place.ok("folder.list", json!({ "added": true }))["folders"][0]["added"]["files"] == 1
+    });
+    let mut perm = std::fs::metadata(&archive).unwrap().permissions();
+    perm.set_readonly(true);
+    std::fs::set_permissions(&archive, perm.clone()).unwrap();
+    let (code, err) = place.command("folder.close", &json!({ "folder": name }), None);
+    assert_eq!(code, 10, "{err}");
+    assert_eq!(err["error"]["details"]["can_put"], false, "{err}");
+    let closed = place.ok(
+        "folder.close",
+        json!({ "folder": name, "added": "archive" }),
+    );
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&archive, perm).unwrap();
+    assert_eq!(closed["in_archive"], false, "{closed}");
+    let why = closed["not_in_archive"].as_str().unwrap();
+    assert!(why.contains("read-only"), "{why}");
+    let kept = PathBuf::from(closed["added_to"].as_str().unwrap());
+    assert_eq!(std::fs::read(kept.join("later.txt")).unwrap(), b"later");
+    assert!(!path.exists());
 }
 
 /// `beezip mount ARCHIVE` shows the folder until Ctrl+C, and ends when the folder is closed

@@ -32,7 +32,8 @@ pub mod tree;
 mod win;
 
 pub use folders::{
-    Added, AddedFiles, Cleaned, Closed, Copying, Folders, OpenFolder, OpenRequest, OpenedFolder,
+    Added, AddedFiles, Changes, Cleaned, Closed, Copying, Folders, OpenFolder, OpenRequest,
+    OpenedFolder,
 };
 pub use handover::{Kept, Report, WayIn};
 pub use projfs::{EnableOutcome, ProjFs, Status, enable, status};

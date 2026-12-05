@@ -157,14 +157,17 @@ function CopyPrompt({ q }: { q: Q<"copy"> }) {
   );
 }
 
-/** The folder has files the person added or changed: move them, delete them or keep them
- * beside it (§3.6). Short labels, so the buttons fit one row in a job window too; the text says
- * where Keep puts them. */
+/** The folder has files the person added or changed: move them, delete them, keep them beside
+ * it, or put them into the archive when BeeZip can change it (§3.6). Short labels, so the
+ * buttons fit one row in a job window too; the text says where Keep puts them, and what Put in
+ * archive does. */
 function AddedPrompt({ q }: { q: Q<"added"> }) {
-  const items = addedItems(q.added);
+  const items = addedItems(q.added, q.canPut);
   const shown = items.slice(0, ADDED_SHOWN);
   const more = items.length - shown.length;
   const them = q.added.files === 1 ? "it" : "them";
+  const archive = q.archive ? baseName(q.archive) : "the archive";
+  const out = q.added.gone.length > 0 ? ", and takes what's gone from the folder out of it" : "";
   const moveTo = async () => {
     const to = await pickFolder({ directory: true, title: `Move the files from ${q.name} to` }).catch(() => null);
     if (typeof to === "string") q.answer({ added: "move", move_to: to });
@@ -184,6 +187,7 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
             Delete
           </Button>
           <Button onClick={() => q.answer({ added: "keep" })}>Keep</Button>
+          {q.canPut && <Button onClick={() => q.answer({ added: "archive" })}>Put in archive</Button>}
           <Button variant="primary" autoFocus onClick={() => void moveTo()}>
             Move…
           </Button>
@@ -200,6 +204,7 @@ function AddedPrompt({ q }: { q: Q<"added"> }) {
       {more > 0 && <p className="pb-1 text-[12px] text-muted">and {more.toLocaleString()} more</p>}
       <p className="pt-1 pb-1 text-[12px] text-muted">
         Keep puts {them} in “{addedFolderName(q.name)}”, beside the folder. Move… puts {them} in a folder you choose.
+        {q.canPut && ` Put in archive puts ${them} into ${archive}${out}.`}
       </p>
     </Dialog>
   );

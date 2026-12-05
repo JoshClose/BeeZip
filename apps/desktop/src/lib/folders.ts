@@ -2,8 +2,9 @@
 // job window, and the start view's list of open folders, each with Open and Close. Windows only.
 // Windows' Projected File System (ProjFS) shows the archive as a folder; where it's off, BeeZip
 // offers to turn it on (one UAC prompt), or extracts a copy into the folder instead (§3.3).
-// Closing a folder the person added files to asks what to do with them (§3.6). Folders left
-// open by a crash or a restart go when BeeZip starts (§3.2); the page hears what went.
+// Closing a folder the person added files to asks what to do with them (§3.6): keep them, move
+// them, delete them, or put them into the archive when BeeZip can change it. Folders left open
+// by a crash or a restart go when BeeZip starts (§3.2); the page hears what went.
 import { create } from "zustand";
 import type { Added, CmdError, FolderCloseInput, FolderCloseOutput, FolderOpenOutput, LeftOut, OpenFolder } from "../gen/commands";
 import { keptWayIn, type Tab } from "./archives";
@@ -12,7 +13,7 @@ import { baseName, describeError, isCancelled, samePath } from "./format";
 import { pickArchives } from "./formats";
 import { useJobs } from "./jobs";
 import { type FoldersCleaned, startup } from "./startup";
-import { toastError, toastInfo } from "./toasts";
+import { toastError, toastInfo, useToasts } from "./toasts";
 
 /** Whether this window offers archives as folders: on Windows only (docs/M18.md decision 13). */
 export function foldersHere(): boolean {
@@ -32,8 +33,9 @@ export type FolderQuestion =
   /** ProjFS can't show it (`why`; `error` when turning it on or opening failed): extract a copy
    * instead, or not. */
   | { kind: "copy"; archive: string; why: NoProjFs; error?: CmdError; answer: (a: "extract" | "cancel") => void }
-  /** The folder has files the person added: closing removes the folder, so where do they go. */
-  | { kind: "added"; name: string; added: Added; answer: (a: AddedAnswer | "cancel") => void };
+  /** The folder has files the person added: closing removes the folder, so where do they go.
+   * `canPut` when they could go into its archive, `archive`. */
+  | { kind: "added"; name: string; added: Added; archive?: string; canPut: boolean; answer: (a: AddedAnswer | "cancel") => void };
 
 type FoldersState = {
   /** The open folders, by name, as `folder.list` last said. */
@@ -152,7 +154,14 @@ export function addedOf(e: unknown): Added | undefined {
   if (err?.code !== "Conflict") return undefined;
   const added = (err.details as { added?: Partial<Added> } | null | undefined)?.added;
   if (!added || typeof added.files !== "number" || !Array.isArray(added.items)) return undefined;
-  return { files: added.files, items: added.items, changed: Array.isArray(added.changed) ? added.changed : [] };
+  const list = (l: unknown) => (Array.isArray(l) ? (l as string[]) : []);
+  return { files: added.files, items: added.items, changed: list(added.changed), gone: list(added.gone) };
+}
+
+/** Whether the files could go into the archive, and which it is, as that refusal says. */
+function putOf(e: unknown): { canPut: boolean; archive?: string } {
+  const details = (e as Partial<CmdError> | undefined)?.details as { can_put?: unknown; archive?: unknown } | null | undefined;
+  return { canPut: details?.can_put === true, ...(typeof details?.archive === "string" ? { archive: details.archive } : {}) };
 }
 
 /**
@@ -167,7 +176,7 @@ export async function closeFolder(folder: string, title: string, quiet = false):
   } catch (e) {
     const added = addedOf(e);
     if (!added) throw e;
-    const answer = await ask<"added">({ kind: "added", name: baseName(folder), added });
+    const answer = await ask<"added">({ kind: "added", name: baseName(folder), added, ...putOf(e) });
     if (answer === "cancel") return undefined;
     return track("folder.close", { folder, ...answer }, { title, quiet });
   }
@@ -210,11 +219,15 @@ function yours(a: Added): string {
 }
 
 /** What closing did with the files the person added or changed: "The file you added was
- * deleted", "3 files you added or changed were moved to …". None when there were none. */
+ * deleted", "3 files you added or changed were moved to …", "… were put into photos.zip", or
+ * kept because they couldn't go into it, and why. None when there were none. */
 export function addedFilesLine(out: FolderCloseOutput): string | undefined {
   const n = out.added.files;
   if (n === 0) return undefined;
   const what = n === 1 ? `The file ${yours(out.added)} was` : `${files(n)} ${yours(out.added)} were`;
+  const archive = baseName(out.archive);
+  if (out.in_archive) return `${what} put into ${archive}`;
+  if (out.not_in_archive && out.added_to) return `${what} moved to ${out.added_to}, since they couldn't go into ${archive}: ${out.not_in_archive}`;
   return out.added_to ? `${what} moved to ${out.added_to}` : `${what} deleted`;
 }
 
@@ -231,9 +244,11 @@ export function addedQuestion(added: Added): string {
   return `This folder has ${files(added.files)} ${yours(added)}. Closing removes the folder.`;
 }
 
-/** The items the question names: those added, then the archive's files changed, marked so. */
-export function addedItems(added: Added): string[] {
-  return [...added.items, ...added.changed.map((c) => `${c} (changed)`)];
+/** The items the question names: those added, then the archive's files changed, marked so;
+ * with `canPut`, then the archive's files gone from the folder, which putting them in takes
+ * out of it. */
+export function addedItems(added: Added, canPut = false): string[] {
+  return [...added.items, ...added.changed.map((c) => `${c} (changed)`), ...(canPut ? added.gone.map((g) => `${g} (gone)`) : [])];
 }
 
 /** How many of the items the question names. */
@@ -300,9 +315,14 @@ export async function closeListed(f: OpenFolder, say = false): Promise<void> {
   }
 }
 
-/** "Closed photos", and what became of the files the person added or changed, if any. */
+/** "Closed photos", and what became of the files the person added or changed, if any; as an
+ * error when they couldn't go into the archive. */
 function toastClosed(out: FolderCloseOutput) {
   const line = addedFilesLine(out);
+  if (out.not_in_archive) {
+    useToasts.getState().push({ tone: "error", title: `Closed ${out.name}, but the archive didn't change`, body: line ? `${line}.` : out.not_in_archive });
+    return;
+  }
   toastInfo(`Closed ${out.name}`, line ? `${line}.` : undefined);
 }
 

@@ -75,7 +75,7 @@ impl OpenFolder {
 
 /// What the person added to a folder (§3.6). New files and folders can't be refused, so they
 /// are kept apart from the archive's: the person can change, rename and delete them, and they
-/// never go into the archive in 1.0.
+/// go into the archive only if the person says so at Close ([`Folders::close_into`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wire", derive(schemars::JsonSchema, ts_rs::TS))]
 pub struct Added {
@@ -90,6 +90,11 @@ pub struct Added {
     /// added file's is: they are kept, moved or deleted with the added files at Close.
     #[serde(default)]
     pub changed: Vec<PathBuf>,
+    /// The archive's files no longer in the folder, relative to it: renamed away, or in an
+    /// extracted copy renamed or deleted. Putting the changes into the archive takes them out
+    /// of it; otherwise they don't count, since the archive keeps them anyway.
+    #[serde(default)]
+    pub gone: Vec<PathBuf>,
 }
 
 impl Added {
@@ -143,8 +148,29 @@ pub struct Closed {
     pub archive: PathBuf,
     /// What the person had added to it.
     pub added: Added,
-    /// Where the added files went; `null` when there were none or they were deleted.
+    /// Where the added files went; `null` when there were none, they were deleted or they
+    /// went into the archive.
     pub added_to: Option<PathBuf>,
+    /// They went into the archive (`folder.close`'s `added: archive`).
+    #[serde(default)]
+    pub in_archive: bool,
+    /// Why they couldn't go into the archive, when that was asked: they were kept instead,
+    /// in `added_to`.
+    #[serde(default)]
+    pub not_in_archive: Option<String>,
+}
+
+/// What putting a folder's changes into its archive takes (§3.6), found once the folder's
+/// background process has stopped: [`Folders::close_into`] hands it to the edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changes {
+    pub archive: PathBuf,
+    pub folder: PathBuf,
+    /// What the person added, top-most, and the archive's files they changed, relative to the
+    /// folder.
+    pub items: Vec<PathBuf>,
+    /// The archive's files and folders no longer in the folder, relative to it.
+    pub gone: Vec<PathBuf>,
 }
 
 /// What a cleanup did: `beezip mount --cleanup`, and BeeZip starting.
@@ -442,7 +468,7 @@ impl Folders {
             FolderMode::Projfs if running(&state.id) => state.added.clone(),
             FolderMode::Projfs => summary(
                 &state.folder,
-                &projfs_scan(&state.folder, &state.added.changed).unwrap_or_default(),
+                &projfs_scan(&state.folder, &state.added).unwrap_or_default(),
             ),
             FolderMode::Extracted => {
                 let found = copy_scan(&state.folder, &self.files_list(&state.name));
@@ -693,10 +719,7 @@ impl Folders {
         let folder = &state.folder;
         leave(state);
         let budget = self.retry_for;
-        let scanned = retrying(budget, || match state.mode {
-            FolderMode::Projfs => projfs_scan(folder, &state.added.changed),
-            FolderMode::Extracted => copy_scan(folder, &self.files_list(&state.name)),
-        })?;
+        let scanned = retrying(budget, || self.scan(state))?;
         let found = summary(folder, &scanned);
         // Changed files go with the added ones, each to its own place.
         let mut items = scanned.top.clone();
@@ -724,7 +747,92 @@ impl Folders {
             archive: state.archive.clone(),
             added: found,
             added_to: dest,
+            in_archive: false,
+            not_in_archive: None,
         })
+    }
+
+    /// What the person added, changed and renamed away in a folder no process serves.
+    fn scan(&self, state: &State) -> FsResult<Found> {
+        match state.mode {
+            FolderMode::Projfs => projfs_scan(&state.folder, &state.added),
+            FolderMode::Extracted => copy_scan(&state.folder, &self.files_list(&state.name)),
+        }
+    }
+
+    /// Closes the folder `which` names and puts what the person added and changed into its
+    /// archive with `put` (§3.6): its background process stops, which lets go of the archive;
+    /// `put` writes the archive from the folder, which is then removed. When `put` fails or is
+    /// cancelled, the files are kept as [`AddedFiles::Keep`] keeps them, and
+    /// [`Closed::not_in_archive`] says why. The cleanup leaves the folder alone meanwhile.
+    ///
+    /// # Errors
+    /// `NotFound` when no folder is open by that name or for that archive; what removing the
+    /// folder failed with.
+    pub fn close_into(
+        &self,
+        which: &str,
+        put: &mut dyn FnMut(&Changes) -> Result<()>,
+    ) -> Result<Closed> {
+        let state = self.find(which)?.ok_or_else(|| {
+            Error::new(
+                beezip_core::ErrorKind::NotFound,
+                format!("no archive is open as a folder by `{which}`"),
+            )
+        })?;
+        #[cfg(windows)]
+        let _lock = self.cleanup_lock();
+        leave(&state);
+        if state.mode == FolderMode::Projfs && running(&state.id) {
+            stop(&state);
+        }
+        // Stopping, the process wrote what it found on disk.
+        let state = self.state(&state.name).unwrap_or(state);
+        let scanned = retrying(self.retry_for, || self.scan(&state))?;
+        let changes = Changes {
+            archive: state.archive.clone(),
+            folder: state.folder.clone(),
+            items: scanned
+                .top
+                .iter()
+                .map(|(rel, _)| PathBuf::from(rel))
+                .chain(scanned.changed.iter().map(PathBuf::from))
+                .collect(),
+            gone: scanned.gone.iter().map(PathBuf::from).collect(),
+        };
+        let nothing = changes.items.is_empty() && changes.gone.is_empty();
+        let failed = if nothing {
+            None
+        } else {
+            put(&changes).err().map(|e| match e.kind {
+                beezip_core::ErrorKind::Cancelled => "you cancelled it".to_owned(),
+                _ => e.message,
+            })
+        };
+        let keep = if failed.is_some() {
+            AddedFiles::Keep
+        } else {
+            AddedFiles::Delete
+        };
+        let mut closed = self.remove(&state, &keep)?;
+        closed.in_archive = !nothing && failed.is_none();
+        closed.not_in_archive = failed;
+        self.forget_run_once();
+        Ok(closed)
+    }
+
+    /// The cleanup's lock on this root, waited for a while: a close putting files into the
+    /// archive holds it, so a cleanup starting meanwhile doesn't take the folder. `None` when
+    /// another holds it still; the close goes on.
+    #[cfg(windows)]
+    fn cleanup_lock(&self) -> Option<crate::win::sys::CleanupLock> {
+        for _ in 0..100 {
+            if let Some(lock) = crate::win::sys::CleanupLock::try_take(&self.root) {
+                return Some(lock);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        None
     }
 
     /// The same folders, giving up on a held file after `retry_for`: for tests.
@@ -842,12 +950,14 @@ fn stop(state: &State) {
 }
 
 /// What the person added to and changed in a ProjFS folder whose process has stopped: what
-/// ProjFS says are full files and folders. Those `changed` names, as the process last said,
-/// are the archive's files the person changed; the rest are added.
-fn projfs_scan(folder: &Path, changed: &[PathBuf]) -> FsResult<Found> {
+/// ProjFS says are full files and folders. Those the process last said are `changed` are the
+/// archive's files the person changed; the rest are added. Of the archive's files the process
+/// last said are `gone`, those nothing is at now.
+fn projfs_scan(folder: &Path, last: &Added) -> FsResult<Found> {
     #[cfg(windows)]
     {
-        let changed: std::collections::HashSet<String> = changed
+        let changed: std::collections::HashSet<String> = last
+            .changed
             .iter()
             .map(|p| p.to_string_lossy().to_lowercase())
             .collect();
@@ -859,11 +969,17 @@ fn projfs_scan(folder: &Path, changed: &[PathBuf]) -> FsResult<Found> {
                 found.top.push((rel, dir));
             }
         }
+        found.gone = last
+            .gone
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .filter(|rel| !found.has(rel))
+            .collect();
         Ok(found)
     }
     #[cfg(not(windows))]
     {
-        let _ = (folder, changed);
+        let _ = (folder, last);
         Ok(Found::default())
     }
 }
@@ -902,6 +1018,7 @@ pub(crate) fn summary(folder: &Path, found: &Found) -> Added {
             .map(|(rel, _)| PathBuf::from(rel))
             .collect(),
         changed: found.changed.iter().map(PathBuf::from).collect(),
+        gone: found.gone.iter().map(PathBuf::from).collect(),
     }
 }
 
@@ -1254,5 +1371,80 @@ mod tests {
             b"mine"
         );
         assert!(!f.folder("d").exists());
+    }
+
+    /// Closing into the archive hands the edit what changed, the copy's renamed and deleted
+    /// files too (a copy can't tell those apart), and the folder goes once it's in; when the
+    /// edit fails, the files are kept as Keep keeps them, and the close says why.
+    #[test]
+    fn a_folders_changes_go_into_its_archive_or_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = Folders::at(dir.path().join("Open"));
+        let files = ["one.txt", "three.txt", "sub/two.txt", "old/x.txt"];
+        let s = copy(&f, "e", &files);
+        let folder = f.folder("e");
+        std::fs::write(folder.join("one.txt"), b"mine, longer").unwrap();
+        std::fs::write(folder.join("sub").join("mine.txt"), b"m").unwrap();
+        std::fs::rename(folder.join("three.txt"), folder.join("3.txt")).unwrap();
+        std::fs::remove_dir_all(folder.join("old")).unwrap();
+        let added = f.added(&s);
+        assert_eq!(added.files, 3, "3.txt, sub/mine.txt and one.txt");
+        assert_eq!(
+            added.gone,
+            [PathBuf::from("old"), PathBuf::from("three.txt")]
+        );
+
+        let mut handed = None;
+        let closed = f
+            .close_into("e", &mut |c| {
+                handed = Some(c.clone());
+                Ok(())
+            })
+            .unwrap();
+        let c = handed.unwrap();
+        assert_eq!(c.archive, PathBuf::from("/x/e.zip"));
+        assert_eq!(c.folder, folder);
+        assert_eq!(
+            c.items,
+            [
+                PathBuf::from("3.txt"),
+                Path::new("sub").join("mine.txt"),
+                PathBuf::from("one.txt")
+            ]
+        );
+        assert_eq!(c.gone, [PathBuf::from("old"), PathBuf::from("three.txt")]);
+        assert!(closed.in_archive);
+        assert_eq!((closed.added_to, closed.not_in_archive), (None, None));
+        assert_eq!(closed.added.files, 3);
+        assert!(!folder.exists() && f.state("e").is_none());
+        assert!(!f.added_folder("e").exists());
+
+        // The edit fails: kept, and why.
+        copy(&f, "g", &["one.txt"]);
+        std::fs::write(f.folder("g").join("mine.txt"), b"m").unwrap();
+        let closed = f
+            .close_into("g", &mut |_| {
+                Err(Error::new(
+                    beezip_core::ErrorKind::UnsupportedOperation,
+                    "g.rar can't be changed",
+                ))
+            })
+            .unwrap();
+        assert!(!closed.in_archive);
+        assert_eq!(
+            closed.not_in_archive.as_deref(),
+            Some("g.rar can't be changed")
+        );
+        let kept = closed.added_to.unwrap();
+        assert_eq!(std::fs::read(kept.join("mine.txt")).unwrap(), b"m");
+        assert!(!f.folder("g").exists());
+
+        // Nothing changed: nothing to put, and the folder just goes.
+        copy(&f, "h", &["one.txt"]);
+        let closed = f
+            .close_into("h", &mut |_| panic!("nothing to put"))
+            .unwrap();
+        assert!(!closed.in_archive && closed.not_in_archive.is_none());
+        assert!(!f.folder("h").exists());
     }
 }

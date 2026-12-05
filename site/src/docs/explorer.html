@@ -18,7 +18,7 @@
     <tr><td><strong>Extract to "a\"</strong></td><td>Archives</td><td>Extracts into a folder named after the archive, beside it.</td></tr>
     <tr><td><strong>Extract to…</strong></td><td>One archive</td><td>Opens BeeZip's <a href="app.html#extract-dialog">Extract dialog</a>, to choose where and how.</td></tr>
     <tr><td><strong>Test archive</strong></td><td>Archives</td><td>Reads everything back and checks it, writing nothing.</td></tr>
-    <tr><td><strong>Close</strong></td><td>A folder an archive is open as, and the empty space inside it</td><td>Closes the folder: it goes, and the archive stays as it was.</td></tr>
+    <tr><td><strong>Close</strong></td><td>A folder an archive is open as, and the empty space inside it</td><td>Closes the folder: it goes, and the archive stays as it was, unless you put what you saved there into it.</td></tr>
     <tr><td><strong>Add to "a.zip"</strong></td><td>Any files and folders</td><td>Packs the selection into a zip beside it.</td></tr>
     <tr><td><strong>Add to "a.bhive"</strong></td><td>Any files and folders</td><td>The same, as a <a href="formats.html#bhive">.bhive</a>, BeeZip's own format.</td></tr>
     <tr><td><strong>Add to "a.7z"</strong></td><td>Any files and folders</td><td>The same, as a 7z.</td></tr>
@@ -52,7 +52,7 @@
   <li><strong>The first time,</strong> the job window asks to turn on Windows' Projected File System, an optional feature that does this (Windows asks for permission). Without it, BeeZip extracts a copy into the folder instead, and says so.</li>
   <li><strong>An encrypted archive</strong> asks for its password, or its way in, once, when the folder opens.</li>
   <li><strong>An archive that's already open</strong> opens its folder again.</li>
-  <li><strong>Close</strong>, on the folder in <code>Open</code> or on the empty space inside it, removes the folder. Files you added or saved there are yours: the job window asks first whether to move them to a folder you pick, delete them, or keep them beside it in <code>a (added files)</code>.</li>
+  <li><strong>Close</strong>, on the folder in <code>Open</code> or on the empty space inside it, removes the folder. Files you added or saved there are yours: the job window asks first whether to move them to a folder you pick, delete them, keep them beside it in <code>a (added files)</code>, or, for an archive BeeZip can change, put them into the archive (<strong>Put in archive</strong>, with its progress in the window).</li>
   <li><strong>The Microsoft Store copy</strong> may find Windows keeping the folder in its package's own folder, <code>%LOCALAPPDATA%\Packages\…\LocalCache\Local\BeeZip\Open</code>. BeeZip opens it there, and <strong>Close</strong> is there too.</li>
 </ul>
 
