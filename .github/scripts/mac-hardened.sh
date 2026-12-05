@@ -41,19 +41,25 @@ security create-keychain -p "$password" "$keychain"
 security unlock-keychain -p "$password" "$keychain"
 security import "$work/identity.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+# codesign finds identities only in the search list (deleting the keychain takes it out again).
+existing=$(security list-keychains -d user | tr -d '"')
+# shellcheck disable=SC2086 # one keychain per word
+security list-keychains -d user -s "$keychain" $existing
 hash=$(security find-certificate -c "$name" -Z "$keychain" | awk '/^SHA-1/ { print $3 }')
 [ -n "$hash" ] || fail "the runner's identity wasn't imported"
+security find-identity -p codesigning "$keychain"
 
 sign() { # sign <file> [entitlements]
-  local args=(--force --sign "$hash" --keychain "$keychain" --options runtime --timestamp=none --identifier app.beezip.cli)
+  local args=(--force --sign "$hash" --options runtime --timestamp=none --identifier app.beezip.cli)
   [ -n "${2:-}" ] && args+=(--entitlements "$2")
   codesign "${args[@]}" "$1"
 }
 cp "$cli" "$work/with"
 cp "$cli" "$work/without"
 if ! sign "$work/with" "$entitlements"; then
-  # codesign may want the identity trusted for code signing first.
+  echo "codesign refused the identity; trusting it for code signing and trying again"
   sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$work/cert.pem"
+  security find-identity -p codesigning "$keychain"
   sign "$work/with" "$entitlements"
 fi
 sign "$work/without"
