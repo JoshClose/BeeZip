@@ -77,7 +77,7 @@ BeeZip is open source, onder de MIT- en Apache 2.0-licenties.
 
 ## ReleaseNotes
 
-BeeZip in 15 talen. Archieven gaan open als mappen die elk programma kan gebruiken. Het voorbeeldvenster van Verkenner laat zien wat er in een archief zit. Toevoegen aan een .bhive schrijft alleen wat je toevoegt en bewaart elke bewerking als versie, en een .bhive kan herstelgegevens bevatten die schade herstellen. Werk een archief bij vanuit mappen op schijf.
+BeeZip in 15 talen. Nu ook voor pc's met een ARM-processor, inclusief het snelmenu en het voorbeeldvenster van Verkenner. Archieven gaan open als mappen die elk programma kan gebruiken. Het voorbeeldvenster van Verkenner laat zien wat er in een archief zit. Toevoegen aan een .bhive schrijft alleen wat je toevoegt en bewaart elke bewerking als versie, en een .bhive kan herstelgegevens bevatten die schade herstellen. Werk een archief bij vanuit mappen op schijf.
 
 ## AdditionalLicenseTerms
 

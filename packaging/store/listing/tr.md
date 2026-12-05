@@ -77,7 +77,7 @@ BeeZip, MIT ve Apache 2.0 lisansları altında açık kaynaklıdır.
 
 ## ReleaseNotes
 
-BeeZip artık 15 dilde. Arşivler, her programın kullanabileceği klasörler olarak açılır. Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir. Bir .bhive arşivine ekleme yalnızca eklediklerinizi yazar ve her düzenlemeyi bir sürüm olarak tutar; bir .bhive, hasarı onaran kurtarma verileri de taşıyabilir. Bir arşivi diskteki klasörlerden güncelleştirin.
+BeeZip artık 15 dilde. ARM işlemcili bilgisayarlarda da Dosya Gezgini'nin sağ tıklama menüsü ve önizleme bölmesiyle birlikte çalışır. Arşivler, her programın kullanabileceği klasörler olarak açılır. Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir. Bir .bhive arşivine ekleme yalnızca eklediklerinizi yazar ve her düzenlemeyi bir sürüm olarak tutar; bir .bhive, hasarı onaran kurtarma verileri de taşıyabilir. Bir arşivi diskteki klasörlerden güncelleştirin.
 
 ## AdditionalLicenseTerms
 

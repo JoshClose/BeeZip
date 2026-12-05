@@ -17,48 +17,57 @@
 </div>
 
 <div class="platforms">
-  <section>
+  <section data-platform="windows">
     <h2 id="windows">Windows</h2>
     <ul class="files">
       <li class="store"><div><strong>Microsoft Store</strong><small>Recommended, signed by Microsoft</small></div><a class="store-badge" href="https://apps.microsoft.com/detail/9P9HHSVMM3M3"><picture><source srcset="assets/store/badge-light.svg" media="(prefers-color-scheme: dark)"><img src="assets/store/badge-dark.svg" alt="Download from the Microsoft Store" width="161" height="44"></picture></a></li>
-      <li data-file="windows-portable" hidden><div><strong>Portable copy</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
-      <li data-file="windows-setup" hidden><div><strong>Installer</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-portable" hidden><div><strong>Portable copy, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-portable-arm64" hidden><div><strong>Portable copy, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-setup" hidden><div><strong>Installer, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-setup-arm64" hidden><div><strong>Installer, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
     </ul>
+    <p class="files-note" data-arch-note hidden>The files for your PC's processor, <span data-arch-name></span>. <a data-release="page" href="https://github.com/JoshClose/BeeZip/releases/latest">The release on GitHub</a> has the others.</p>
     <h3 id="windows-store">The Microsoft Store copy</h3>
     <p>The one most people want. Get it from the <a href="https://apps.microsoft.com/detail/9P9HHSVMM3M3">Microsoft Store</a>, or with winget:</p>
     <pre><code>winget install 9P9HHSVMM3M3 -s msstore</code></pre>
-    <p>It's the same BeeZip, signed by Microsoft, so Windows runs it without a warning, even with Smart App Control on. It installs for you alone, puts BeeZip in Windows 11's own right-click menu (and Windows 10's), offers it for the archive types it opens, and puts <code>beezip</code> on your PATH. The Store installs each new version, once Microsoft has checked it, which can take a few days after its release on GitHub.</p>
+    <p>It's the same BeeZip, signed by Microsoft, so Windows runs it without a warning, even with Smart App Control on. It installs for you alone, puts BeeZip in Windows 11's own right-click menu (and Windows 10's), offers it for the archive types it opens, and puts <code>beezip</code> on your PATH. The Store gives your PC the build for its processor, x64 or ARM64, and installs each new version once Microsoft has checked it, which can take a few days after its release on GitHub.</p>
     <h3 id="windows-portable">The portable copy</h3>
     <p>For running BeeZip without installing it. Unzip it anywhere (right-click it and choose Extract All) and run <code>BeeZip.exe</code>. The command line is <code>bin\beezip.exe</code>, and Settings → Explorer menu adds the right-click menu, under Show more options on Windows 11. The <code>README.txt</code> inside says how to update it.</p>
     <div class="note"><p>Until BeeZip 1.0.0, its programs aren't signed, so Windows asks before the first run. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
     <h3 id="windows-installer">The installer, from 1.0.0</h3>
     <p>It installs BeeZip for you alone, with no admin rights. It adds BeeZip to Windows 11's own right-click menu, offers it for the archive types it opens, puts <code>beezip</code> on your PATH, and updates itself.</p>
     <p>Install BeeZip one way: with the Store copy and another one's menu on the same PC, Explorer shows BeeZip twice.</p>
+    <h3 id="windows-arm">x64 or ARM64</h3>
+    <p>Take the files for your PC's processor. Most PCs have an Intel or AMD one: x64. A PC with an ARM processor, such as a Snapdragon X, takes the ARM64 files; Settings → System → About says which you have. The x64 BeeZip runs on an ARM PC too, but Explorer there can't load its right-click menu or its preview pane, so its installer asks first.</p>
     <h3 id="windows-needs">What it needs</h3>
     <ul>
-      <li>Windows 10 or 11, 64-bit, with the WebView2 runtime, which both have.</li>
+      <li>Windows 10 or 11 on a 64-bit Intel or AMD processor (x64), or Windows 11 on an ARM processor (ARM64), with the WebView2 runtime, which they all have.</li>
       <li>The Microsoft Store copy needs Windows 10 version 2004 or newer.</li>
     </ul>
   </section>
 
-  <section>
+  <section data-platform="linux">
     <h2 id="linux">Linux</h2>
     <ul class="files">
-      <li data-file="linux-deb" hidden><div><strong>Debian and Ubuntu</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
-      <li data-file="linux-rpm" hidden><div><strong>Fedora and openSUSE</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
-      <li data-file="linux-appimage" hidden><div><strong>AppImage</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-deb" hidden><div><strong>Debian and Ubuntu, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-deb-arm64" hidden><div><strong>Debian and Ubuntu, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-rpm" hidden><div><strong>Fedora and openSUSE, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-rpm-arm64" hidden><div><strong>Fedora and openSUSE, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-appimage" hidden><div><strong>AppImage, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="linux-appimage-arm64" hidden><div><strong>AppImage, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
     </ul>
+    <p class="files-note" data-arch-note hidden>The files for your computer's processor, <span data-arch-name></span>. <a data-release="page" href="https://github.com/JoshClose/BeeZip/releases/latest">The release on GitHub</a> has the others.</p>
     <h3 id="linux-packages">The packages</h3>
-    <p>Install the one your system takes. Each installs the app as <code>beezip-desktop</code> and the command line as <code>/usr/bin/beezip</code>, and offers BeeZip in the file manager's Open With for the archives it reads.</p>
-    <pre><code>sudo apt install ./beezip_*_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./beezip-*.x86_64.rpm     # Fedora</code></pre>
+    <p>Install the one your system takes, for its processor: <code>amd64</code> or <code>x86_64</code> on a 64-bit Intel or AMD one, <code>arm64</code> or <code>aarch64</code> on an ARM one (<code>uname -m</code> says which). Each installs the app as <code>beezip-desktop</code> and the command line as <code>/usr/bin/beezip</code>, and offers BeeZip in the file manager's Open With for the archives it reads.</p>
+    <pre><code>sudo apt install ./beezip_*.deb      # Debian, Ubuntu
+sudo dnf install ./beezip-*.rpm      # Fedora</code></pre>
     <h3 id="linux-appimage">The AppImage</h3>
     <p>Runs as it is, without installing, on a desktop with GTK:</p>
-    <pre><code>chmod +x beezip_*_amd64.AppImage
-./beezip_*_amd64.AppImage</code></pre>
+    <pre><code>chmod +x beezip_*.AppImage
+./beezip_*.AppImage</code></pre>
     <h3 id="linux-needs">What it needs</h3>
     <ul>
-      <li>64-bit x86 with glibc 2.35 or newer: Ubuntu 22.04, Debian 12 and later.</li>
+      <li>A 64-bit Intel or AMD processor (x64) or a 64-bit ARM one (ARM64), and glibc 2.35 or newer: Ubuntu 22.04, Debian 12 and later.</li>
       <li>wimlib's library, to open ESD images: the <code>.deb</code> and <code>.rpm</code> recommend it, and <code>apt install wimtools</code> or <code>dnf install wimlib</code> installs it otherwise (<a href="docs/formats.html#wim">more</a>).</li>
     </ul>
   </section>
@@ -83,9 +92,9 @@ sudo dnf install ./beezip-*.x86_64.rpm     # Fedora</code></pre>
 
 <h2 id="checking-a-download">Checking a download</h2>
 <p>GitHub lists each file's SHA-256 checksum on its release page. To compare it with the file you downloaded:</p>
-<pre><code>Get-FileHash BeeZip_*_x64-portable.zip     # Windows, in PowerShell
-sha256sum beezip_*_amd64.deb               # Linux
-shasum -a 256 BeeZip_*_aarch64.dmg         # macOS</code></pre>
+<pre><code>Get-FileHash BeeZip_*-portable.zip     # Windows, in PowerShell
+sha256sum beezip_*.deb                 # Linux
+shasum -a 256 BeeZip_*_aarch64.dmg     # macOS</code></pre>
 
 <h2 id="other-versions">Other versions, and the source code</h2>
 <p>Every version, with its source code as a zip and a tar.gz, is on <a href="https://github.com/JoshClose/BeeZip/releases">GitHub's releases page</a>. What changed in each is on the <a href="releases.html">Releases</a> page. To build BeeZip from the source, see <a href="docs/index.html#build-it-yourself">Build it yourself</a>.</p>

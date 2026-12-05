@@ -1,4 +1,4 @@
-<!-- {"title": "Questions and problems", "description": "Answers about BeeZip: Windows' warning on first run, the Microsoft Store copy, the portable copy and the installer, the right-click menu, formats BeeZip refuses, passwords, encrypted .bhive archives, garbled names and more.", "layout": "docs"} -->
+<!-- {"title": "Questions and problems", "description": "Answers about BeeZip: Windows' warning on first run, the Microsoft Store copy, the portable copy and the installer, x64 or ARM64, the right-click menu, formats BeeZip refuses, passwords, encrypted .bhive archives, garbled names and more.", "layout": "docs"} -->
 <h1>Questions and problems</h1>
 <p class="lede">Answers to what people run into most. If yours isn't here, <a href="https://github.com/JoshClose/BeeZip/issues">ask on GitHub</a>.</p>
 
@@ -21,8 +21,17 @@
 <p>The portable copy and the installer keep their settings in the same <code>config.toml</code>, so moving from one to the other keeps them. The Store copy uses that file too when it's there; on a PC that never had BeeZip, it keeps its own, which Windows removes with BeeZip (see <a href="settings.html#where">Settings</a>).</p>
 <p>Install BeeZip one way: with the Store copy and another one's menu on the same PC, Explorer shows BeeZip twice. Settings → Explorer menu and <code>beezip shell status</code> point that out.</p>
 
+<h2 id="x64-or-arm64">x64 or ARM64?</h2>
+<p>It depends on your PC's processor. Most have an Intel or AMD one: take the x64 files. A PC with an ARM processor, such as a Snapdragon X, takes the ARM64 ones. On Windows 11, Settings → System → About says which you have, as "x64-based processor" or "ARM-based processor"; on Linux, <code>uname -m</code> says <code>x86_64</code> or <code>aarch64</code>.</p>
+<ul>
+  <li><strong>The Microsoft Store</strong> gives your PC the right one itself, and the <a href="../download.html">download page</a> offers it when your browser says which processor it's on.</li>
+  <li><strong>The x64 BeeZip runs on an ARM PC too,</strong> through Windows' emulation, but Explorer there can't load its right-click menu or its preview pane, so neither appears. Its installer asks before it installs on an ARM PC.</li>
+  <li><strong>An x64 copy on an ARM PC</strong>, installed or portable, moves to the ARM64 build at its next update, keeping its folder and settings.</li>
+</ul>
+
 <h2 id="menu-missing">BeeZip isn't in the right-click menu</h2>
 <ul>
+  <li><strong>On a PC with an ARM processor,</strong> the x64 BeeZip's menu doesn't appear: install the ARM64 one (see <a href="#x64-or-arm64">x64 or ARM64?</a>).</li>
   <li><strong>On Windows 11,</strong> with the portable copy, it's under <strong>Show more options</strong>. Windows 11's own menu needs a signed BeeZip: the Microsoft Store copy, or the installer from 1.0.0.</li>
   <li><strong>With the portable copy,</strong> the menu isn't added until you click <strong>Install</strong> in Settings → Explorer menu.</li>
   <li><strong>If it stopped working,</strong> for example after the portable copy's folder moved, click <strong>Repair</strong> there. <code>beezip shell status</code> says what's registered and what's wrong.</li>

@@ -6,22 +6,31 @@
   const RELEASES = `https://github.com/${REPO}/releases`;
   const CACHE = "beezip.latest";
 
-  /** The release's files, by what they are. */
+  /** The release's files, by what they are, and the processor each is for. */
   const FILES = {
-    "windows-setup": { match: /_x64-setup\.exe$/, what: "installer" },
-    "windows-portable": { match: /_x64-portable\.zip$/, what: "portable zip" },
-    "linux-deb": { match: /_amd64\.deb$/, what: "Debian and Ubuntu package" },
-    "linux-rpm": { match: /\.x86_64\.rpm$/, what: "Fedora and openSUSE package" },
-    "linux-appimage": { match: /\.AppImage$/, what: "AppImage" },
+    "windows-setup": { match: /_x64-setup\.exe$/, what: "installer, x64", arch: "x64" },
+    "windows-setup-arm64": { match: /_arm64-setup\.exe$/, what: "installer, ARM64", arch: "arm64" },
+    "windows-portable": { match: /_x64-portable\.zip$/, what: "portable zip, x64", arch: "x64" },
+    "windows-portable-arm64": { match: /_arm64-portable\.zip$/, what: "portable zip, ARM64", arch: "arm64" },
+    "linux-deb": { match: /_amd64\.deb$/, what: "Debian and Ubuntu package, x64", arch: "x64" },
+    "linux-deb-arm64": { match: /_arm64\.deb$/, what: "Debian and Ubuntu package, ARM64", arch: "arm64" },
+    "linux-rpm": { match: /\.x86_64\.rpm$/, what: "Fedora and openSUSE package, x64", arch: "x64" },
+    "linux-rpm-arm64": { match: /\.aarch64\.rpm$/, what: "Fedora and openSUSE package, ARM64", arch: "arm64" },
+    "linux-appimage": { match: /_amd64\.AppImage$/, what: "AppImage, x64", arch: "x64" },
+    "linux-appimage-arm64": { match: /_aarch64\.AppImage$/, what: "AppImage, ARM64", arch: "arm64" },
     "mac-dmg": { match: /_aarch64\.dmg$/, what: "disk image, Apple silicon" },
   };
-  /** What each platform's main button downloads, in order of preference. Windows' is the page's own
-   * link to BeeZip in the Microsoft Store, whatever GitHub's newest release is. */
+  /** What each platform's main button downloads, in order of preference, by processor. Windows' is
+   * the page's own link to BeeZip in the Microsoft Store, whatever GitHub's newest release is. */
   const PREFER = {
-    linux: ["linux-deb", "linux-appimage", "linux-rpm"],
-    mac: ["mac-dmg"],
+    linux: {
+      x64: ["linux-deb", "linux-appimage", "linux-rpm"],
+      arm64: ["linux-deb-arm64", "linux-appimage-arm64", "linux-rpm-arm64"],
+    },
+    mac: { arm64: ["mac-dmg"] },
   };
   const LABELS = { windows: "Get it for Windows", linux: "Download for Linux", mac: "Download for macOS" };
+  const ARCH_NAMES = { x64: "x64", arm64: "ARM64" };
 
   function platform() {
     const p = `${navigator.userAgentData?.platform ?? ""} ${navigator.platform ?? ""} ${navigator.userAgent}`;
@@ -29,6 +38,23 @@
     if (/Mac|iPhone|iPad/i.test(p)) return "mac";
     if (/Linux|X11|CrOS/i.test(p) && !/Android/i.test(p)) return "linux";
     return "windows";
+  }
+
+  /** The processor, "x64" or "arm64", when the browser says which; otherwise null, and the page
+   * shows both. Chromium says through its client hints; Firefox on Linux in navigator.platform
+   * ("Linux aarch64"). Every Mac BeeZip runs on is Apple silicon. */
+  async function architecture(os) {
+    if (os === "mac") return "arm64";
+    try {
+      const hints = await navigator.userAgentData?.getHighEntropyValues?.(["architecture", "bitness"]);
+      if (hints?.bitness === "64" && hints.architecture === "arm") return "arm64";
+      if (hints?.bitness === "64" && hints.architecture === "x86") return "x64";
+    } catch {}
+    if (os === "linux") {
+      if (/aarch64|arm64|armv8/i.test(navigator.platform ?? "")) return "arm64";
+      if (/x86_64|amd64/i.test(navigator.platform ?? "")) return "x64";
+    }
+    return null;
   }
 
   const size = (bytes) => (bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -73,7 +99,7 @@
     if (os !== "windows") {
       for (const el of document.querySelectorAll("[data-download-meta]")) el.innerHTML = "&nbsp;";
     }
-    const release = await latest();
+    const [release, arch] = await Promise.all([latest(), architecture(os)]);
 
     if (!release) {
       // Before the first release, or GitHub out of reach: the releases page has whatever there is.
@@ -93,20 +119,34 @@
     for (const a of document.querySelectorAll('[data-release="page"]')) a.href = release.html_url;
 
     if (os !== "windows") {
-      const main = PREFER[os].map((k) => found[k]).find(Boolean);
-      for (const a of document.querySelectorAll('[data-download="auto"]')) a.href = main?.url ?? release.html_url;
+      // Not knowing the processor, the button leads to the list of both.
+      const prefer = arch ? PREFER[os][arch] : null;
+      const main = prefer?.map((k) => found[k]).find(Boolean);
+      for (const a of document.querySelectorAll('[data-download="auto"]')) {
+        a.href = main?.url ?? (prefer ? release.html_url : `download.html#${os}`);
+      }
       for (const el of document.querySelectorAll("[data-download-meta]")) {
-        el.textContent = main ? `Version ${version}, ${main.what}, ${size(main.size)}` : `Version ${version}`;
+        el.textContent = main
+          ? `Version ${version}, ${main.what}, ${size(main.size)}`
+          : `Version ${version}${prefer ? "" : ", for x64 and ARM64"}`;
       }
     }
+    // On this visitor's own platform, with the processor known, only its files are listed.
+    const other = (li) => arch && li.closest("[data-platform]")?.dataset.platform === os && (FILES[li.dataset.file].arch ?? arch) !== arch;
     for (const li of document.querySelectorAll("[data-file]")) {
       const f = found[li.dataset.file];
-      li.hidden = !f;
+      li.hidden = !f || other(li);
       if (!f) continue;
       const a = li.querySelector("a");
       a.href = f.url;
       li.querySelector("[data-name]").textContent = f.name;
       li.querySelector("[data-size]").textContent = size(f.size);
+    }
+    for (const note of document.querySelectorAll("[data-arch-note]")) {
+      const section = note.closest("[data-platform]");
+      const hidden = [...(section?.querySelectorAll("[data-file]") ?? [])].filter((li) => found[li.dataset.file] && other(li));
+      note.hidden = !hidden.length;
+      for (const el of note.querySelectorAll("[data-arch-name]")) el.textContent = ARCH_NAMES[arch] ?? "";
     }
     for (const box of boxes) box.dataset.state = "ready";
   }

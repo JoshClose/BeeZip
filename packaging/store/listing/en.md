@@ -77,7 +77,7 @@ BeeZip is open source, under the MIT and Apache 2.0 licenses.
 
 ## ReleaseNotes
 
-BeeZip in 15 languages. Archives open as folders that any program can use. Explorer's preview pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a version, and a .bhive can carry recovery data that mends damage. Update an archive from folders on disk.
+BeeZip in 15 languages. Built for PCs with an ARM processor too, Explorer's menu and preview pane included. Archives open as folders that any program can use. Explorer's preview pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a version, and a .bhive can carry recovery data that mends damage. Update an archive from folders on disk.
 
 ## AdditionalLicenseTerms
 
