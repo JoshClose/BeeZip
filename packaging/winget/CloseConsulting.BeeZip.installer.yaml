@@ -41,9 +41,10 @@ AppsAndFeaturesEntries:
   ProductCode: BeeZip
 InstallationMetadata:
   DefaultInstallLocation: '%LocalAppData%\BeeZip'
+## One installer per architecture, x64 then arm64 (docs/M20.md §3.4), each `- Architecture:`
+## with its InstallerUrl and InstallerSha256; winget installs the one for the PC's processor.
+## `--local` leaves out one that wasn't built here.
 Installers:
-- Architecture: x64
-  InstallerUrl: {{INSTALLER_URL}}
-  InstallerSha256: {{INSTALLER_SHA256}}
+{{INSTALLERS}}
 ManifestType: installer
 ManifestVersion: 1.12.0

@@ -43,6 +43,10 @@ So "Microsoft signs it" means shipping BeeZip to the Store as an MSIX.
 - **The listing:** description, screenshots, the age-rating questionnaire, and a justification for
   each restricted capability the manifest declares (`runFullTrust` at least).
 - **Certification:** every submission, updates included, is certified before it ships.
+- **Architectures:** a submission can carry one package per architecture, and the Store gives
+  each PC its own. From 1.0.0 BeeZip's carry two, `BeeZip_<V>_x64.msix` and
+  `BeeZip_<V>_arm64.msix` (docs/M20.md §3.4; `packaging/store/listing.md` says where each comes
+  from).
 - **Identity:** Partner Center assigns the package's Identity `Name` and `Publisher`
   (`CN=<GUID>`). The manifest must use those, and `PublisherDisplayName` must match the account's
   publisher name.

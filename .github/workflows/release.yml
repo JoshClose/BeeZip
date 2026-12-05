@@ -1,19 +1,39 @@
-# Releases (docs/M6.md §9.5, §9.7). A `v*` tag (made after `cargo xtask release --version V`)
-# builds the Windows installer and portable zip (signed when the repository has signing set up),
-# the Linux deb, rpm and AppImage, and the macOS disk image (arm64, signed ad hoc), and PUBLISHES
-# the release vV with them, the updater's bundles and .sig files, and one latest.json. It goes up
-# as a draft first and is published once every file is there. GitHub adds the source code's zip
-# and tar.gz itself. Its notes are the version's section of CHANGELOG.md, written for the people
-# using BeeZip; a tag without one stops in the `windows` job, before the builds. Run by hand
-# (Actions > Release > Run workflow), it is a dry run: the same builds, kept as the run's
-# artifacts, and no release.
+# Releases (docs/M6.md §9.5, §9.7; ARM64 docs/M20.md §3). A `v*` tag (made after
+# `cargo xtask release --version V`) builds, for x64 and ARM64 alike, the Windows installer and
+# portable zip (signed when the repository has signing set up) and the Linux deb, rpm and
+# AppImage, and the macOS disk image (arm64, signed ad hoc), and PUBLISHES the release vV with
+# them, the updater's bundles and .sig files, and one latest.json. It goes up as a draft first and
+# is published once every file is there. GitHub adds the source code's zip and tar.gz itself. Its
+# notes are the version's section of CHANGELOG.md, written for the people using BeeZip; a tag
+# without one stops in the `windows` jobs, before the builds. Run by hand (Actions > Release > Run
+# workflow), it is a dry run: the same builds, kept as the run's artifacts, and no release.
 #
-# Before 1.0.0, Windows gets the portable zip only: the installer waits for 1.0.0, which must be
-# signed. A tag of 1.0.0 or later with no signing set up stops in the `windows` job.
+# The files, by artifact:
+# - windows: BeeZip_<V>_x64-setup.exe and BeeZip_<V>_x64-portable.zip, each with its .sig, and a
+#   latest.json; windows-arm64: BeeZip_<V>_arm64-setup.exe and BeeZip_<V>_arm64-portable.zip,
+#   likewise;
+# - windows-store and windows-store-arm64: BeeZip_<V>_x64.msix and BeeZip_<V>_arm64.msix, for the
+#   user to upload to Partner Center together (packaging/store/listing.md), never to the release;
+# - linux: beezip_<V>_amd64.deb, beezip-<V>-1.x86_64.rpm and beezip_<V>_amd64.AppImage;
+#   linux-arm64: beezip_<V>_arm64.deb, beezip-<V>-1.aarch64.rpm and beezip_<V>_aarch64.AppImage;
+#   each with its .sig, and a latest.json;
+# - macos: BeeZip_<V>_aarch64.dmg, and the updater's BeeZip_<V>_aarch64.app.tar.gz and its .sig.
 #
-# The `windows` job runs in the `release` environment, whose deployment rules decide which refs
-# may use its secrets and Azure sign-in: `v*` tags, and `master` for signed dry runs. Signing,
-# from the environment's (or the repository's) variables and secrets:
+# Before 1.0.0, Windows gets the portable zips only, x64 and ARM64: the installers wait for 1.0.0,
+# which must be signed. A tag of 1.0.0 or later with no signing set up stops in the `windows`
+# jobs.
+#
+# Windows ARM64 is cross-compiled on an x64 runner (`cargo xtask dist --target
+# aarch64-pc-windows-msvc`), because Artifact Signing's signtool plugin runs on x64 only. Its
+# programs don't run there, so `windows-arm64-install` checks them on Windows 11 on ARM64
+# (`windows-11-arm`) before anything is published: the portable zip's, then the installer,
+# installed silently, its CLI run, Explorer's menu and preview pane registered, and uninstalled
+# without a trace. Linux ARM64 is built on GitHub's ARM64 runner, `ubuntu-22.04-arm`.
+#
+# The `windows` jobs run in the `release` environment, whose deployment rules decide which refs
+# may use its secrets and Azure sign-in: `v*` tags, and `master` for signed dry runs. Each of the
+# two (x64, ARM64) signs in and signs for itself. Signing, from the environment's (or the
+# repository's) variables and secrets:
 # - Azure Artifact Signing, when the variables AZURE_CLIENT_ID, AZURE_TENANT_ID,
 #   AZURE_SUBSCRIPTION_ID, ARTIFACT_SIGNING_ENDPOINT, ARTIFACT_SIGNING_ACCOUNT and
 #   ARTIFACT_SIGNING_PROFILE are set: azure/login signs in with OIDC, through an Entra app whose
@@ -25,10 +45,11 @@
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and the public key committed in packaging/updater.pub.
 #
 # The `linux` and `macos` jobs run in the same environment, for the updater's key. Each platform
-# uploads an artifact with its bundles, their .sig files and a latest.json of its own; `release`
-# merges the latest.json files into one. macOS is signed ad hoc: a Developer ID ($99 a year, the
-# account holder's) would need its certificate imported into a keychain before `xtask dist`, which
-# signs the CLI with APPLE_SIGNING_IDENTITY, and notarization's App Store Connect key (§14).
+# and architecture uploads an artifact with its bundles, their .sig files and a latest.json of its
+# own; `release` merges the latest.json files into one (.github/scripts/release-files.sh). macOS
+# is signed ad hoc: a Developer ID ($99 a year, the account holder's) would need its certificate
+# imported into a keychain before `xtask dist`, which signs the CLI with APPLE_SIGNING_IDENTITY,
+# and notarization's App Store Connect key (§14).
 #
 # No caches: a release builds from nothing, so no cache written by another run can reach it.
 name: Release
@@ -46,7 +67,10 @@ env:
   BEEZIP_GIT_SHA: ${{ github.sha }}
 
 jobs:
+  # x64 and ARM64, both on an x64 runner: Artifact Signing's signtool plugin runs on x64 only, so
+  # ARM64 is cross-compiled (docs/M20.md §3.1). Each signs in to Azure and signs for itself.
   windows:
+    name: windows (${{ matrix.arch }})
     runs-on: windows-latest
     timeout-minutes: 120
     environment: release
@@ -54,12 +78,30 @@ jobs:
       contents: read
       id-token: write   # the OIDC token azure/login trades for Artifact Signing's; nothing else
     defaults: { run: { shell: bash } }
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            target: ""
+            bundle: target/dist/release/bundle
+            artifact: windows
+            store: windows-store
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            bundle: target/dist/aarch64-pc-windows-msvc/release/bundle
+            artifact: windows-arm64
+            store: windows-store-arm64
     outputs:
-      signed: ${{ steps.sign.outputs.mode }}
+      signed: ${{ steps.sign.outputs.mode }}   # the same for both: from the same settings
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - run: rustup toolchain install    # reads rust-toolchain.toml
+      - name: Rust's standard library for ARM64, to cross-compile
+        if: matrix.target != ''
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup target add "$TARGET"
       - name: The tag is the workspace's version
         if: github.event_name == 'push'
         run: cargo xtask release --check-tag "$GITHUB_REF_NAME"
@@ -95,10 +137,10 @@ jobs:
           fi
           echo "signing: $mode"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          # From 1.0.0 a release carries the installer, and an unsigned one is never published.
+          # From 1.0.0 a release carries the installers, and an unsigned one is never published.
           version="${GITHUB_REF_NAME#v}"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "${version%%.*}" -ge 1 ] && [ "$mode" = none ]; then
-            echo "::error::$GITHUB_REF_NAME would publish the installer unsigned: from 1.0.0 a release carries the installer, so set up signing first."
+            echo "::error::$GITHUB_REF_NAME would publish the installers unsigned: from 1.0.0 a release carries them, so set up signing first."
             exit 1
           fi
 
@@ -144,8 +186,9 @@ jobs:
       - name: Tauri's NSIS, fetched with retries (Tauri's own single download has failed with a 504)
         shell: pwsh
         run: pwsh -NoProfile -File .github/scripts/tauri-nsis.ps1
-      - name: Installer (release)
+      - name: Installer, portable zip and Store package (release)
         env:
+          TARGET: ${{ matrix.target }}
           BEEZIP_SIGN: ${{ steps.sign.outputs.mode }}
           BEEZIP_SIGN_PFX_PASSWORD: ${{ secrets.BEEZIP_SIGN_PFX_PASSWORD }}
           BEEZIP_ARTIFACT_ENDPOINT: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
@@ -153,23 +196,32 @@ jobs:
           BEEZIP_ARTIFACT_PROFILE: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: cargo xtask dist
-      - name: Every program in the installer and the portable zip is signed and timestamped
+        run: cargo xtask dist ${TARGET:+--target "$TARGET"}
+      - name: Every program in the installer is signed and timestamped
         if: steps.sign.outputs.mode != 'none'
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+        run: pwsh -NoProfile -File .github/scripts/signed-setup.ps1 "$BUNDLE"/nsis/*-setup.exe -Timestamped
+      # ARM64's programs don't run on x64: windows-arm64-install checks its zip on ARM64.
+      - name: The portable zip holds the installer's programs, signed by its signer, and its CLI runs
+        if: matrix.arch == 'x64'
         shell: pwsh
+        env:
+          SIGNED: ${{ steps.sign.outputs.mode }}
         run: |
-          $setup = Get-ChildItem target/dist/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
-          pwsh -NoProfile -File .github/scripts/signed-setup.ps1 $setup.FullName -Timestamped
-          if ($LASTEXITCODE) { exit 1 }
-          $signer = (Get-AuthenticodeSignature -LiteralPath $setup.FullName).SignerCertificate.Subject
           $zip = Get-ChildItem target/dist/release/bundle/portable -Filter '*-portable.zip' | Select-Object -First 1
-          pwsh -NoProfile -File .github/scripts/portable.ps1 $zip.FullName -Subject $signer -Timestamped
+          if ($env:SIGNED -eq 'none') {
+            pwsh -NoProfile -File .github/scripts/portable.ps1 $zip.FullName
+          } else {
+            $setup = Get-ChildItem target/dist/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
+            $signer = (Get-AuthenticodeSignature -LiteralPath $setup.FullName).SignerCertificate.Subject
+            pwsh -NoProfile -File .github/scripts/portable.ps1 $zip.FullName -Subject $signer -Timestamped
+          }
           if ($LASTEXITCODE) { exit 1 }
-      - name: The portable zip holds the installer's programs, and its CLI runs
-        if: steps.sign.outputs.mode == 'none'
-        run: pwsh -NoProfile -File .github/scripts/portable.ps1 target/dist/release/bundle/portable/*-portable.zip
       - name: The Microsoft Store package is unsigned, with Partner Center's identity and the portable zip's programs (docs/M12.md §5)
-        run: pwsh -NoProfile -File .github/scripts/store-package.ps1 target/dist/release/bundle/store/*.msix target/dist/release/bundle/portable/*-portable.zip
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+        run: pwsh -NoProfile -File .github/scripts/store-package.ps1 "$BUNDLE"/store/*.msix "$BUNDLE"/portable/*-portable.zip
       - name: Forget the certificate file
         if: always() && steps.sign.outputs.mode == 'pfx'
         shell: pwsh
@@ -178,31 +230,82 @@ jobs:
       - name: Keep the release's files
         uses: actions/upload-artifact@v7
         with:
-          name: windows
+          name: ${{ matrix.artifact }}
           path: |
-            target/dist/release/bundle/nsis/*-setup.exe
-            target/dist/release/bundle/nsis/*-setup.exe.sig
-            target/dist/release/bundle/portable/*-portable.zip
-            target/dist/release/bundle/portable/*-portable.zip.sig
-            target/dist/release/bundle/latest.json
+            ${{ matrix.bundle }}/nsis/*-setup.exe
+            ${{ matrix.bundle }}/nsis/*-setup.exe.sig
+            ${{ matrix.bundle }}/portable/*-portable.zip
+            ${{ matrix.bundle }}/portable/*-portable.zip.sig
+            ${{ matrix.bundle }}/latest.json
           if-no-files-found: error
           retention-days: 14
-      # For the user to upload to Partner Center, not for the GitHub release: nothing can install
-      # an unsigned .msix, and Microsoft signs this one after certification (docs/M12.md §5).
-      # release-files.sh drops it from the release's files.
+      # For the user to upload to Partner Center, both architectures in one submission, not for the
+      # GitHub release: nothing can install an unsigned .msix, and Microsoft signs this one after
+      # certification (docs/M12.md §5). release-files.sh drops it from the release's files.
       - name: Keep the Store package
         uses: actions/upload-artifact@v7
         with:
-          name: windows-store
-          path: target/dist/release/bundle/store/*.msix
+          name: ${{ matrix.store }}
+          path: ${{ matrix.bundle }}/store/*.msix
           if-no-files-found: error
           retention-days: 14
 
+  # The ARM64 build, cross-compiled above, run where it runs before anything is published
+  # (docs/M20.md §3.1): Windows 11 on ARM64 hardware, with Explorer running.
+  windows-arm64-install:
+    needs: windows
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v7    # for the scripts and a fixture zip
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-arm64, path: files }
+      - name: The portable zip holds the installer's programs, signed by its signer, and its CLI runs
+        shell: pwsh
+        env:
+          SIGNED: ${{ needs.windows.outputs.signed }}
+        run: |
+          $zip = Get-ChildItem files/portable -Filter '*_arm64-portable.zip' | Select-Object -First 1
+          if ($env:SIGNED -eq 'none') {
+            pwsh -NoProfile -File .github/scripts/portable.ps1 $zip.FullName
+          } else {
+            $setup = Get-ChildItem files/nsis -Filter '*_arm64-setup.exe' | Select-Object -First 1
+            $signer = (Get-AuthenticodeSignature -LiteralPath $setup.FullName).SignerCertificate.Subject
+            pwsh -NoProfile -File .github/scripts/portable.ps1 $zip.FullName -Subject $signer -Timestamped
+          }
+          if ($LASTEXITCODE) { exit 1 }
+      - name: The installer installs silently; its CLI runs, Explorer's menu and preview pane are registered, and the uninstaller leaves nothing
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem files/nsis -Filter '*_arm64-setup.exe' | Select-Object -First 1
+          pwsh -NoProfile -File .github/scripts/release-install.ps1 $setup.FullName -Arch arm64
+          if ($LASTEXITCODE) { exit 1 }
+
   linux:
-    runs-on: ubuntu-22.04    # its glibc (2.35) is the oldest the packages run on; built on 24.04 they'd want 2.39 (§16, PR 6)
+    name: linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     environment: release
     permissions: { contents: read }
+    strategy:
+      matrix:
+        include:
+          # Ubuntu 22.04: its glibc (2.35) is the oldest the packages run on; built on 24.04 they'd
+          # want 2.39 (§16, PR 6). ARM64 is built on GitHub's ARM64 runner (docs/M20.md §3.1).
+          - arch: x64
+            runner: ubuntu-22.04
+            artifact: linux
+            deb: amd64
+            rpm: x86_64
+            appimage: amd64
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+            artifact: linux-arm64
+            deb: arm64
+            rpm: aarch64
+            appimage: aarch64
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -233,11 +336,11 @@ jobs:
       - name: Keep the release's files
         uses: actions/upload-artifact@v7
         with:
-          name: linux
+          name: ${{ matrix.artifact }}
           path: |
-            target/dist/release/bundle/deb/beezip_*_amd64.deb*
-            target/dist/release/bundle/rpm/beezip-*.x86_64.rpm*
-            target/dist/release/bundle/appimage/beezip_*_amd64.AppImage*
+            target/dist/release/bundle/deb/beezip_*_${{ matrix.deb }}.deb*
+            target/dist/release/bundle/rpm/beezip-*.${{ matrix.rpm }}.rpm*
+            target/dist/release/bundle/appimage/beezip_*_${{ matrix.appimage }}.AppImage*
             target/dist/release/bundle/latest.json
           if-no-files-found: error
           retention-days: 14
@@ -280,7 +383,7 @@ jobs:
 
   # Only for a tag: a dry run stops at the artifacts.
   release:
-    needs: [windows, linux, macos]
+    needs: [windows, windows-arm64-install, linux, macos]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -295,12 +398,12 @@ jobs:
         with: { persist-credentials: false, path: repo }
       - uses: actions/download-artifact@v8
         with: { path: files }
-      - name: The files to release (before 1.0.0, no Windows installer), and one latest.json naming them
+      - name: The files to release (no Store packages; before 1.0.0, no Windows installers), and one latest.json naming them
         run: |
           version="${GITHUB_REF_NAME#v}"
           bash repo/.github/scripts/release-files.sh files "$version" latest.json
           if [ "${version%%.*}" -eq 0 ]; then
-            echo "$GITHUB_REF_NAME is before 1.0.0: Windows gets the portable zip, not the installer." >> "$GITHUB_STEP_SUMMARY"
+            echo "$GITHUB_REF_NAME is before 1.0.0: Windows gets the portable zips, x64 and ARM64, not the installers." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: The release, published
         run: |
@@ -318,16 +421,16 @@ jobs:
             echo "## Downloads"
             echo
             if [ "${version%%.*}" -eq 0 ]; then
-              echo "**Windows:** unzip \`BeeZip_${version}_x64-portable.zip\` anywhere and run \`BeeZip.exe\`. Nothing is installed; the README in the zip says the rest. The installer comes with BeeZip 1.0.0."
+              echo "**Windows:** unzip \`BeeZip_${version}_x64-portable.zip\` anywhere and run \`BeeZip.exe\`; on a PC with an ARM processor, such as a Snapdragon X, unzip \`BeeZip_${version}_arm64-portable.zip\` instead. Nothing is installed; the README in the zip says the rest. The installer comes with BeeZip 1.0.0."
             else
-              echo "**Windows:** \`BeeZip_${version}_x64-setup.exe\` installs BeeZip; \`BeeZip_${version}_x64-portable.zip\` runs it from a folder, without installing."
+              echo "**Windows:** \`BeeZip_${version}_x64-setup.exe\` installs BeeZip; \`BeeZip_${version}_x64-portable.zip\` runs it from a folder, without installing. On a PC with an ARM processor, such as a Snapdragon X, take \`BeeZip_${version}_arm64-setup.exe\` or \`BeeZip_${version}_arm64-portable.zip\`: the x64 ones run there too, but without BeeZip in Explorer's menu and preview pane."
             fi
             if [ "$SIGNED" = none ]; then
               echo
               echo "These Windows programs aren't signed yet, so Windows asks before the first run: choose *More info*, then *Run anyway*."
             fi
             echo
-            echo "**Linux:** the deb, the rpm or the AppImage. **macOS** (Apple silicon): the disk image. It's signed ad hoc, so the first time, macOS opens BeeZip only after System Settings › Privacy & Security › *Open Anyway*."
+            echo "**Linux:** the deb, the rpm or the AppImage, \`amd64\` or \`x86_64\` for a 64-bit Intel or AMD processor and \`arm64\` or \`aarch64\` for an ARM one. **macOS** (Apple silicon): the disk image. It's signed ad hoc, so the first time, macOS opens BeeZip only after System Settings › Privacy & Security › *Open Anyway*."
           } > notes.md
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
             if [ "$draft" != true ]; then

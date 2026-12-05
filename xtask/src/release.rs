@@ -95,8 +95,10 @@ pub fn run(version: &str) -> anyhow::Result<()> {
          \n  git tag -a v{version} -m \"BeeZip {version}\" <the commit on master>\
          \n  git push origin v{version}\n\
          \nThe tag starts .github/workflows/release.yml, which builds BeeZip and publishes the \
-         release v{version}. Before 1.0.0, Windows gets the portable zip only; from 1.0.0 the \
-         installer too, and only signed."
+         release v{version}, for x64 and ARM64. Before 1.0.0, Windows gets the portable zips \
+         only; from 1.0.0 the installers too, and only signed. Both Store packages, the run's \
+         windows-store and windows-store-arm64 artifacts, go to Partner Center in one \
+         submission."
     );
     Ok(())
 }
@@ -391,8 +393,9 @@ impl PartialOrd for Version {
     }
 }
 
-/// A bundle in `latest.json`: its key (`windows-x86_64-nsis`, `linux-x86_64-deb`…), its file's
-/// name in the release, and its `.sig` file's text.
+/// A bundle in `latest.json`: its key, which names the platform, the architecture and the kind
+/// of bundle (`windows-x86_64-nsis`, `windows-aarch64-portable`, `linux-aarch64-deb`…), its
+/// file's name in the release, and its `.sig` file's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Platform {
     pub key: String,
@@ -400,8 +403,9 @@ pub struct Platform {
     pub signature: String,
 }
 
-/// The updater's `latest.json` for this version's bundles on one platform (docs/M6.md §9.4), as
-/// the GitHub release serves it. release.yml merges every platform's into one.
+/// The updater's `latest.json` for this version's bundles on one platform and architecture
+/// (docs/M6.md §9.4), as the GitHub release serves it. release.yml merges every one's into one
+/// (`.github/scripts/release-files.sh`), so each key may come from one build only.
 pub fn latest_json(version: &str, platforms: &[Platform], pub_date: &str) -> Value {
     let platforms: serde_json::Map<String, Value> = platforms
         .iter()
@@ -632,11 +636,18 @@ mod tests {
     fn the_update_manifest_points_at_the_release() {
         let latest = latest_json(
             "0.2.0",
-            &[Platform {
-                key: "windows-x86_64-nsis".into(),
-                file: "BeeZip_0.2.0_x64-setup.exe".into(),
-                signature: "c2lnbmF0dXJl\n".into(),
-            }],
+            &[
+                Platform {
+                    key: "windows-x86_64-nsis".into(),
+                    file: "BeeZip_0.2.0_x64-setup.exe".into(),
+                    signature: "c2lnbmF0dXJl\n".into(),
+                },
+                Platform {
+                    key: "windows-aarch64-nsis".into(),
+                    file: "BeeZip_0.2.0_arm64-setup.exe".into(),
+                    signature: "YXJtNjQ=".into(),
+                },
+            ],
             "2026-11-07T13:48:11Z",
         );
         assert_eq!(
@@ -649,6 +660,10 @@ mod tests {
                     "windows-x86_64-nsis": {
                         "signature": "c2lnbmF0dXJl",
                         "url": "https://github.com/JoshClose/BeeZip/releases/download/v0.2.0/BeeZip_0.2.0_x64-setup.exe",
+                    },
+                    "windows-aarch64-nsis": {
+                        "signature": "YXJtNjQ=",
+                        "url": "https://github.com/JoshClose/BeeZip/releases/download/v0.2.0/BeeZip_0.2.0_arm64-setup.exe",
                     }
                 }
             })

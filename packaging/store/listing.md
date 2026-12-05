@@ -18,9 +18,11 @@ A language Partner Center has no listing in yet gets a column of its own, which 
 - **Website:** https://joshclose.github.io/BeeZip/
 - **Support contact:** https://github.com/JoshClose/BeeZip/issues
 - **System requirements:** leave every hardware box and value empty, for both minimum and
-  recommended. The package manifest already limits BeeZip to desktop Windows 10 version 2004 or
-  later on x64 (`MinVersion` 10.0.19041.0), and the Store uses that. Nothing else is needed: the
-  WebView2 runtime comes with Windows 11 and almost every Windows 10.
+  recommended. BeeZip runs on x64 and on ARM64, one package each (docs/M20.md §3.4), and each
+  package's manifest already limits it to desktop Windows 10 version 2004 or later
+  (`MinVersion` 10.0.19041.0) on its own architecture (`ProcessorArchitecture`): the Store uses
+  those, and gives each PC the package for its processor. Nothing else is needed: the WebView2
+  runtime comes with Windows 11 and almost every Windows 10.
 - **Product declarations:** check only "install to alternate drives or removable storage" and
   "include this product's data in automatic backups to OneDrive" (both on by default; the only
   data is settings). Uncheck "record and broadcast clips", which is for games only. Leave the rest
@@ -129,10 +131,11 @@ lines as plain headings and keep each paragraph on one line:
 **What's new in this version:** 0.7.1's was "The first release in the Microsoft Store." For
 each later version, use that version's section of `CHANGELOG.md`. For 1.0.0:
 
-> BeeZip in 15 languages. Archives open as folders that any program can use. Explorer's preview
-> pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit
-> as a version, and a .bhive can carry recovery data that mends damage. Update an archive from
-> folders on disk.
+> BeeZip in 15 languages. Built for PCs with an ARM processor too, Explorer's menu and preview
+> pane included. Archives open as folders that any program can use. Explorer's preview pane
+> shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a
+> version, and a .bhive can carry recovery data that mends damage. Update an archive from folders
+> on disk.
 
 **Search terms** (up to 7): zip, 7z, rar, archive, extract, compress, unzip
 
@@ -169,6 +172,16 @@ from `app-icon.svg`), so the listing matches the package:
 - 71×71: `apps/desktop/src-tauri/icons/Square71x71Logo.png`.
 
 The 16:9 super hero art is optional and not made yet.
+
+## Packages
+
+Every submission from 1.0.0 uploads **both** packages of the version, on its Packages page:
+`BeeZip_<V>_x64.msix`, the release run's `windows-store` artifact, and `BeeZip_<V>_arm64.msix`,
+its `windows-store-arm64` artifact (`.github/workflows/release.yml`). Each is unsigned, and
+Microsoft signs it after certification. Partner Center lists them as one version for two
+architectures, and the Store gives each PC its own. A submission with the x64 package alone would
+leave PCs with an ARM processor on the x64 build, under emulation, where Explorer can't load
+BeeZip's menu or preview pane. The artifacts expire 14 days after the run.
 
 ## Submission options
 

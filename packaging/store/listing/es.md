@@ -77,7 +77,7 @@ BeeZip es de código abierto, con las licencias MIT y Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip en 15 idiomas. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar. El panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido. Al agregar a un .bhive solo se escribe lo que agregas, cada edición se conserva como una versión, y un .bhive puede llevar datos de recuperación que corrigen daños. Actualiza un archivo comprimido desde carpetas del disco.
+BeeZip en 15 idiomas. Ahora también para equipos con procesador ARM, con el menú contextual y el panel de vista previa del Explorador de archivos. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar. El panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido. Al agregar a un .bhive solo se escribe lo que agregas, cada edición se conserva como una versión, y un .bhive puede llevar datos de recuperación que corrigen daños. Actualiza un archivo comprimido desde carpetas del disco.
 
 ## AdditionalLicenseTerms
 

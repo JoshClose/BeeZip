@@ -77,7 +77,7 @@ BeeZip est open source, sous licences MIT et Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip en 15 langues. Les archives s'ouvrent comme des dossiers utilisables par n'importe quel programme. Le volet de visualisation de l'Explorateur de fichiers affiche le contenu d'une archive. Un ajout à une archive .bhive n'écrit que ce que vous ajoutez et conserve chaque modification comme une version, et une archive .bhive peut contenir des données de récupération qui réparent les dégâts. Mettez à jour une archive à partir de dossiers sur le disque.
+BeeZip en 15 langues. Désormais aussi pour les PC à processeur ARM, avec le menu contextuel et le volet de visualisation de l'Explorateur de fichiers. Les archives s'ouvrent comme des dossiers utilisables par n'importe quel programme. Le volet de visualisation de l'Explorateur de fichiers affiche le contenu d'une archive. Un ajout à une archive .bhive n'écrit que ce que vous ajoutez et conserve chaque modification comme une version, et une archive .bhive peut contenir des données de récupération qui réparent les dégâts. Mettez à jour une archive à partir de dossiers sur le disque.
 
 ## AdditionalLicenseTerms
 

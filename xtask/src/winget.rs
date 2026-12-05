@@ -8,10 +8,16 @@
 //! `packaging/windows/tauri.dist.json`, which Apps & features shows; the tests check they match.
 //!
 //! - The version is the workspace's unless `--version` says otherwise.
-//! - The installer's SHA-256 comes from the GitHub release vV, draft or published (`gh`, signed
-//!   in), or with `--local` from the installer `xtask dist` built here (release, else debug), as
-//!   CI does to validate the manifest.
-//! - Its URL is always where the release serves it once published (a draft's assets have a
+//! - The installer manifest lists two installers, x64 and arm64 (docs/M20.md §3.4), and winget
+//!   installs the one for the PC's processor: `BeeZip_<V>_x64-setup.exe` and
+//!   `BeeZip_<V>_arm64-setup.exe`, as Tauri names them.
+//! - Each installer's SHA-256 comes from the GitHub release vV, draft or published (`gh`, signed
+//!   in), which must hold both. With `--local` it comes from the installers `xtask dist` built
+//!   here (release, else debug; for this machine's processor, or with `--target`), as CI does to
+//!   validate the manifest. CI's runners build one architecture each, so `--local` leaves out an
+//!   installer that isn't built here and says so: a made-up hash would give a manifest that looks
+//!   real and isn't, and the rest of it is still checked.
+//! - Each URL is always where the release serves it once published (a draft's assets have a
 //!   temporary one).
 //! - The extensions are `xtask dist`'s associations, so the three lists never differ.
 //!
@@ -62,23 +68,52 @@ pub fn run(args: WingetArgs) -> anyhow::Result<()> {
         None => release::workspace_version(&root)?,
     };
     release::check_version(&version)?;
-    // The x64 installer until the manifest has the ARM64 one beside it (docs/M20.md §3.4).
-    let installer = dist::installer_name(&version, dist::Arch::X64);
-    let sha256 = if args.local {
-        let built = local_installer(&root, &installer)?;
-        println!("the installer: {}", built.display());
-        sha256_file(&built)?
+    let view = if args.local {
+        None
     } else {
-        from_release(&version, &installer)?
+        Some(release_view(&version)?)
     };
+    // The installers in the manifest's order, x64 then ARM64. winget's `Architecture` for each is
+    // the name in its file's name (`dist::Arch::name`).
+    let mut installers = Vec::new();
+    for a in dist::Arch::ALL {
+        let arch = a.name();
+        let name = dist::installer_name(&version, a);
+        let sha256 = match &view {
+            Some(view) => from_release(&version, view, &name)?,
+            None => match local_installer(&root, &name, a.triple()) {
+                Some(built) => {
+                    println!("the {arch} installer: {}", built.display());
+                    sha256_file(&built)?
+                }
+                None => {
+                    println!(
+                        "no {name} under target/dist: the manifest leaves the {arch} installer \
+                         out (`cargo xtask dist` builds it)"
+                    );
+                    continue;
+                }
+            },
+        };
+        installers.push(Installer {
+            arch,
+            url: release::download_url(&version, &name),
+            sha256,
+        });
+    }
+    if installers.is_empty() {
+        bail!(
+            "no installer under target/dist/{{release,debug}} or target/dist/<target>/…: run \
+             `cargo xtask dist` first"
+        );
+    }
     let extensions: Vec<String> = dist::associations(dist::Os::Windows)?
         .iter()
         .filter_map(|a| a["ext"][0].as_str().map(str::to_owned))
         .collect();
     let fill = Fill {
         version: &version,
-        installer_url: &release::download_url(&version, &installer),
-        sha256: &sha256,
+        installers: &installers,
         release_notes_url: &release::release_url(&version),
         repo_url: &release::repo_url(),
         extensions: &extensions,
@@ -108,12 +143,19 @@ pub fn run(args: WingetArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// One of the manifest's installers.
+struct Installer {
+    /// winget's `Architecture`: `x64` or `arm64`.
+    arch: &'static str,
+    url: String,
+    /// Hex, upper case, as winget-pkgs writes it.
+    sha256: String,
+}
+
 /// What the templates' placeholders become.
 struct Fill<'a> {
     version: &'a str,
-    installer_url: &'a str,
-    /// Hex, upper case, as winget-pkgs writes it.
-    sha256: &'a str,
+    installers: &'a [Installer],
     release_notes_url: &'a str,
     repo_url: &'a str,
     extensions: &'a [String],
@@ -124,6 +166,19 @@ fn render(template: &str, fill: &Fill) -> anyhow::Result<String> {
     if fill.extensions.is_empty() {
         bail!("no file extensions");
     }
+    if fill.installers.is_empty() {
+        bail!("no installers");
+    }
+    let installers: Vec<String> = fill
+        .installers
+        .iter()
+        .map(|i| {
+            format!(
+                "- Architecture: {}\n  InstallerUrl: {}\n  InstallerSha256: {}",
+                i.arch, i.url, i.sha256
+            )
+        })
+        .collect();
     let extensions: Vec<String> = fill
         .extensions
         .iter()
@@ -136,8 +191,7 @@ fn render(template: &str, fill: &Fill) -> anyhow::Result<String> {
     }
     let out = out
         .replace("{{VERSION}}", fill.version)
-        .replace("{{INSTALLER_URL}}", fill.installer_url)
-        .replace("{{INSTALLER_SHA256}}", fill.sha256)
+        .replace("{{INSTALLERS}}", &installers.join("\n"))
         .replace("{{RELEASE_NOTES_URL}}", fill.release_notes_url)
         .replace("{{REPO_URL}}", fill.repo_url)
         .replace("{{FILE_EXTENSIONS}}", &extensions.join("\n"));
@@ -163,19 +217,16 @@ fn yaml_scalar(text: &str) -> String {
     }
 }
 
-/// The installer `xtask dist` built for this version: the release build's, else the debug one's.
-fn local_installer(root: &Path, name: &str) -> anyhow::Result<PathBuf> {
+/// The installer `name` that `xtask dist` built here: the release build's, else the debug one's,
+/// built for this machine's processor (`target/dist/<profile>/…`) or with `--target target`
+/// (`target/dist/<target>/<profile>/…`). Its name says its architecture.
+fn local_installer(root: &Path, name: &str, target: &str) -> Option<PathBuf> {
+    let dist = root.join("target").join("dist");
     ["release", "debug"]
         .iter()
-        .map(|profile| {
-            ["target", "dist", profile, "bundle", "nsis", name]
-                .iter()
-                .fold(root.to_path_buf(), |p, part| p.join(part))
-        })
+        .flat_map(|profile| [dist.join(profile), dist.join(target).join(profile)])
+        .map(|dir| dir.join("bundle").join("nsis").join(name))
         .find(|p| p.is_file())
-        .with_context(|| {
-            format!("no {name} under target/dist/{{release,debug}}: run `cargo xtask dist` first")
-        })
 }
 
 fn sha256_file(path: &Path) -> anyhow::Result<String> {
@@ -187,9 +238,8 @@ fn hex_upper(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
-/// The installer's SHA-256 from the GitHub release vV: the digest GitHub keeps for the asset, or
-/// else the asset itself, downloaded and hashed.
-fn from_release(version: &str, installer: &str) -> anyhow::Result<String> {
+/// The GitHub release vV, draft or published, as `gh release view` describes it.
+fn release_view(version: &str) -> anyhow::Result<Value> {
     let tag = format!("v{version}");
     let out = Command::new("gh")
         .args(["release", "view", &tag, "--repo", release::REPO])
@@ -208,10 +258,18 @@ fn from_release(version: &str, installer: &str) -> anyhow::Result<String> {
     } else {
         "published"
     };
-    println!("the installer: {installer} in the {state} release {tag}");
-    if let Some(sha) = asset_sha256(&view, installer)? {
+    println!("the installers: from the {state} release {tag}");
+    Ok(view)
+}
+
+/// An installer's SHA-256 from the GitHub release vV (`view`): the digest GitHub keeps for the
+/// asset, or else the asset itself, downloaded and hashed.
+fn from_release(version: &str, view: &Value, installer: &str) -> anyhow::Result<String> {
+    if let Some(sha) = asset_sha256(view, installer)? {
+        println!("{installer}: {sha}");
         return Ok(sha);
     }
+    let tag = format!("v{version}");
     let dir = std::env::temp_dir().join(format!("beezip-winget-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     let status = Command::new("gh")
@@ -232,14 +290,15 @@ fn from_release(version: &str, installer: &str) -> anyhow::Result<String> {
 }
 
 /// The SHA-256 GitHub reports for the release's asset `name`, if it reports one; an error if the
-/// release has no such asset.
+/// release has no such asset (a release before 1.0.0 has no installer, nor one before ARM64 an
+/// arm64 one).
 fn asset_sha256(view: &Value, name: &str) -> anyhow::Result<Option<String>> {
     let asset = view["assets"]
         .as_array()
         .into_iter()
         .flatten()
         .find(|a| a["name"] == name)
-        .with_context(|| format!("the release has no {name}"))?;
+        .with_context(|| format!("the release has no {name}: winget needs both installers"))?;
     Ok(asset["digest"]
         .as_str()
         .and_then(|d| d.strip_prefix("sha256:"))
@@ -255,25 +314,44 @@ mod tests {
 
     use super::*;
 
-    fn fill<'a>(extensions: &'a [String]) -> Fill<'a> {
+    const X64_SHA: &str = "21D6FB8954E5BE5694839C9CFB1CAE8AF701E781D7F4150FD384520049BEEC67";
+    const ARM64_SHA: &str = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+
+    /// Both installers of 1.2.3, as a release has them.
+    fn installers() -> Vec<Installer> {
+        [(dist::Arch::X64, X64_SHA), (dist::Arch::Arm64, ARM64_SHA)]
+            .map(|(arch, sha)| Installer {
+                arch: arch.name(),
+                url: release::download_url("1.2.3", &dist::installer_name("1.2.3", arch)),
+                sha256: sha.into(),
+            })
+            .into()
+    }
+
+    fn fill<'a>(installers: &'a [Installer], extensions: &'a [String]) -> Fill<'a> {
         Fill {
             version: "1.2.3",
-            installer_url: "https://github.com/JoshClose/BeeZip/releases/download/v1.2.3/BeeZip_1.2.3_x64-setup.exe",
-            sha256: "21D6FB8954E5BE5694839C9CFB1CAE8AF701E781D7F4150FD384520049BEEC67",
+            installers,
             release_notes_url: "https://github.com/JoshClose/BeeZip/releases/tag/v1.2.3",
             repo_url: "https://github.com/JoshClose/BeeZip",
             extensions,
         }
     }
 
+    fn template(file: &str) -> String {
+        std::fs::read_to_string(workspace_root().join(TEMPLATES).join(file)).unwrap()
+    }
+
     fn rendered() -> Vec<(&'static str, String)> {
         let extensions: Vec<String> = ["001", "7z", "no", "zip"].map(String::from).to_vec();
-        let root = workspace_root();
+        let installers = installers();
         FILES
             .iter()
             .map(|f| {
-                let template = std::fs::read_to_string(root.join(TEMPLATES).join(f)).unwrap();
-                (*f, render(&template, &fill(&extensions)).unwrap())
+                (
+                    *f,
+                    render(&template(f), &fill(&installers, &extensions)).unwrap(),
+                )
             })
             .collect()
     }
@@ -324,8 +402,6 @@ mod tests {
             "  InstallLocation: /D=<INSTALLPATH>\n",
             "Commands:\n- beezip\n",
             "  DisplayVersion: 1.2.3\n",
-            "  InstallerUrl: https://github.com/JoshClose/BeeZip/releases/download/v1.2.3/BeeZip_1.2.3_x64-setup.exe\n",
-            "  InstallerSha256: 21D6FB8954E5BE5694839C9CFB1CAE8AF701E781D7F4150FD384520049BEEC67\n",
             "FileExtensions:\n- '001'\n- '7z'\n- 'no'\n- zip\nProductCode: BeeZip\n",
         ] {
             assert!(text.contains(line), "{line:?} in\n{text}");
@@ -339,6 +415,98 @@ mod tests {
         assert_eq!(
             field(locale, "PublisherSupportUrl"),
             Some("https://github.com/JoshClose/BeeZip/issues")
+        );
+    }
+
+    /// One installer per architecture, each with its own URL and hash, which winget picks by the
+    /// PC's processor (docs/M20.md §3.4).
+    #[test]
+    fn x64_and_arm64_each_have_an_installer() {
+        let all = rendered();
+        let (_, text) = all
+            .iter()
+            .find(|(f, _)| f.ends_with("installer.yaml"))
+            .unwrap();
+        let want = format!(
+            "\nInstallers:\n\
+             - Architecture: x64\n  \
+             InstallerUrl: https://github.com/JoshClose/BeeZip/releases/download/v1.2.3/BeeZip_1.2.3_x64-setup.exe\n  \
+             InstallerSha256: {X64_SHA}\n\
+             - Architecture: arm64\n  \
+             InstallerUrl: https://github.com/JoshClose/BeeZip/releases/download/v1.2.3/BeeZip_1.2.3_arm64-setup.exe\n  \
+             InstallerSha256: {ARM64_SHA}\n\
+             ManifestType: installer\n"
+        );
+        assert!(text.contains(&want), "{want}\nin\n{text}");
+        // What applies to both stays at the top, once.
+        assert_eq!(text.matches("InstallerType:").count(), 1);
+        assert_eq!(text.matches("Architecture:").count(), 2);
+
+        // One built here (--local on a runner of one architecture): the other is left out.
+        let one = &installers()[1..];
+        let text = render(&template(FILES[2]), &fill(one, &["zip".into()])).unwrap();
+        assert!(
+            text.contains("Installers:\n- Architecture: arm64\n"),
+            "{text}"
+        );
+        assert!(!text.contains("x64"), "{text}");
+        assert!(render(&template(FILES[2]), &fill(&[], &["zip".into()])).is_err());
+    }
+
+    #[test]
+    fn installers_are_named_as_tauri_names_them() {
+        assert_eq!(
+            dist::installer_name("1.0.0", dist::Arch::X64),
+            "BeeZip_1.0.0_x64-setup.exe"
+        );
+        assert_eq!(
+            dist::installer_name("1.0.0", dist::Arch::Arm64),
+            "BeeZip_1.0.0_arm64-setup.exe"
+        );
+        assert_eq!(
+            dist::Arch::ALL.map(dist::Arch::name),
+            ["x64", "arm64"],
+            "winget's Architecture values, in the manifest's order"
+        );
+    }
+
+    /// `--local` finds each architecture's installer where `xtask dist` puts it: built for this
+    /// machine, or cross-built with `--target`; release before debug.
+    #[test]
+    fn local_installers_are_found_by_architecture() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let put = |rel: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+            path
+        };
+        let (x64, arm64) = (dist::Arch::X64, dist::Arch::Arm64);
+        let x64_setup = dist::installer_name("1.2.3", x64);
+        let arm64_setup = dist::installer_name("1.2.3", arm64);
+        assert_eq!(local_installer(root, &x64_setup, x64.triple()), None);
+        let debug = put(&format!("target/dist/debug/bundle/nsis/{x64_setup}"));
+        assert_eq!(local_installer(root, &x64_setup, x64.triple()), Some(debug));
+        let release = put(&format!("target/dist/release/bundle/nsis/{x64_setup}"));
+        assert_eq!(
+            local_installer(root, &x64_setup, x64.triple()),
+            Some(release)
+        );
+        assert_eq!(local_installer(root, &arm64_setup, arm64.triple()), None);
+        let cross = put(&format!(
+            "target/dist/aarch64-pc-windows-msvc/release/bundle/nsis/{arm64_setup}"
+        ));
+        assert_eq!(
+            local_installer(root, &arm64_setup, arm64.triple()),
+            Some(cross)
+        );
+        // Built natively on an ARM64 PC, without --target.
+        std::fs::remove_dir_all(root.join("target/dist/aarch64-pc-windows-msvc")).unwrap();
+        let native = put(&format!("target/dist/debug/bundle/nsis/{arm64_setup}"));
+        assert_eq!(
+            local_installer(root, &arm64_setup, arm64.triple()),
+            Some(native)
         );
     }
 
@@ -376,9 +544,9 @@ mod tests {
             .map(|a| a["ext"][0].as_str().unwrap().to_owned())
             .collect();
         assert!(list.len() <= 512, "winget takes at most 512");
-        let template =
-            std::fs::read_to_string(workspace_root().join(TEMPLATES).join(FILES[2])).unwrap();
-        let text = render(&template, &fill(&list)).unwrap();
+        let template = template(FILES[2]);
+        let installers = installers();
+        let text = render(&template, &fill(&installers, &list)).unwrap();
         for ext in &list {
             assert!(
                 ext.len() <= 64
@@ -389,7 +557,7 @@ mod tests {
                 "{ext}"
             );
         }
-        assert!(render(&template, &fill(&[])).is_err());
+        assert!(render(&template, &fill(&installers, &[])).is_err());
     }
 
     #[test]

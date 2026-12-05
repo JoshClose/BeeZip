@@ -77,7 +77,7 @@ O BeeZip é de código aberto, sob as licenças MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-O BeeZip em 15 idiomas. Arquivos compactados abrem como pastas que qualquer programa pode usar. O painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado. Adicionar a um .bhive grava apenas o que você adiciona e mantém cada edição como uma versão, e um .bhive pode levar dados de recuperação que corrigem danos. Atualize um arquivo compactado a partir de pastas no disco.
+O BeeZip em 15 idiomas. Agora também para computadores com processador ARM, incluindo o menu de contexto e o painel de visualização do Explorador de Arquivos. Arquivos compactados abrem como pastas que qualquer programa pode usar. O painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado. Adicionar a um .bhive grava apenas o que você adiciona e mantém cada edição como uma versão, e um .bhive pode levar dados de recuperação que corrigem danos. Atualize um arquivo compactado a partir de pastas no disco.
 
 ## AdditionalLicenseTerms
 

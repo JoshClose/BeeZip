@@ -549,3 +549,22 @@ jobs:
           path: target/dist/debug/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
+
+  # release.yml's install check, which a release runs on the cross-compiled ARM64 installer on
+  # Windows 11 on ARM64 (.github/scripts/release-install.ps1, docs/M20.md §3.1), tried here on the
+  # `windows` job's x64 debug installer, so it's known to work before a tag needs it. This runner
+  # doesn't trust that installer's throwaway certificate, so it registers the classic menu.
+  release-install:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: beezip-setup-debug, path: setup }
+      - name: The installer installs silently; its CLI runs, Explorer's menu and preview pane are registered, and the uninstaller leaves nothing
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem setup -Filter '*_x64-setup.exe' | Select-Object -First 1
+          pwsh -NoProfile -File .github/scripts/release-install.ps1 $setup.FullName -Arch x64
+          if ($LASTEXITCODE) { exit 1 }

@@ -19,6 +19,19 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 - **Translated by Claude (AI).** Corrections are welcome: CONTRIBUTING.md says how, and a
   phrase a translation lacks shows in English.
 
+### PCs with an ARM processor
+
+- **BeeZip for Windows on ARM.** A PC with an ARM processor, such as a Snapdragon X, gets
+  BeeZip built for it: the installer, the portable copy and the Microsoft Store copy, each with
+  Explorer's right-click menu and preview pane, which Explorer there can't load from the x64
+  build. The Microsoft Store and winget give each PC its own; on GitHub, the ARM64 files are the
+  ones named `arm64`.
+- **On an ARM PC, the x64 installer asks first,** since BeeZip's menu and preview pane need the
+  ARM64 one; a silent install goes on. An x64 copy on an ARM PC, installed or portable, moves to
+  the ARM64 build at its next update, keeping its folder and settings.
+- **Linux on ARM too:** the deb, the rpm and the AppImage for 64-bit ARM (`arm64`, `aarch64`),
+  with glibc 2.35 or newer, as on x64.
+
 ### Updating an archive
 
 - **`beezip update` brings an archive up to date with folders on disk.** New files go in,

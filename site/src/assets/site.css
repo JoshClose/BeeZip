@@ -1475,6 +1475,13 @@ pre.usage {
   color: var(--muted);
 }
 
+/* Under a list showing only the files for this visitor's processor. */
+.files-note {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
 /* The Microsoft Store's own badge, as Microsoft draws it: dark on a light page, light on a dark one. */
 .store-badge {
   display: block;

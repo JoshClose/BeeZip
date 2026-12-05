@@ -69,8 +69,9 @@ const USAGE: &str = "usage: cargo xtask <task>
                         fail unless TAG is v and the workspace's version (release.yml)
   winget [--version V] [--local]
                         write the winget manifest of CloseConsulting.BeeZip V [default: the
-                        workspace's] into target/winget, from the vV release on GitHub (draft or
-                        published), or with --local from the installer `dist` built";
+                        workspace's] into target/winget, with its x64 and arm64 installers, from
+                        the vV release on GitHub (draft or published), or with --local from the
+                        installers `dist` built here, leaving out one that isn't";
 
 /// `dist`'s flags, in any order.
 #[derive(Debug, Default, PartialEq, Eq)]
