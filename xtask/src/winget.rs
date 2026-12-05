@@ -62,7 +62,8 @@ pub fn run(args: WingetArgs) -> anyhow::Result<()> {
         None => release::workspace_version(&root)?,
     };
     release::check_version(&version)?;
-    let installer = dist::installer_name(&version);
+    // The x64 installer until the manifest has the ARM64 one beside it (docs/M20.md §3.4).
+    let installer = dist::installer_name(&version, dist::Arch::X64);
     let sha256 = if args.local {
         let built = local_installer(&root, &installer)?;
         println!("the installer: {}", built.display());

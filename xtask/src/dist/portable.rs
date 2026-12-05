@@ -1,5 +1,5 @@
-//! The portable copy (Windows): `BeeZip_<V>_x64-portable.zip`, the installer's programs without
-//! the installer. Unzip it anywhere and run `BeeZip.exe`. Before 1.0.0 it's a release's only
+//! The portable copy (Windows): `BeeZip_<V>_<arch>-portable.zip` (`x64` or `arm64`, docs/M20.md
+//! §3.1), the installer's programs without the installer. Unzip it anywhere and run `BeeZip.exe`. Before 1.0.0 it's a release's only
 //! Windows download (release.yml), and a copy of it never installs an update: the app's
 //! `update.rs` only links to the new zip.
 //!
@@ -15,7 +15,7 @@
 //!   `THIRD_PARTY_NOTICES.md`.
 //!
 //! With `TAURI_SIGNING_PRIVATE_KEY`, the zip gets an updater signature bound to its version, as
-//! the installer does, and `latest.json` names it under [`KEY`], which a portable copy looks up.
+//! the installer does, and `latest.json` names it under [`key`], which a portable copy looks up.
 
 use std::{
     path::{Path, PathBuf},
@@ -27,18 +27,21 @@ use anyhow::{Context, bail};
 use beezip_commands::{Engine, NonInteractive, discard_events, registry};
 use serde_json::json;
 
-use super::{check, dll_name, pnpm, preview_dll_name, sig};
+use super::{Arch, check, dll_name, pnpm, preview_dll_name, sig};
 use crate::sign::{self, Mode};
 
-/// The portable copy's key in `latest.json`'s `platforms` (the app's `update.rs` looks it up).
-pub const KEY: &str = "windows-x86_64-portable";
+/// The portable copy's key in `latest.json`'s `platforms` for `arch`, which the app's `update.rs`
+/// looks up: `windows-x86_64-portable`, `windows-aarch64-portable`.
+pub fn key(arch: Arch) -> String {
+    format!("windows-{}-portable", arch.updater())
+}
 
 /// The README's template, `{version}` filled in.
 const README: &str = "packaging/windows/portable.txt";
 
-/// The zip's name, beside the installer's `BeeZip_<V>_x64-setup.exe`.
-pub fn zip_name(version: &str) -> String {
-    format!("BeeZip_{version}_x64-portable.zip")
+/// The zip's name, beside the installer's `BeeZip_<V>_<arch>-setup.exe`.
+pub fn zip_name(version: &str, arch: Arch) -> String {
+    format!("BeeZip_{version}_{}-portable.zip", arch.name())
 }
 
 /// The programs that go in, as the build left them.
@@ -77,11 +80,13 @@ pub fn readme(root: &Path, version: &str) -> anyhow::Result<String> {
 }
 
 /// Stages the zip's files in `stage`, signs the staged `BeeZip.exe` in a signed build, and
-/// writes the zip into `out`; with the updater's key, its `.sig` too. Returns the zip's path.
+/// writes the zip of `arch`'s programs into `out`; with the updater's key, its `.sig` too.
+/// Returns the zip's path.
 pub fn build(
     root: &Path,
     programs: &Programs,
     version: &str,
+    arch: Arch,
     mode: Mode,
     stage: &Path,
     out: &Path,
@@ -105,7 +110,7 @@ pub fn build(
     }
 
     std::fs::create_dir_all(out)?;
-    let zip = out.join(zip_name(version));
+    let zip = out.join(zip_name(version, arch));
     let signature = sig(&zip);
     for stale in [&zip, &signature] {
         if stale.exists() {
@@ -175,7 +180,23 @@ mod tests {
                 "THIRD_PARTY_NOTICES.md"
             ]
         );
-        assert_eq!(zip_name("0.2.0"), "BeeZip_0.2.0_x64-portable.zip");
+        assert_eq!(
+            zip_name("0.2.0", Arch::X64),
+            "BeeZip_0.2.0_x64-portable.zip"
+        );
+        assert_eq!(
+            zip_name("0.2.0", Arch::Arm64),
+            "BeeZip_0.2.0_arm64-portable.zip"
+        );
+    }
+
+    /// The keys the app's update.rs looks up, and Tauri's updater's names for the installer's.
+    #[test]
+    fn keys_name_the_architecture_as_tauris_updater_does() {
+        assert_eq!(key(Arch::X64), "windows-x86_64-portable");
+        assert_eq!(key(Arch::Arm64), "windows-aarch64-portable");
+        assert_eq!(super::super::nsis_key(Arch::X64), "windows-x86_64-nsis");
+        assert_eq!(super::super::nsis_key(Arch::Arm64), "windows-aarch64-nsis");
     }
 
     #[test]

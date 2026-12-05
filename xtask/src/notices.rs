@@ -4,9 +4,10 @@
 //! - the hand-written parts in `packaging/notices/`: `header.md` (BeeZip's license, UnRAR, the
 //!   MPL statement) and `code-taken-in.md` (code BeeZip took into its own source, UnRAR's
 //!   license in full, the vendored hadris-iso);
-//! - the Rust crates of the three shipped programs, from cargo-about 0.9.3 with `about.toml`, run
-//!   offline once for each of beezip-desktop, beezip-cli and beezip-shell and merged (it takes
-//!   one package or the whole workspace, which would add xtask);
+//! - the Rust crates of the four shipped programs, for both Windows architectures (x64 and ARM64,
+//!   docs/M20.md §3.1), from cargo-about 0.9.3 with `about.toml`, run offline once for each of
+//!   beezip-desktop, beezip-cli, beezip-shell and beezip-preview and merged (it takes one package
+//!   or the whole workspace, which would add xtask);
 //! - the npm packages whose code is in the interface's bundle, from the list the Vite plugin in
 //!   `apps/desktop/vite.config.ts` writes during `pnpm build`.
 //!
@@ -39,14 +40,16 @@ const SETTINGS: &str = "packaging/notices/notices.toml";
 const CARGO_ABOUT: &str = "cargo-about 0.9.3";
 const INSTALL: &str = "cargo install --locked cargo-about --version 0.9.3 --features cli";
 const REGENERATE: &str = "run `cargo xtask notices` (after `pnpm --dir apps/desktop build`)";
-/// The shipped programs' crates (BeeZip.exe, bin\beezip.exe, the Explorer menu's DLL).
-const SHIPPED: [(&str, &str); 3] = [
+/// The shipped programs' crates (BeeZip.exe, bin\beezip.exe, the Explorer menu's DLL and the
+/// preview pane's).
+const SHIPPED: [(&str, &str); 4] = [
     ("beezip-desktop", "apps/desktop/src-tauri"),
     ("beezip-cli", "crates/beezip-cli"),
     ("beezip-shell", "crates/beezip-shell"),
+    ("beezip-preview", "crates/beezip-preview"),
 ];
-/// about.toml's `targets`.
-const TARGET: &str = "x86_64-pc-windows-msvc";
+/// about.toml's `targets`: Windows on x64 and on ARM64.
+const TARGETS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
 /// The licenses an npm package may be under, in the order one is taken from a choice, with their
 /// SPDX names. The Vite plugin fails the build on any other.
 const NPM_LICENSES: [(&str, &str); 6] = [
@@ -544,8 +547,11 @@ fn render(hand_written: &[String], rust: &Section, npm: &Section) -> String {
         md.push_str("\n\n");
     }
     md.push_str(&format!(
-        "## Rust crates\n\nBeeZip's programs (`BeeZip.exe`, `beezip.exe` and the Explorer menu's \
-         DLL) are built for {TARGET} from {} crates, under these licenses. {CHOICE}\n\n",
+        "## Rust crates\n\nBeeZip's programs for Windows (`BeeZip.exe`, `beezip.exe` and the \
+         DLLs of Explorer's menu and preview pane) are built for {} and {} from {} crates, under \
+         these licenses. {CHOICE}\n\n",
+        TARGETS[0],
+        TARGETS[1],
         rust.packages.len()
     ));
     section(&mut md, rust, "Crates");
@@ -825,7 +831,7 @@ Header.
 
 ## Rust crates
 
-BeeZip's programs (`BeeZip.exe`, `beezip.exe` and the Explorer menu's DLL) are built for x86_64-pc-windows-msvc from 4 crates, under these licenses. Each text below names the packages it covers; where a package offers a choice of licenses, it is the license BeeZip takes.
+BeeZip's programs for Windows (`BeeZip.exe`, `beezip.exe` and the DLLs of Explorer's menu and preview pane) are built for x86_64-pc-windows-msvc and aarch64-pc-windows-msvc from 4 crates, under these licenses. Each text below names the packages it covers; where a package offers a choice of licenses, it is the license BeeZip takes.
 
 | License | Crates |
 |---|---:|

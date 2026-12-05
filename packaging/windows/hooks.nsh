@@ -2,8 +2,9 @@
 ; holds beezip.exe, on the user's PATH and add BeeZip to Explorer's menu and its preview pane
 ; (docs/M16.md §4.1), register BeeZip for Windows' Default apps, and on uninstall take them away
 ; again. `cargo xtask dist` defines BEEZIP_SHELL_DLL and BEEZIP_PREVIEW_DLL, this version's menu
-; and preview DLLs, and BEEZIP_REGISTERED_APP and BEEZIP_CAPABILITIES, and BEEZIP_DESCRIPTION in
-; each of the installer's languages, from locales/<tag>/setup.ftl (docs/M19.md §4).
+; and preview DLLs, BEEZIP_REGISTERED_APP and BEEZIP_CAPABILITIES, BEEZIP_ARCH (the installer's
+; architecture, x64 or arm64), and BEEZIP_DESCRIPTION and BEEZIP_X64_ON_ARM in each of the
+; installer's languages, from locales/<tag>/setup.ftl (docs/M19.md §4).
 ;
 ; PowerShell edits PATH rather than NSIS, whose strings hold 1 024 characters in its default
 ; build: a longer PATH would be cut. The script reads the value unexpanded (so %USERPROFILE%
@@ -13,6 +14,44 @@
 ;
 ; The folder reaches the script through the BEEZIP_BIN environment variable, so no path needs
 ; quoting. In NSIS strings `$$` is a literal `$`; the script has no double quotes.
+
+; The x64 installer on a PC with an ARM processor (docs/M20.md §3.3): BeeZip runs there,
+; emulated, but Explorer is ARM64 and can't load x64 DLLs, so BeeZip's menu and the preview pane
+; wouldn't appear. Before the first page it says so and asks whether to install the x64 version
+; anyway; No closes the installer, as Cancel does. MUI2 calls MUI_CUSTOMFUNCTION_GUIINIT from
+; .onGUIInit, after Tauri's .onInit has picked the language and before any page. A silent install
+; (/S) never gets there, and goes on; nor does a passive one (/P, as Tauri's updater runs it, with
+; /UPDATE): an old x64 copy updating itself goes on, and its next update moves it to ARM64
+; (update.rs). The Var for those modes comes after this file, so the command line is read here.
+; ${IsNativeARM64} is x64.nsh's, which Tauri's template includes first: the native machine, from
+; IsWow64Process2, since the installer itself runs as x86 on both.
+!if "${BEEZIP_ARCH}" == "x64"
+  !define MUI_CUSTOMFUNCTION_GUIINIT BeeZipX64OnArm
+  Function BeeZipX64OnArm
+    ${IfNot} ${IsNativeARM64}
+      Return
+    ${EndIf}
+    Push $R0
+    ClearErrors
+    ${GetOptions} $CMDLINE "/P" $R0
+    ${IfNot} ${Errors}
+      Pop $R0
+      Return
+    ${EndIf}
+    ClearErrors
+    ${GetOptions} $CMDLINE "/UPDATE" $R0
+    ${IfNot} ${Errors}
+      Pop $R0
+      Return
+    ${EndIf}
+    Pop $R0
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "$(BEEZIP_X64_ON_ARM)" /SD IDYES IDYES beezip_x64_on_arm_go_on
+    ; NSIS's exit code for an install the user cancelled.
+    SetErrorLevel 1
+    Quit
+    beezip_x64_on_arm_go_on:
+  FunctionEnd
+!endif
 
 !macro NSIS_HOOK_POSTINSTALL
   System::Call 'Kernel32::SetEnvironmentVariable(t "BEEZIP_BIN", t "$INSTDIR\bin")'

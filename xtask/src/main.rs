@@ -26,11 +26,14 @@ const USAGE: &str = "usage: cargo xtask <task>
   codegen --check       fail if the committed file is out of date
   gen-fixtures          regenerate the malicious corpus in tests/fixtures/malicious
   gen-fixtures --check  fail if the committed corpus is out of date
-  dist [--debug] [--version V] [--sign-dev]
-                        build the Windows installer (target/dist/{release,debug}/bundle/nsis)
-                        and the portable zip (bundle/portable)
-                        as version V [default: the workspace's]. BEEZIP_SIGN=none|dev|pfx|artifact
-                        signs it through packaging/windows/sign.ps1 [default: none], and adds
+  dist [--debug] [--version V] [--sign-dev] [--target T]
+                        build the Windows installer (target/dist/{release,debug}/bundle/nsis),
+                        the portable zip (bundle/portable) and the Store package (bundle/store)
+                        as version V [default: the workspace's], for this machine's architecture
+                        or, cross-compiled, for T: x86_64-pc-windows-msvc or
+                        aarch64-pc-windows-msvc (then in target/dist/T/{release,debug}).
+                        BEEZIP_SIGN=none|dev|pfx|artifact signs it through
+                        packaging/windows/sign.ps1 [default: none], and adds
                         Windows 11's menu as a signed package; --sign-dev is BEEZIP_SIGN=dev, the
                         dev-cert certificate. With TAURI_SIGNING_PRIVATE_KEY, also the updater's
                         .sig and latest.json
@@ -75,6 +78,7 @@ struct DistArgs<'a> {
     debug: bool,
     version: Option<&'a str>,
     sign_dev: bool,
+    target: Option<&'a str>,
 }
 
 fn dist_args<'a>(args: &[&'a str]) -> Option<DistArgs<'a>> {
@@ -85,6 +89,7 @@ fn dist_args<'a>(args: &[&'a str]) -> Option<DistArgs<'a>> {
             "--debug" => out.debug = true,
             "--sign-dev" => out.sign_dev = true,
             "--version" => out.version = Some(*it.next()?),
+            "--target" => out.target = Some(*it.next()?),
             _ => return None,
         }
     }
@@ -138,7 +143,7 @@ fn main() -> ExitCode {
         ["gen-fixtures"] => fixtures::run(false),
         ["gen-fixtures", "--check"] => fixtures::run(true),
         ["dist", rest @ ..] => match dist_args(rest) {
-            Some(d) => dist::run(d.debug, d.version, d.sign_dev),
+            Some(d) => dist::run(d.debug, d.version, d.sign_dev, d.target),
             None => return usage(),
         },
         ["dev-cert"] => devcert::run(),
@@ -184,10 +189,20 @@ mod tests {
             Some(DistArgs {
                 debug: true,
                 version: Some("0.1.1"),
-                sign_dev: true
+                sign_dev: true,
+                target: None
+            })
+        );
+        assert_eq!(
+            dist_args(&["--target", "aarch64-pc-windows-msvc", "--sign-dev"]),
+            Some(DistArgs {
+                sign_dev: true,
+                target: Some("aarch64-pc-windows-msvc"),
+                ..DistArgs::default()
             })
         );
         assert_eq!(dist_args(&["--version"]), None);
+        assert_eq!(dist_args(&["--target"]), None);
         assert_eq!(
             shell_args(&["--remove"]),
             Some((shell::Mode::Classic, true))

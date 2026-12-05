@@ -14,3 +14,14 @@ setup-generic-name = Gestionnaire d'archives
 setup-keywords = archive;zip;7z;rar;tar;extraire;compresser;décompresser;
 # A file type Linux doesn't know yet: a comic book in an ACE archive (.cba).
 setup-type-cba = Archive de bande dessinée (conteneur ACE)
+
+## Windows' installer.
+
+# The x64 installer asks this before its first page, on a PC with an ARM processor (Snapdragon X
+# and the like), where BeeZip's x64 version runs but Explorer can't load its menu or its preview
+# pane. Yes installs the x64 version anyway; No closes the installer. "x64" and "ARM64" are the
+# names on BeeZip's downloads: keep them as they are.
+setup-x64-on-arm =
+    Ce PC est équipé d'un processeur ARM. Pour les éléments de BeeZip dans le menu contextuel de l'Explorateur de fichiers et son volet de visualisation, utilisez plutôt le programme d'installation ARM64 de BeeZip.
+
+    Installer quand même la version x64 ?

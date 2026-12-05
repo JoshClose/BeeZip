@@ -1,7 +1,7 @@
 # The Microsoft Store package (docs/M12.md §2, §5), beside the portable zip `xtask dist` made with
 # it:
-# - it's named BeeZip_<V>_x64.msix, unsigned (Microsoft signs it), with Partner Center's identity
-#   and version <V>.0 in its manifest;
+# - it's named BeeZip_<V>_<ARCH>.msix (x64 or arm64, docs/M20.md), unsigned (Microsoft signs
+#   it), with Partner Center's identity, version <V>.0 and that architecture in its manifest;
 # - its programs and documents are the portable zip's, byte for byte, so a signed build's
 #   programs are signed in it too;
 # - every file type association names the Store preview as its preview handler, and that class
@@ -18,7 +18,7 @@
 #   BeeZip\Open, docs/M18.md S8), when the shell's builder lists packaged background verbs.
 # Then the package is removed, and its alias with it.
 #
-# Usage: store-package.ps1 <BeeZip_V_x64.msix> <BeeZip_V_x64-portable.zip> [-Register]
+# Usage: store-package.ps1 <BeeZip_V_ARCH.msix> <BeeZip_V_ARCH-portable.zip> [-Register]
 param(
   [Parameter(Mandatory, Position = 0)][string]$Msix,
   [Parameter(Mandatory, Position = 1)][string]$Zip,
@@ -40,8 +40,11 @@ $storeClose = 'C26CBB3F-C744-4B2A-A246-EDAF7C71D0AB'
 $sparseClose = '02077C5F-E3A8-4DE6-8FA4-D701E88BE1CB'
 
 $msixFile = Get-Item -LiteralPath $Msix
-if ($msixFile.Name -notmatch '^BeeZip_(\d+\.\d+\.\d+)_x64\.msix$') { Fail "$($msixFile.Name) isn't named BeeZip_<version>_x64.msix" }
+if ($msixFile.Name -notmatch '^BeeZip_(\d+\.\d+\.\d+)_(x64|arm64)\.msix$') { Fail "$($msixFile.Name) isn't named BeeZip_<version>_<x64|arm64>.msix" }
 $version = $Matches[1]
+$arch = $Matches[2]
+$zipName = (Get-Item -LiteralPath $Zip).Name
+if ($zipName -ne "BeeZip_$($version)_$arch-portable.zip") { Fail "$zipName isn't the $arch portable zip of $version" }
 
 # The SHA-256 of each file in a zip, by its path with `/`.
 function Hashes([string]$path) {
@@ -70,7 +73,8 @@ $identity = $manifest.Package.Identity
 if ($identity.Name -ne $name) { Fail "the package is named $($identity.Name), not $name" }
 if ($identity.Publisher -ne $publisher) { Fail "the package's publisher is $($identity.Publisher), not $publisher" }
 if ($identity.Version -ne "$version.0") { Fail "the package's version is $($identity.Version), not $version.0" }
-Write-Host "the package is $($identity.Name) $($identity.Version), published by $($identity.Publisher), unsigned"
+if ($identity.ProcessorArchitecture -ne $arch) { Fail "the package is for $($identity.ProcessorArchitecture), not $arch" }
+Write-Host "the package is $($identity.Name) $($identity.Version) for $arch, published by $($identity.Publisher), unsigned"
 
 # One application, the app, which the CLI's alias belongs to: Partner Center refuses a hidden
 # application without Microsoft's waiver (docs/M12.md §14).
