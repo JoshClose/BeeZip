@@ -67,20 +67,31 @@ fn registered(hive: &Hive) -> bool {
 }
 
 /// Explorer's Type column for BeeZip's types (docs/M19.md §4): the description of each
-/// `BeeZip.<ext>` class the installer made, in `language` (`[desktop] language`, resolved). A
+/// `BeeZip.<ext>` class the installer made, in `language` (`[desktop] language`, resolved), and
+/// its open verb's text, which Tauri's installer writes in English ("Open with BeeZip"). A
 /// class that isn't there is left alone: the Store copy's are its package's, named in the
 /// package's languages, and a portable copy has none. Returns how many it named.
 pub fn name_types(hive: &Hive, language: &str) -> Result<usize, CmdError> {
+    let open = beezip_i18n::shared(language, beezip_i18n::Domain::Shell).get("menu-open");
     let mut named = 0;
     for a in super::windows_in(language) {
         let path = hive.key(&format!(r"Classes\BeeZip.{}", a.ext));
         if CURRENT_USER.open(&path).is_err() {
             continue;
         }
+        let failed =
+            |e: windows_result::Error| reg_error(&format!("naming the .{} file type", a.ext), &e);
         CURRENT_USER
             .create(&path)
             .and_then(|k| k.set_string("", &a.description))
-            .map_err(|e| reg_error(&format!("naming the .{} file type", a.ext), &e))?;
+            .map_err(failed)?;
+        let verb = format!(r"{path}\shell\open");
+        if CURRENT_USER.open(&verb).is_ok() {
+            CURRENT_USER
+                .create(&verb)
+                .and_then(|k| k.set_string("", &open))
+                .map_err(failed)?;
+        }
         named += 1;
     }
     if named > 0 {
@@ -155,7 +166,8 @@ fn query(what: ASSOCSTR, ext: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// The installer's classes take the language's names; one it didn't make isn't made.
+    /// The installer's classes take the language's names, and their open verb its words; one it
+    /// didn't make isn't made.
     #[test]
     fn the_installers_file_types_are_named_in_the_language() {
         let hive = Hive::test("name-types");
@@ -165,23 +177,22 @@ mod tests {
             .unwrap()
             .set_string("", "ZIP archive")
             .unwrap();
-        let language = if cfg!(debug_assertions) {
-            beezip_i18n::PSEUDO
-        } else {
-            beezip_i18n::ENGLISH
-        };
-        let named = name_types(&hive, language);
+        // As Tauri's installer writes it, in English.
+        let open = format!(r"{zip}\shell\open");
+        CURRENT_USER
+            .create(&open)
+            .unwrap()
+            .set_string("", "Open with BeeZip")
+            .unwrap();
+        let named = name_types(&hive, "de");
         let after = CURRENT_USER.open(&zip).unwrap().get_string("");
+        let verb = CURRENT_USER.open(&open).unwrap().get_string("");
         let gz = CURRENT_USER.open(hive.key(r"Classes\BeeZip.gz")).is_ok();
         crate::shell::classic::remove_tree(hive.base()).unwrap();
         assert_eq!(named.unwrap(), 1);
         assert!(!gz, "no class is made");
-        let after = after.unwrap();
-        if cfg!(debug_assertions) {
-            assert!(after.starts_with("[ŽÎÞ "), "{after}");
-        } else {
-            assert_eq!(after, "ZIP archive");
-        }
+        assert_eq!(after.unwrap(), "ZIP-Archiv");
+        assert_eq!(verb.unwrap(), "Mit BeeZip öffnen");
     }
 
     #[test]
