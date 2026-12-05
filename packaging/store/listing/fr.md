@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Ouvrez, extrayez et créez des archives depuis le menu contextuel de l'Explorateur de fichiers ou une application de bureau rapide : zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, disques virtuels et des dizaines d'autres formats, ainsi que le format .bhive propre à BeeZip, avec chiffrement, signatures et données de récupération. En 15 langues. Une ligne de commande `beezip` et un serveur MCP pour les assistants IA sont inclus.
+Ouvrez, extrayez et créez des archives depuis le menu contextuel de l'Explorateur de fichiers ou une application de bureau rapide : zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, disques virtuels et des dizaines d'autres formats, ainsi que le format .bhive propre à BeeZip, avec chiffrement, signatures et données de récupération. En 33 langues. Une ligne de commande `beezip` et un serveur MCP pour les assistants IA sont inclus.
 
 ## Description
 
@@ -37,7 +37,7 @@ Les chemins qui tentent de sortir du dossier d'extraction sont refusés, les fic
 
 Dans votre langue
 
-L'application, le menu de l'Explorateur de fichiers et le volet de visualisation suivent la langue d'affichage de Windows, ou celle que vous choisissez dans les paramètres : allemand, anglais, chinois (simplifié et traditionnel), coréen, espagnol, français, italien, japonais, néerlandais, polonais, portugais (Brésil), russe, turc et ukrainien. La ligne de commande reste en anglais.
+L'application, le menu de l'Explorateur de fichiers et le volet de visualisation suivent la langue d'affichage de Windows, ou celle que vous choisissez dans les paramètres : allemand, anglais, bulgare, chinois (simplifié et traditionnel), coréen, croate, danois, espagnol, estonien, finnois, français, grec, hongrois, italien, japonais, letton, lituanien, néerlandais, norvégien, polonais, portugais (Brésil et Portugal), roumain, russe, serbe, slovaque, slovène, suédois, tchèque, thaï, turc et ukrainien. La ligne de commande reste en anglais.
 
 Pour la ligne de commande et les assistants IA
 
@@ -63,7 +63,7 @@ BeeZip est open source, sous licences MIT et Apache 2.0.
 14. Des données de récupération qui réparent une archive .bhive endommagée, et une version conservée à chaque modification
 15. Voyez le contenu d'une archive dans le volet de visualisation de l'Explorateur de fichiers
 16. Ouvrez une archive comme un dossier utilisable par n'importe quel programme
-17. En 15 langues, selon la langue d'affichage de Windows ou votre choix dans les paramètres
+17. En 33 langues, selon la langue d'affichage de Windows ou votre choix dans les paramètres
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip est open source, sous licences MIT et Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip en 15 langues. Désormais aussi pour les PC à processeur ARM, avec le menu contextuel et le volet de visualisation de l'Explorateur de fichiers. Les archives s'ouvrent comme des dossiers utilisables par n'importe quel programme. Le volet de visualisation de l'Explorateur de fichiers affiche le contenu d'une archive. Un ajout à une archive .bhive n'écrit que ce que vous ajoutez et conserve chaque modification comme une version, et une archive .bhive peut contenir des données de récupération qui réparent les dégâts. Mettez à jour une archive à partir de dossiers sur le disque.
+BeeZip en 33 langues. Désormais aussi pour les PC à processeur ARM, avec le menu contextuel et le volet de visualisation de l'Explorateur de fichiers. Les archives s'ouvrent comme des dossiers utilisables par n'importe quel programme. Le volet de visualisation de l'Explorateur de fichiers affiche le contenu d'une archive. Un ajout à une archive .bhive n'écrit que ce que vous ajoutez et conserve chaque modification comme une version, et une archive .bhive peut contenir des données de récupération qui réparent les dégâts. Mettez à jour une archive à partir de dossiers sur le disque.
 
 ## AdditionalLicenseTerms
 

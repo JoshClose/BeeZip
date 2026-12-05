@@ -69,7 +69,7 @@ preview-folders = { $count ->
 preview-links = { $count ->
    *[other] { $count } 个链接
 }
-# { $files } and { $folders } are preview-files and preview-folders.
+# { $files } and { $folders } are preview-files and preview-folders, which is only used here.
 preview-contents = { $folders }中的 { $files }
 preview-contents-links = { $contents }，{ $links }
 preview-so-far = 目前已列出 { $contents }

@@ -61,7 +61,7 @@ preview-encrypted-some = 一部のファイル
 preview-files = { $count } 個のファイル
 preview-folders = { $count } 個のフォルダー
 preview-links = { $count } 個のリンク
-# { $files } and { $folders } are preview-files and preview-folders.
+# { $files } and { $folders } are preview-files and preview-folders, which is only used here.
 preview-contents = { $folders }に { $files }
 preview-contents-links = { $contents }、{ $links }
 preview-so-far = { $contents } (途中まで)

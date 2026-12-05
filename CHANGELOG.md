@@ -11,7 +11,7 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ### Languages
 
-- **BeeZip in your language.** The app, its job windows, Explorer's menu and the preview pane
+- **BeeZip in 33 languages.** The app, its job windows, Explorer's menu and the preview pane
   follow the system's display language, and Settings → Appearance → Language chooses another,
   at once. The command line, the MCP server and the website stay in English.
 - **Explorer's Type column names BeeZip's file types in that language** ("ZIP archive"), and

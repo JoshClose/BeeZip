@@ -417,7 +417,8 @@ close-guard-quit = 取消并退出
 close-guard-close = 取消并关闭
 close-guard-keep-working = 继续工作
 
-## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
+## Jobs' titles, in the jobs panel and job windows. { $name } is an archive's or a file's name in
+## job-reading, and a key's name in the other four (Settings' own keys).
 
 job-reading = 正在读取 { $name }
 job-adding = 正在添加 { $name }
@@ -1138,6 +1139,7 @@ folders-no-projfs-unsupported = 其投影文件系统在此处不可用。BeeZip
 folders-no-projfs-failed-title = 无法使用投影文件系统
 folders-no-projfs-failed = BeeZip 可以改为将 { $name } 的副本解压缩到该文件夹中。
 folders-copy-note = 副本会占用磁盘空间，“关闭”会将其删除。
+# Fills { $archive } in folders-added-help-put when the archive's name isn't known.
 folders-the-archive = 压缩包
 folders-move-title = 将 { $name } 中的文件移动到
 folders-close-question = 要关闭 { $name } 吗？

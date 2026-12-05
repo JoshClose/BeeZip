@@ -458,7 +458,8 @@ close-guard-quit = Annulla ed esci
 close-guard-close = Annulla e chiudi
 close-guard-keep-working = Continua a lavorare
 
-## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
+## Jobs' titles, in the jobs panel and job windows. { $name } is an archive's or a file's name in
+## job-reading, and a key's name in the other four (Settings' own keys).
 
 job-reading = Lettura di { $name }
 job-adding = Aggiunta di { $name }
@@ -1236,6 +1237,7 @@ folders-no-projfs-unsupported = Il Projected File System di Windows non è dispo
 folders-no-projfs-failed-title = Impossibile usare il Projected File System
 folders-no-projfs-failed = BeeZip può invece estrarre una copia di { $name } nella cartella.
 folders-copy-note = La copia occupa spazio su disco e viene rimossa con Chiudi.
+# Fills { $archive } in folders-added-help-put when the archive's name isn't known.
 folders-the-archive = questo archivio
 folders-move-title = Sposta i file da { $name } in
 folders-close-question = Chiudere { $name }?

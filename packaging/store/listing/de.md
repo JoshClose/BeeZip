@@ -9,7 +9,7 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## ShortDescription
 
-Archive über das Kontextmenü des Datei-Explorers oder eine schnelle Desktop-App öffnen, extrahieren und erstellen: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtuelle Festplatten und Dutzende weitere sowie das eigene Format von BeeZip, .bhive, mit Verschlüsselung, Signaturen und Wiederherstellungsdaten. In 15 Sprachen. Dazu gehören die Befehlszeile `beezip` und ein MCP-Server für KI-Assistenten.
+Archive über das Kontextmenü des Datei-Explorers oder eine schnelle Desktop-App öffnen, extrahieren und erstellen: zip, 7z, RAR, tar, ISO, CAB, MSI, WIM, virtuelle Festplatten und Dutzende weitere sowie das eigene Format von BeeZip, .bhive, mit Verschlüsselung, Signaturen und Wiederherstellungsdaten. In 33 Sprachen. Dazu gehören die Befehlszeile `beezip` und ein MCP-Server für KI-Assistenten.
 
 ## Description
 
@@ -37,7 +37,7 @@ Pfade, die aus dem Zielordner auszubrechen versuchen, werden abgelehnt, teilweis
 
 In Ihrer Sprache
 
-Die App, das Kontextmenü des Datei-Explorers und das Vorschaufenster folgen der Anzeigesprache von Windows oder der Sprache, die Sie in den Einstellungen wählen: Englisch, Chinesisch (vereinfacht und traditionell), Niederländisch, Französisch, Deutsch, Italienisch, Japanisch, Koreanisch, Polnisch, Portugiesisch (Brasilien), Russisch, Spanisch, Türkisch und Ukrainisch. Die Befehlszeile bleibt auf Englisch.
+Die App, das Kontextmenü des Datei-Explorers und das Vorschaufenster folgen der Anzeigesprache von Windows oder der Sprache, die Sie in den Einstellungen wählen: Englisch, Bulgarisch, Chinesisch (vereinfacht und traditionell), Kroatisch, Tschechisch, Dänisch, Niederländisch, Estnisch, Finnisch, Französisch, Deutsch, Griechisch, Ungarisch, Italienisch, Japanisch, Koreanisch, Lettisch, Litauisch, Norwegisch, Polnisch, Portugiesisch (Brasilien und Portugal), Rumänisch, Russisch, Serbisch, Slowakisch, Slowenisch, Spanisch, Schwedisch, Thailändisch, Türkisch und Ukrainisch. Die Befehlszeile bleibt auf Englisch.
 
 Für die Befehlszeile und KI-Assistenten
 
@@ -63,7 +63,7 @@ BeeZip ist Open Source, unter den Lizenzen MIT und Apache 2.0.
 14. Wiederherstellungsdaten, die ein beschädigtes .bhive reparieren, und eine Version für jede Bearbeitung
 15. Im Vorschaufenster des Datei-Explorers sehen, was ein Archiv enthält
 16. Ein Archiv als Ordner öffnen, den jedes Programm verwenden kann
-17. In 15 Sprachen, nach der Anzeigesprache von Windows oder Ihrer Wahl in den Einstellungen
+17. In 33 Sprachen, nach der Anzeigesprache von Windows oder Ihrer Wahl in den Einstellungen
 
 ## SearchTerms
 
@@ -77,7 +77,7 @@ BeeZip ist Open Source, unter den Lizenzen MIT und Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip in 15 Sprachen. Jetzt auch für PCs mit ARM-Prozessor, samt Kontextmenü und Vorschaufenster des Datei-Explorers. Archive lassen sich als Ordner öffnen, die jedes Programm verwenden kann. Das Vorschaufenster des Datei-Explorers zeigt, was ein Archiv enthält. Beim Hinzufügen zu einem .bhive wird nur geschrieben, was Sie hinzufügen, jede Bearbeitung bleibt als Version erhalten, und ein .bhive kann Wiederherstellungsdaten enthalten, die Schäden beheben. Archive lassen sich aus Ordnern auf dem Datenträger aktualisieren.
+BeeZip in 33 Sprachen. Jetzt auch für PCs mit ARM-Prozessor, samt Kontextmenü und Vorschaufenster des Datei-Explorers. Archive lassen sich als Ordner öffnen, die jedes Programm verwenden kann. Das Vorschaufenster des Datei-Explorers zeigt, was ein Archiv enthält. Beim Hinzufügen zu einem .bhive wird nur geschrieben, was Sie hinzufügen, jede Bearbeitung bleibt als Version erhalten, und ein .bhive kann Wiederherstellungsdaten enthalten, die Schäden beheben. Archive lassen sich aus Ordnern auf dem Datenträger aktualisieren.
 
 ## AdditionalLicenseTerms
 

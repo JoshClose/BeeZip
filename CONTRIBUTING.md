@@ -62,9 +62,11 @@ its `## Field` headings.
 
 The installer's own pages (its buttons, and the questions it asks before replacing an older
 version) are NSIS's and Tauri's, which have their own translations. `xtask/src/locales.rs` names
-the new language for NSIS. Where Tauri has no text in it (Polish, for one),
-`packaging/windows/nsis/<Language>.nsh` gives Tauri's `LangString`s in it, and `cargo xtask
-dist` says so when it's missing.
+the new language for NSIS (and for Linux, where its locale name isn't the tag's), and
+`crates/beezip-i18n/src/number.rs` says how it writes numbers in Explorer's menu and the preview
+pane, as `Intl.NumberFormat` writes them in the app. Where Tauri has no text in it (Polish, for
+one), `packaging/windows/nsis/<Language>.nsh` gives Tauri's `LangString`s in it, and `cargo
+xtask dist` says so when it's missing.
 
 ### Checks
 

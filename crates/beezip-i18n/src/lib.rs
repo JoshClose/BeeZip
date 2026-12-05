@@ -53,10 +53,12 @@ pub fn resolve(setting: &str) -> &'static str {
     resolve_in(TAGS, setting, &system_languages())
 }
 
-/// The language BeeZip has for `tag` (§3.2): the same tag, or the one language with its
-/// language subtag (`de-AT` gets `de`, `pt-PT` gets `pt-BR`). Where it has several, the script
-/// decides, given or as the region writes it (`zh-TW` gets `zh-Hant`, `zh-CN` gets `zh-Hans`).
-/// POSIX locale names work too (`de_DE.UTF-8`).
+/// The language BeeZip has for `tag` (docs/M19.md §3.2): the same tag, or the one language with
+/// its language subtag (`de-AT` gets `de`, `sr-Cyrl-RS` gets `sr-Latn`). Where it has several,
+/// the script decides, given or as the region writes it (`zh-TW` gets `zh-Hant`, `zh-CN` gets
+/// `zh-Hans`), then the region: Brazil and plain `pt` get `pt-BR`, Portugal and the other
+/// countries `pt-PT` (docs/M21.md §3.2). Norwegian `no` and Nynorsk `nn` get Bokmål, `nb`. POSIX
+/// locale names work too (`de_DE.UTF-8`, `sr_RS@latin`).
 pub fn matching(tag: &str) -> Option<&'static str> {
     matching_in(TAGS, tag)
 }
@@ -90,7 +92,10 @@ fn matching_in(available: &'static [&'static str], tag: &str) -> Option<&'static
     if let Some(same) = available.iter().find(|a| a.eq_ignore_ascii_case(tag)) {
         return Some(same);
     }
-    let wanted: LanguageIdentifier = tag.parse().ok()?;
+    let mut wanted: LanguageIdentifier = tag.parse().ok()?;
+    if matches!(wanted.language.as_str(), "no" | "nn") {
+        wanted.language = "nb".parse().ok()?;
+    }
     let same_language: Vec<(&'static str, LanguageIdentifier)> = available
         .iter()
         .filter_map(|a| Some((*a, a.parse::<LanguageIdentifier>().ok()?)))
@@ -100,6 +105,7 @@ fn matching_in(available: &'static [&'static str], tag: &str) -> Option<&'static
         .script
         .map(|s| s.as_str().to_owned())
         .or_else(|| likely_script(&wanted));
+    let region = likely_region(&wanted);
     let pick = match same_language.as_slice() {
         [] => None,
         [one] => Some(one),
@@ -107,8 +113,9 @@ fn matching_in(available: &'static [&'static str], tag: &str) -> Option<&'static
             .iter()
             .find(|(_, l)| script.is_some() && l.script.map(|s| s.as_str().to_owned()) == script)
             .or_else(|| {
-                many.iter()
-                    .find(|(_, l)| wanted.region.is_some() && l.region == wanted.region)
+                many.iter().find(|(_, l)| {
+                    region.is_some() && l.region.map(|r| r.as_str().to_owned()) == region
+                })
             })
             .or_else(|| many.first()),
     };
@@ -125,6 +132,20 @@ fn likely_script(l: &LanguageIdentifier) -> Option<String> {
         }
         .to_owned()
     })
+}
+
+/// The region whose form of a language suits a reader where BeeZip has it in more than one:
+/// Portuguese is written as Brazil writes it in Brazil, and as Portugal does elsewhere (Angola,
+/// Mozambique…). Plain `pt` gets Brazil's, which most readers write.
+fn likely_region(l: &LanguageIdentifier) -> Option<String> {
+    let region = l.region.as_ref().map(|r| r.as_str().to_owned());
+    if l.language.as_str() == "pt" {
+        return Some(match region.as_deref() {
+            None | Some("BR") => "BR".to_owned(),
+            Some(_) => "PT".to_owned(),
+        });
+    }
+    region
 }
 
 /// Which of each language's files a binary reads.
@@ -360,6 +381,29 @@ mod tests {
         assert_eq!(m("fr-FR"), None);
         assert_eq!(m("C"), None);
         assert_eq!(m(""), None);
+    }
+
+    /// docs/M21.md §3.2: Portuguese by region, Norwegian, and Serbian in either script.
+    #[test]
+    fn portuguese_norwegian_and_serbian() {
+        const MORE: &[&str] = &["en", "nb", "pt-BR", "pt-PT", "sr-Latn"];
+        let m = |t| matching_in(MORE, t);
+        assert_eq!(m("pt-BR"), Some("pt-BR"));
+        assert_eq!(m("pt"), Some("pt-BR"));
+        assert_eq!(m("pt_BR.UTF-8"), Some("pt-BR"));
+        assert_eq!(m("pt-PT"), Some("pt-PT"));
+        assert_eq!(m("pt_PT.UTF-8"), Some("pt-PT"));
+        assert_eq!(m("pt-AO"), Some("pt-PT"));
+        assert_eq!(m("pt-MZ"), Some("pt-PT"));
+        assert_eq!(m("nb-NO"), Some("nb"));
+        assert_eq!(m("no"), Some("nb"));
+        assert_eq!(m("nn-NO"), Some("nb"));
+        assert_eq!(m("no_NO.UTF-8"), Some("nb"));
+        assert_eq!(m("sr-Latn-RS"), Some("sr-Latn"));
+        assert_eq!(m("sr-Cyrl-RS"), Some("sr-Latn"));
+        assert_eq!(m("sr"), Some("sr-Latn"));
+        assert_eq!(m("sr_RS@latin"), Some("sr-Latn"));
+        assert_eq!(m("hr-HR"), None);
     }
 
     #[test]

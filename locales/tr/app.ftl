@@ -459,7 +459,8 @@ close-guard-quit = İptal et ve çık
 close-guard-close = İptal et ve kapat
 close-guard-keep-working = Çalışmaya devam et
 
-## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
+## Jobs' titles, in the jobs panel and job windows. { $name } is an archive's or a file's name in
+## job-reading, and a key's name in the other four (Settings' own keys).
 
 job-reading = { $name } okunuyor
 job-adding = { $name } ekleniyor
@@ -1231,6 +1232,7 @@ folders-no-projfs-unsupported = Windows'un Projected File System özelliği bura
 folders-no-projfs-failed-title = Projected File System kullanılamadı
 folders-no-projfs-failed = BeeZip bunun yerine { $name } arşivinin bir kopyasını klasöre ayıklayabilir.
 folders-copy-note = Kopya disk alanı kaplar ve Kapat onu kaldırır.
+# Fills { $archive } in folders-added-help-put when the archive's name isn't known.
 folders-the-archive = arşiv
 folders-move-title = { $name } klasöründeki dosyaları şuraya taşı
 folders-close-question = { $name } kapatılsın mı?

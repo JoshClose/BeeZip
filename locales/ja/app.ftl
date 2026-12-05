@@ -415,7 +415,8 @@ close-guard-quit = キャンセルして終了
 close-guard-close = キャンセルして閉じる
 close-guard-keep-working = 作業を続ける
 
-## Jobs' titles, in the jobs panel and job windows. { $name } is a file's or archive's name.
+## Jobs' titles, in the jobs panel and job windows. { $name } is an archive's or a file's name in
+## job-reading, and a key's name in the other four (Settings' own keys).
 
 job-reading = { $name } を読み取り中
 job-adding = { $name } を追加中
@@ -1086,6 +1087,7 @@ folders-no-projfs-unsupported = ここでは Projected File System を利用で�
 folders-no-projfs-failed-title = Projected File System を使用できませんでした
 folders-no-projfs-failed = 代わりに、BeeZip で { $name } のコピーをフォルダーに展開することもできます。
 folders-copy-note = コピーはディスク領域を使用し、「閉じる」で削除されます。
+# Fills { $archive } in folders-added-help-put when the archive's name isn't known.
 folders-the-archive = アーカイブ
 folders-move-title = { $name } のファイルの移動先
 folders-close-question = { $name } を閉じますか?

@@ -44,16 +44,40 @@ pub fn nsis(tag: &str) -> Option<Nsis> {
         "ru" => ("Russian", 1049, true),
         "uk" => ("Ukrainian", 1058, true),
         "tr" => ("Turkish", 1055, true),
+        // docs/M21.md: Tauri has text of its own in Bulgarian, Norwegian, Portuguese and
+        // Swedish; `packaging/windows/nsis/` gives the rest.
+        "bg" => ("Bulgarian", 1026, true),
+        "cs" => ("Czech", 1029, false),
+        "da" => ("Danish", 1030, false),
+        "el" => ("Greek", 1032, false),
+        "et" => ("Estonian", 1061, false),
+        "fi" => ("Finnish", 1035, false),
+        "hr" => ("Croatian", 1050, false),
+        "hu" => ("Hungarian", 1038, false),
+        "lt" => ("Lithuanian", 1063, false),
+        "lv" => ("Latvian", 1062, false),
+        "nb" => ("Norwegian", 1044, true),
+        "pt-PT" => ("Portuguese", 2070, true),
+        "ro" => ("Romanian", 1048, false),
+        "sk" => ("Slovak", 1051, false),
+        "sl" => ("Slovenian", 1060, false),
+        "sr-Latn" => ("SerbianLatin", 2074, false),
+        "sv" => ("Swedish", 1053, true),
+        "th" => ("Thai", 1054, false),
         _ => return None,
     };
     Some(Nsis { name, id, tauris })
 }
 
 /// A language as Linux names locales in desktop entries and shared-mime-info: `pt_BR`, `zh_CN`.
+/// Portugal's Portuguese is plain `pt`, which the other Portuguese-speaking countries' locales
+/// (`pt_AO`) fall back to as well, and Serbian in Latin script `sr@latin` (docs/M21.md §3.4).
 pub fn posix(tag: &str) -> String {
     match tag {
         "zh-Hans" => "zh_CN".into(),
         "zh-Hant" => "zh_TW".into(),
+        "pt-PT" => "pt".into(),
+        "sr-Latn" => "sr@latin".into(),
         _ => tag.replace('-', "_"),
     }
 }
@@ -89,6 +113,9 @@ mod tests {
         }
         assert_eq!(posix("pt-BR"), "pt_BR");
         assert_eq!(posix("zh-Hant"), "zh_TW");
+        assert_eq!(posix("pt-PT"), "pt");
+        assert_eq!(posix("sr-Latn"), "sr@latin");
+        assert_eq!(posix("nb"), "nb");
         assert_eq!(appx("en"), "en-us");
         assert_eq!(nsis_text("a \"$x\"\nb"), "a $\\\"$$x$\\\"$\\nb");
     }

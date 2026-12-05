@@ -89,7 +89,7 @@ preview-links = { $count ->
     [many] { $count } ссылок
    *[other] { $count } ссылки
 }
-# { $files } and { $folders } are preview-files and preview-folders.
+# { $files } and { $folders } are preview-files and preview-folders, which is only used here.
 preview-contents = { $files }, { $folders }
 preview-contents-links = { $contents }, { $links }
 preview-so-far = Пока прочитано: { $contents }

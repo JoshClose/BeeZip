@@ -75,7 +75,7 @@ preview-links = { $count ->
     [one] { $count } koppeling
    *[other] { $count } koppelingen
 }
-# { $files } and { $folders } are preview-files and preview-folders.
+# { $files } and { $folders } are preview-files and preview-folders, which is only used here.
 preview-contents = { $files } in { $folders }
 preview-contents-links = { $contents }, { $links }
 preview-so-far = { $contents } tot nu toe

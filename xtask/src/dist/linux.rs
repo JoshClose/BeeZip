@@ -567,7 +567,13 @@ mod tests {
         assert!(entry.contains("\nName=BeeZip\n"));
         assert!(entry.contains("\nComment=Open, extract and create archives\n"));
         assert!(entry.contains("\nGenericName=Archive Manager\n"));
-        assert!(!entry.contains('@'), "{entry}");
+        // Every placeholder filled in; `@` itself is fine (`GenericName[sr@latin]`).
+        for (_, placeholder, _) in TEXT {
+            assert!(!entry.contains(placeholder), "{entry}");
+        }
+        assert!(!entry.contains(MIME_TYPES), "{entry}");
+        assert!(entry.contains("\nGenericName[sr@latin]="), "{entry}");
+        assert!(entry.contains("\nGenericName[pt]="), "{entry}");
         assert!(desktop_entry("[Desktop Entry]\n", &types).is_err());
     }
 
@@ -605,7 +611,7 @@ mod tests {
                 .iter()
                 .all(|l| l.starts_with("    <comment xml:lang=\""))
         );
-        assert!(lines[1].contains("xml:lang=\"de\""), "{}", lines[1]);
+        assert!(lines[1].contains("xml:lang=\"bg\""), "{}", lines[1]);
         assert_eq!(
             lines[others + 1],
             "    <sub-class-of type=\"application/x-ace\"/>"
