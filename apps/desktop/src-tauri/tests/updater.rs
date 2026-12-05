@@ -34,21 +34,35 @@ fn mock_app() -> tauri::App<tauri::test::MockRuntime> {
         .unwrap()
 }
 
-/// A release manifest as latest.json carries it.
+/// This machine's `<os>-<arch>`, as tauri-plugin-updater 2.14.1 names it (`updater_os`,
+/// `updater_arch`) and as `xtask dist`'s keys in latest.json begin: `windows-x86_64`,
+/// `windows-aarch64`, `linux-x86_64`, `linux-aarch64`, `darwin-aarch64` (docs/M20.md §3.2). A
+/// test binary has no bundle type patched in, so the updater asks for this key alone, not
+/// `<os>-<arch>-<bundle type>`.
+fn platform() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        os => os,
+    };
+    // Rust's names for x86_64 and aarch64 are the updater's.
+    format!("{os}-{}", std::env::consts::ARCH)
+}
+
+/// A release manifest as latest.json carries it, for this machine.
 fn release(version: &str, signature: &str) -> serde_json::Value {
-    let platform = serde_json::json!({
+    let entry = serde_json::json!({
         "signature": signature,
         "url": "https://github.com/JoshClose/BeeZip/releases/download/v0.1.1/BeeZip_0.1.1_x64-setup.exe",
     });
-    serde_json::json!({
-        "version": version,
-        "platforms": {
-            "windows-x86_64-nsis": platform,
-            "windows-x86_64": platform,
-            "linux-x86_64": platform,
-            "darwin-aarch64": platform,
-        }
-    })
+    let mut platforms = serde_json::Map::new();
+    platforms.insert(platform(), entry);
+    serde_json::json!({ "version": version, "platforms": platforms })
+}
+
+/// The updater looks for the key BeeZip's releases name this machine by.
+#[test]
+fn the_updater_asks_for_this_machines_key() {
+    assert_eq!(tauri_plugin_updater::target(), Some(platform()));
 }
 
 #[test]
