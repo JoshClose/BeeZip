@@ -355,6 +355,67 @@ fn add_rename_remove_on_every_format() {
     }
 }
 
+/// Closing a folder an archive was open as, putting what changed in it into the archive
+/// (docs/M18.md §3.6): a changed file replaces its entry, new files and folders go in where
+/// they are, and the file renamed away comes out under its old name. One rewrite does it all.
+#[test]
+fn a_folders_changes_go_into_its_archive_on_every_format() {
+    for kind in KINDS {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        tree(
+            &src,
+            &[
+                ("top.txt", b"top"),
+                ("Docs/a.txt", b"alpha"),
+                ("Docs/b.txt", b"bravo"),
+                ("keep/k.txt", b"kilo"),
+            ],
+        );
+        let archive = dir.path().join(format!("a.{}", ext(kind)));
+        create(&archive, kind, &src);
+        // The folder, as the person left it: names as the folder showed them, any case.
+        let folder = dir.path().join("open");
+        tree(
+            &folder,
+            &[
+                ("docs/a.txt", b"alpha, saved"),
+                ("docs/new.txt", b"november"),
+                ("mine/sub/x.txt", b"x-ray"),
+                ("top (renamed).txt", b"top"),
+            ],
+        );
+        let put = EditOp::Put(beezip_core::PutOptions {
+            folder: folder.clone(),
+            items: [r"docs\a.txt", r"docs\new.txt", "mine", "top (renamed).txt"]
+                .map(PathBuf::from)
+                .to_vec(),
+            gone: ["top.txt", r"docs\never-there.txt"]
+                .map(PathBuf::from)
+                .to_vec(),
+        });
+        let r = edit(&archive, &put).unwrap();
+        assert_eq!(
+            (r.replaced, r.removed),
+            (1, 1),
+            "{kind:?}: a.txt replaced, top.txt out"
+        );
+        assert_eq!(
+            files(&archive),
+            map(&[
+                ("Docs/a.txt", b"alpha, saved"),
+                ("Docs/b.txt", b"bravo"),
+                ("Docs/new.txt", b"november"),
+                ("keep/k.txt", b"kilo"),
+                ("mine/sub/x.txt", b"x-ray"),
+                ("top (renamed).txt", b"top"),
+            ]),
+            "{kind:?}"
+        );
+        tests_clean(&archive, &mut SimpleCtx::new());
+    }
+}
+
 // ---- The model test (docs/M5.md §10): random trees and random scripts of edits. ----
 
 /// One step of a script. Indexes pick among the archive's entries when the step runs.

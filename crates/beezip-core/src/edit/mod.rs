@@ -7,9 +7,12 @@
 //! entries to another.
 
 pub mod generic;
+mod put;
 pub mod sign;
 pub mod swap;
 mod update;
+
+pub use put::PutOptions;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -273,6 +276,8 @@ pub enum EditOp {
         from: String,
         to: String,
     },
+    /// Puts what changed in a folder the archive was open as into it (docs/M18.md §3.6).
+    Put(PutOptions),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -501,16 +506,47 @@ fn free_name(path: &str, taken: &HashSet<String>) -> String {
 }
 
 fn plan_add(archive: &Path, entries: &[Entry], add: &AddOptions, cx: &mut dyn Ctx) -> Result<Plan> {
-    let name = shown(archive);
     let dir = normalize(&add.dir);
     if dir.split('/').any(|c| c == "..") {
         return Err(Error::invalid_args("`dir` can't contain `..`"));
     }
-    let planned = crate::ops::plan(&add.inputs, archive, &add.create)?;
-    let existing: HashMap<String, usize> = entries.iter().map(|e| (key(&e.path), e.id)).collect();
+    let mut planned = crate::ops::plan(&add.inputs, archive, &add.create)?;
+    for p in &mut planned {
+        p.entry.path = join(&dir, &p.entry.path);
+    }
+    place(
+        archive,
+        entries,
+        planned,
+        add.overwrite,
+        HashSet::new(),
+        Vec::new(),
+        cx,
+    )
+}
+
+/// Plans `planned`, each at its own path in the archive, among `entries` less those `removed`
+/// already (whose removal `changes` holds): an entry of the same path is replaced, kept or
+/// renamed as `overwrite` says.
+fn place(
+    archive: &Path,
+    entries: &[Entry],
+    planned: Vec<Planned>,
+    overwrite: OverwritePolicy,
+    mut removed: HashSet<usize>,
+    mut changes: Vec<Change>,
+    cx: &mut dyn Ctx,
+) -> Result<Plan> {
+    let name = shown(archive);
+    let existing: HashMap<String, usize> = entries
+        .iter()
+        .filter(|e| !removed.contains(&e.id))
+        .map(|e| (key(&e.path), e.id))
+        .collect();
     // Folders that exist only as the parents of entries.
     let implied: HashSet<String> = entries
         .iter()
+        .filter(|e| !removed.contains(&e.id))
         .flat_map(|e| {
             parents(&key(&e.path))
                 .map(str::to_owned)
@@ -519,13 +555,11 @@ fn plan_add(archive: &Path, entries: &[Entry], add: &AddOptions, cx: &mut dyn Ct
         .collect();
     let mut taken: HashSet<String> = existing.keys().cloned().collect();
     taken.extend(implied.iter().cloned());
-    let mut removed: HashSet<usize> = HashSet::new();
     let mut news = Vec::new();
-    let mut changes = Vec::new();
     let (mut replace_all, mut skip_all) = (false, false);
     for mut p in planned {
         cx.check()?;
-        let path = join(&dir, &p.entry.path);
+        let path = p.entry.path.clone();
         let k = key(&path);
         let from = Some(p.source.display().to_string());
         let is_dir = p.entry.kind == NewKind::Dir;
@@ -550,7 +584,6 @@ fn plan_add(archive: &Path, entries: &[Entry], add: &AddOptions, cx: &mut dyn Ct
                     format!("`{path}` is a folder in {name}"),
                 ));
             }
-            p.entry.path = path.clone();
             news.push(p);
             changes.push(Change {
                 action: Action::Add,
@@ -570,7 +603,7 @@ fn plan_add(archive: &Path, entries: &[Entry], add: &AddOptions, cx: &mut dyn Ct
                 format!("`{}` is {what} in {name}", old.path.trim_end_matches('/')),
             ));
         }
-        let choice = match add.overwrite {
+        let choice = match overwrite {
             OverwritePolicy::Always => OverwriteChoice::Replace,
             OverwritePolicy::Never => OverwriteChoice::Skip,
             OverwritePolicy::Rename => OverwriteChoice::Rename,
@@ -590,7 +623,6 @@ fn plan_add(archive: &Path, entries: &[Entry], add: &AddOptions, cx: &mut dyn Ct
         match choice {
             OverwriteChoice::Replace | OverwriteChoice::ReplaceAll => {
                 removed.insert(id);
-                p.entry.path = path.clone();
                 news.push(p);
                 changes.push(Change {
                     action: Action::Replace,
@@ -668,7 +700,29 @@ fn plan_remove(archive: &Path, entries: &[Entry], sel: &Selection) -> Result<Pla
             format!("nothing in {name} matches"),
         ));
     }
-    let orphans = orphaned_links(entries, &gone);
+    refuse_orphans(&name, entries, &gone)?;
+    let mut items = Vec::new();
+    let mut changes = Vec::new();
+    for e in entries {
+        if gone.contains(&e.id) {
+            changes.push(Change {
+                action: Action::Remove,
+                path: e.path.clone(),
+                from: None,
+            });
+        } else {
+            items.push(Item::Keep(Keep {
+                id: e.id,
+                path: e.path.clone(),
+            }));
+        }
+    }
+    Ok(Plan { items, changes })
+}
+
+/// Refuses taking `gone` out of `name` when hard links that would stay point to them.
+fn refuse_orphans(name: &str, entries: &[Entry], gone: &HashSet<usize>) -> Result<()> {
+    let orphans = orphaned_links(entries, gone);
     if !orphans.is_empty() {
         let mut by_target: Vec<(String, Vec<String>)> = Vec::new();
         for (t, l) in orphans {
@@ -690,23 +744,7 @@ fn plan_remove(archive: &Path, entries: &[Entry], sel: &Selection) -> Result<Pla
             ),
         ));
     }
-    let mut items = Vec::new();
-    let mut changes = Vec::new();
-    for e in entries {
-        if gone.contains(&e.id) {
-            changes.push(Change {
-                action: Action::Remove,
-                path: e.path.clone(),
-                from: None,
-            });
-        } else {
-            items.push(Item::Keep(Keep {
-                id: e.id,
-                path: e.path.clone(),
-            }));
-        }
-    }
-    Ok(Plan { items, changes })
+    Ok(())
 }
 
 /// Checks a rename's new path (docs/M5.md §7.3): not empty or absolute, no `..`.
@@ -840,6 +878,7 @@ pub fn edit(
         }
         EditOp::Remove(sel) => plan_remove(&target.path, &entries, sel)?,
         EditOp::Rename { from, to } => plan_rename(&target.path, &entries, from, to)?,
+        EditOp::Put(put) => put::plan_put(&target.path, &entries, put, cx)?,
     };
     let count = |a: Action| plan.changes.iter().filter(|c| c.action == a).count() as u64;
     let mut report = EditReport {
@@ -881,7 +920,7 @@ pub fn edit(
     let unencrypted = match op {
         EditOp::Add(a) => a.unencrypted,
         EditOp::Update(u) => u.unencrypted,
-        EditOp::Remove(_) | EditOp::Rename { .. } => false,
+        EditOp::Remove(_) | EditOp::Rename { .. } | EditOp::Put(_) => false,
     };
     let info = opened.reader.info(cx)?;
     let encrypted = info.encryption != Encryption::None;
