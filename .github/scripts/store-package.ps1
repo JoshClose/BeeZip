@@ -220,7 +220,14 @@ try {
     $back | Write-Host
     Write-Host "::warning::menu_dump doesn't list the package's verbs on a folder's background, so Close there is checked by hand"
   } else {
-    & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+    # The shell's builder can leave the package's verb out of the next menu too (exit 3: no
+    # such item), as it did on master's run 47566363413: ask again before calling it a failure.
+    foreach ($try in 1..5) {
+      & $dump --background --invoke 'Close' --wait 5000 $openFolder | Write-Host
+      if ($LASTEXITCODE -ne 3) { break }
+      Write-Host "no Close on the background this time (try $try of 5)"
+      Start-Sleep -Seconds 2
+    }
     if ($LASTEXITCODE) { Fail "menu_dump --background --invoke failed: exit $LASTEXITCODE" }
     $record = $null
     foreach ($i in 1..20) {
