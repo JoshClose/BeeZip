@@ -33,6 +33,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
+use crate::locales;
+
 use super::{
     Os, Updatable, build_cli, check, pnpm, profile, slashes, template, updater, write_latest_json,
     write_overlay,
@@ -55,20 +57,48 @@ const GLOBS: &[&str] = &[
 /// description, and the type it's a kind of. `file --mime-type` names Snappy's framed format so
 /// (libmagic knows no Brotli: it has no signature); `x-cba` follows shared-mime-info's `x-cb7`;
 /// `x-bhive` is BeeZip's own format (docs/bhive.md), which has no registered type.
-const NEW_TYPES: &[(&str, &str, Option<&str>)] = &[
-    ("application/x-bhive", "BeeZip archive", None),
-    ("application/x-brotli", "Brotli compressed file", None),
+const NEW_TYPES: &[(&str, Comment, Option<&str>)] = &[
+    ("application/x-bhive", Comment::Type("type-bhive"), None),
+    ("application/x-brotli", Comment::Compressed("Brotli"), None),
     (
         "application/x-cba",
-        "Comic book archive (ACE container)",
+        Comment::Setup("setup-type-cba"),
         Some("application/x-ace"),
     ),
     (
         "application/x-snappy-framed",
-        "Snappy compressed file",
+        Comment::Compressed("Snappy"),
         None,
     ),
 ];
+
+/// A new type's description: a file type's name in `shell.ftl`, which the app uses too, a
+/// compressed file's, or one only Linux needs, in `setup.ftl`.
+enum Comment {
+    Type(&'static str),
+    Compressed(&'static str),
+    Setup(&'static str),
+}
+
+impl Comment {
+    fn text(&self, tag: &str) -> String {
+        let shell = || beezip_i18n::shared(tag, beezip_i18n::Domain::Shell);
+        match self {
+            Self::Type(id) => shell().get(id),
+            Self::Compressed(codec) => {
+                shell().format("type-compressed", &[("codec", (*codec).into())])
+            }
+            Self::Setup(id) => locales::setup(tag).get(id),
+        }
+    }
+}
+
+/// Text in XML.
+fn xml_text(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
 
 /// Types the desktop entry claims besides the associations': tarballs known only by a double
 /// extension (`*.tar.lz`, `*.tar.lz4`), which have no shorthand of their own to associate.
@@ -101,10 +131,17 @@ fn older_name(mime: &str) -> Option<&'static str> {
         .map(|(_, old)| *old)
 }
 
-/// The desktop entry's template, with `@MIME_TYPES@` for the list xtask fills in. Tauri fills in
-/// the rest (`{{exec}}`, `{{icon}}`).
+/// The desktop entry's template, with `@MIME_TYPES@` for the list xtask fills in, and the text
+/// it fills in from `setup.ftl` in each language (docs/M19.md §4). Tauri fills in the rest
+/// (`{{exec}}`, `{{icon}}`).
 const DESKTOP: &str = "packaging/linux/beezip.desktop";
 const MIME_TYPES: &str = "@MIME_TYPES@";
+/// Each translated key's placeholder, and its phrase in `setup.ftl`.
+const TEXT: [(&str, &str, &str); 3] = [
+    ("GenericName", "@GENERIC_NAME@", "setup-generic-name"),
+    ("Comment", "@COMMENT@", "setup-description"),
+    ("Keywords", "@KEYWORDS@", "setup-keywords"),
+];
 
 /// The package's name, and its folder under `/usr/share/doc`.
 const PACKAGE: &str = "beezip";
@@ -155,12 +192,32 @@ fn mime_types(associations: &[Value]) -> Vec<String> {
     types.into_iter().map(str::to_owned).collect()
 }
 
-/// The desktop entry's template with the MIME types filled in.
+/// The desktop entry's template with the MIME types filled in, and its text in English, with a
+/// `Key[ll_CC]=` line after it for each other language.
 fn desktop_entry(template: &str, types: &[String]) -> anyhow::Result<String> {
     if !template.contains(MIME_TYPES) {
         bail!("{DESKTOP} has no {MIME_TYPES} for the MIME types");
     }
-    Ok(template.replace(MIME_TYPES, &format!("{};", types.join(";"))))
+    let mut text = template.replace(MIME_TYPES, &format!("{};", types.join(";")));
+    for (key, placeholder, id) in TEXT {
+        let line = format!("{key}={placeholder}\n");
+        if !text.contains(&line) {
+            bail!("{DESKTOP} has no `{}`", line.trim_end());
+        }
+        let mut lines = format!("{key}={}\n", locales::setup(beezip_i18n::ENGLISH).get(id));
+        for tag in locales::languages()
+            .iter()
+            .filter(|t| **t != beezip_i18n::ENGLISH)
+        {
+            lines.push_str(&format!(
+                "{key}[{}]={}\n",
+                locales::posix(tag),
+                locales::setup(tag).get(id)
+            ));
+        }
+        text = text.replace(&line, &lines);
+    }
+    Ok(text)
 }
 
 /// `beezip.xml`, shared-mime-info's format: the globs of [`GLOBS`], on their types, and
@@ -184,7 +241,17 @@ fn mime_package() -> anyhow::Result<String> {
     for (mime, exts) in by_type {
         xml.push_str(&format!("  <mime-type type=\"{mime}\">\n"));
         if let Some((_, comment, parent)) = NEW_TYPES.iter().find(|(t, ..)| *t == mime) {
-            xml.push_str(&format!("    <comment>{comment}</comment>\n"));
+            for tag in locales::languages() {
+                let lang = if *tag == beezip_i18n::ENGLISH {
+                    String::new()
+                } else {
+                    format!(" xml:lang=\"{}\"", locales::posix(tag))
+                };
+                xml.push_str(&format!(
+                    "    <comment{lang}>{}</comment>\n",
+                    xml_text(&comment.text(tag))
+                ));
+            }
             if let Some(parent) = parent {
                 xml.push_str(&format!("    <sub-class-of type=\"{parent}\"/>\n"));
             }
@@ -456,6 +523,9 @@ mod tests {
         let exec = entry.lines().find(|l| l.starts_with("Exec=")).unwrap();
         assert!(exec.ends_with(" %F"), "{exec}: files must reach BeeZip");
         assert!(entry.contains("\nName=BeeZip\n"));
+        assert!(entry.contains("\nComment=Open, extract and create archives\n"));
+        assert!(entry.contains("\nGenericName=Archive Manager\n"));
+        assert!(!entry.contains('@'), "{entry}");
         assert!(desktop_entry("[Desktop Entry]\n", &types).is_err());
     }
 
@@ -470,6 +540,8 @@ mod tests {
         }
         assert_eq!(xml.matches("<glob ").count(), GLOBS.len());
         assert_eq!(xml.matches("<comment>").count(), NEW_TYPES.len());
+        assert!(xml.contains("<comment>BeeZip archive</comment>"));
+        assert!(xml.contains("<comment>Snappy compressed file</comment>"));
         assert!(xml.contains(
             "  <mime-type type=\"application/vnd.squashfs\">\n    \
              <glob pattern=\"*.sqfs\"/>\n    <glob pattern=\"*.squashfs\"/>\n  </mime-type>\n"

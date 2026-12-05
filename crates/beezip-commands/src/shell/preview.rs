@@ -291,7 +291,7 @@ fn remove_type(hive: &Hive, ext: &str) -> Result<(), CmdError> {
 
 /// Tells Explorer that file types changed, so the preview pane looks their handlers up again.
 #[allow(unsafe_code)]
-fn notify(hive: &Hive) {
+pub(crate) fn notify(hive: &Hive) {
     use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 
     if !hive.is_real() {

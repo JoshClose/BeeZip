@@ -59,7 +59,9 @@ fn store() -> bool {
 }
 
 /// Why the Store copy never looks for updates.
-pub const STORE_UPDATES: &str = "The Microsoft Store keeps this copy of BeeZip up to date.";
+fn store_updates(app: &AppHandle) -> String {
+    crate::words(app).get("update-store")
+}
 
 /// The update found, until it's installed.
 #[derive(Default)]
@@ -180,12 +182,12 @@ pub async fn cmd_update_check(
     let version = app.package_info().version.to_string();
     if store() {
         return Ok(Checked::Off {
-            reason: STORE_UPDATES.into(),
+            reason: store_updates(&app),
         });
     }
     if !has_key(&app) {
         return Ok(Checked::Off {
-            reason: "This build of BeeZip doesn't look for updates.".into(),
+            reason: crate::words(&app).get("update-not-built"),
         });
     }
     let enabled = app
@@ -196,7 +198,7 @@ pub async fn cmd_update_check(
         .map_or(true, |c| c.updates.check);
     if !force && !enabled {
         return Ok(Checked::Off {
-            reason: "Looking for updates is off in Settings.".into(),
+            reason: crate::words(&app).get("update-off"),
         });
     }
     let portable = portable();
@@ -242,17 +244,13 @@ pub async fn cmd_update_install(
     on_progress: Channel<Progress>,
 ) -> Result<(), String> {
     if store() {
-        return Err(STORE_UPDATES.into());
+        return Err(store_updates(&app));
     }
     if portable() {
-        return Err(
-            "A portable copy of BeeZip doesn't install updates: download the new version from \
-             the banner."
-                .into(),
-        );
+        return Err(crate::words(&app).get("update-portable"));
     }
     let Some(update) = updates.0.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
-        return Err("There's no update to install: check for updates first.".into());
+        return Err(crate::words(&app).get("update-none"));
     };
     let mut done = 0u64;
     let bytes = update
@@ -264,12 +262,7 @@ pub async fn cmd_update_install(
             || {},
         )
         .await
-        .map_err(|e| {
-            format!(
-                "The update to {} couldn't be downloaded: {e}",
-                update.version
-            )
-        })?;
+        .map_err(|e| failed(&app, "update-download-failed", &update.version, &e))?;
     // Jobs the user started run to the end. `on_before_exit` cancels any that start after this.
     let waiting = app.clone();
     let progress = on_progress.clone();
@@ -287,12 +280,17 @@ pub async fn cmd_update_install(
     .map_err(|e| e.to_string())?;
     let _ = on_progress.send(Progress::Installing);
     // The updater that found it gave it `on_before_exit`.
-    update.install(bytes).map_err(|e| {
-        format!(
-            "The update to {} couldn't be installed: {e}",
-            update.version
-        )
-    })
+    update
+        .install(bytes)
+        .map_err(|e| failed(&app, "update-install-failed", &update.version, &e))
+}
+
+/// An update that failed: `id`'s sentence, with the version and the updater's own message.
+fn failed(app: &AppHandle, id: &str, version: &str, e: &impl std::fmt::Display) -> String {
+    crate::words(app).format(
+        id,
+        &[("version", version.into()), ("error", e.to_string().into())],
+    )
 }
 
 #[cfg(test)]

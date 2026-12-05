@@ -12,6 +12,7 @@
 //! | `Cascade` | REG_DWORD | classic menu only |
 //! | `Preview` | REG_DWORD | the preview pane: 1 on, 0 off, absent on |
 //! | `PreviewDll` | REG_SZ | the preview's registered DLL |
+//! | `Language` | REG_SZ | `[desktop] language`: `system` or a tag (docs/M19.md §4) |
 //! | `Log` | REG_DWORD | the DLL's debug log; set by hand, never written here |
 //!
 //! The preview's DLL heeds `Preview` only for the Store package's class: for the installer's,
@@ -37,6 +38,8 @@ pub struct Mirror {
     /// `[shell] preview`.
     pub preview: bool,
     pub preview_dll: Option<PathBuf>,
+    /// `[desktop] language`; absent means `system`.
+    pub language: Option<String>,
     pub log: bool,
 }
 
@@ -61,11 +64,12 @@ pub fn read(hive: &Hive) -> Option<Mirror> {
         cascade: key.get_u32("Cascade").ok() != Some(0),
         preview: key.get_u32("Preview").ok() != Some(0),
         preview_dll: path("PreviewDll"),
+        language: key.get_string("Language").ok().filter(|s| !s.is_empty()),
         log: key.get_u32("Log").is_ok_and(|v| v != 0),
     })
 }
 
-/// Writes every value but `Log`, which stays as it was.
+/// Writes every value but `Language` ([`set_language`]) and `Log`, which stay as they were.
 pub fn write(hive: &Hive, m: &Mirror) -> Result<(), CmdError> {
     let err = |e: windows_result::Error| reg_error("writing BeeZip's menu settings", &e);
     let key = CURRENT_USER.create(hive.key(KEY)).map_err(err)?;
@@ -97,6 +101,14 @@ pub fn set_shell(
     Ok(())
 }
 
+/// Sets `Language`: the menu's language from its next right-click, and the preview's from the
+/// next file it shows.
+pub fn set_language(hive: &Hive, language: &str) -> Result<(), CmdError> {
+    let err = |e: windows_result::Error| reg_error("writing BeeZip's menu settings", &e);
+    let key = CURRENT_USER.create(hive.key(KEY)).map_err(err)?;
+    key.set_string("Language", language).map_err(err)
+}
+
 /// Removes the key, and `HKCU\Software\BeeZip` when nothing else is in it.
 pub fn remove(hive: &Hive) -> Result<bool, CmdError> {
     let removed = super::classic::remove_tree(&hive.key(KEY))?;
@@ -120,6 +132,7 @@ mod tests {
             cascade: false,
             preview: false,
             preview_dll: Some(r"C:\BeeZip\beezip_preview_1.0.0.dll".into()),
+            language: None,
             log: false,
         };
         write(&hive, &m).unwrap();
@@ -129,7 +142,16 @@ mod tests {
             .set_u32("Log", 1)
             .unwrap();
         write(&hive, &m).unwrap();
-        assert_eq!(read(&hive), Some(Mirror { log: true, ..m }));
+        assert_eq!(
+            read(&hive),
+            Some(Mirror {
+                log: true,
+                ..m.clone()
+            })
+        );
+        set_language(&hive, "de").unwrap();
+        write(&hive, &m).unwrap();
+        assert_eq!(read(&hive).unwrap().language.as_deref(), Some("de"));
 
         set_shell(&hive, &[], true, true).unwrap();
         let after = read(&hive).unwrap();

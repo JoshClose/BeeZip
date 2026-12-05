@@ -9,6 +9,16 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ## 1.0.0
 
+### Languages
+
+- **BeeZip in your language.** The app, its job windows, Explorer's menu and the preview pane
+  follow the system's display language, and Settings → Appearance → Language chooses another,
+  at once. The command line, the MCP server and the website stay in English.
+- **Explorer's Type column names BeeZip's file types in that language** ("ZIP archive"), and
+  the installer and the packages name them in the system's.
+- **Translated by Claude (AI).** Corrections are welcome: CONTRIBUTING.md says how, and a
+  phrase a translation lacks shows in English.
+
 ### Updating an archive
 
 - **`beezip update` brings an archive up to date with folders on disk.** New files go in,

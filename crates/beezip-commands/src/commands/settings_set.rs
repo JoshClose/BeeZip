@@ -105,6 +105,15 @@ impl Command for SettingsSet {
                 e.message
             ));
         }
+        if changed.iter().any(|k| k == "desktop.language")
+            && let Err(e) =
+                crate::shell::follow_language(cx.shell_hive(), &current.settings.desktop.language)
+        {
+            current.warnings.push(format!(
+                "Explorer's menu didn't take the change: {}",
+                e.message
+            ));
+        }
         Ok(SettingsSetOutput { current, changed })
     }
 

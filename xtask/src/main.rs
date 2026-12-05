@@ -8,6 +8,7 @@ mod filetypes;
 mod fixtures;
 mod i18n;
 mod icons;
+mod locales;
 mod notices;
 mod release;
 mod shell;

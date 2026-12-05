@@ -18,6 +18,7 @@ use serde_json::Value;
 use crate::dist::{Os, associations};
 use crate::filetypes::{ICO_SIZES, STORE_DIR};
 use crate::icons::{STORE_ASSETS, STORE_ASSETS_DIR};
+use crate::locales;
 use crate::sparse::{package_version, run, sdk_tool};
 
 /// The manifest's template.
@@ -47,19 +48,14 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
     let preview = bare(clsid::STORE_PREVIEW);
     let mut out = Vec::new();
     for a in associations {
-        let description = a["description"].as_str().unwrap_or("Archive");
         for ext in a["ext"].as_array().into_iter().flatten() {
             let ext = ext
                 .as_str()
                 .context("an association's extension isn't a string")?
                 .to_ascii_lowercase();
-            let mut name: String = ext
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-                .collect();
-            if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                name.insert(0, 'x');
-            }
+            let name = association_name(&ext);
+            // Its name in each language is in resources.pri (`resw`).
+            let description = format!("ms-resource:{}", type_resource(&ext));
             out.push(format!(
                 "        <uap:Extension Category=\"windows.fileTypeAssociation\">\n\
                  \x20         <uap:FileTypeAssociation Name=\"{name}\">\n\
@@ -69,7 +65,7 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
                  \x20           <desktop2:DesktopPreviewHandler Clsid=\"{preview}\" />\n\
                  \x20         </uap:FileTypeAssociation>\n\
                  \x20       </uap:Extension>",
-                xml_text(description),
+                xml_text(&description),
                 xml_text(&ext),
                 xml_text(&ext),
             ));
@@ -79,6 +75,64 @@ fn associations_xml(associations: &[Value]) -> anyhow::Result<String> {
         bail!("no file associations for the Store package");
     }
     Ok(out.join("\n"))
+}
+
+/// A file type's name in the manifest: lowercase letters, digits and `-`, starting with a letter.
+fn association_name(ext: &str) -> String {
+    let mut name: String = ext
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        name.insert(0, 'x');
+    }
+    name
+}
+
+/// The string resource with a file type's name: `Type_x7z`.
+fn type_resource(ext: &str) -> String {
+    format!("Type_{}", association_name(ext).replace('-', "_"))
+}
+
+/// The `<Resource>` of each language the package has (docs/M19.md §4).
+fn resources_xml() -> String {
+    locales::languages()
+        .iter()
+        .map(|tag| format!("    <Resource Language=\"{}\" />", locales::appx(tag)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `Strings/<language>/Resources.resw` for each language, under `indexed`: the description,
+/// and each file type's name, which the manifest names by `ms-resource:`.
+fn write_strings(indexed: &Path) -> anyhow::Result<()> {
+    for tag in locales::languages() {
+        let mut entries = vec![(
+            "Description".to_owned(),
+            locales::setup(tag).get("setup-description"),
+        )];
+        for a in crate::dist::descriptions_in(Os::Windows, tag)? {
+            entries.push((type_resource(&a.ext), a.description));
+        }
+        let dir = indexed.join("Strings").join(locales::appx(tag));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("Resources.resw"), resw(&entries))?;
+    }
+    Ok(())
+}
+
+/// A `.resw` file of strings.
+fn resw(entries: &[(String, String)]) -> String {
+    let mut text = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n");
+    for (name, value) in entries {
+        text.push_str(&format!(
+            "  <data name=\"{}\" xml:space=\"preserve\"><value>{}</value></data>\n",
+            xml_text(name),
+            xml_text(value)
+        ));
+    }
+    text.push_str("</root>\n");
+    text
 }
 
 /// A class as a manifest writes it: `E6ACE5B2-5C8B-4F4B-AB86-8A29BE5AAB16`, without braces.
@@ -117,6 +171,7 @@ pub fn manifest(
         .replace("{{CLOSE_CLSID}}", &bare(clsid::STORE_CLOSE))
         .replace("{{PREVIEW_DLL}}", &crate::dist::preview_dll_name(version))
         .replace("{{PREVIEW_CLSID}}", &bare(clsid::STORE_PREVIEW))
+        .replace("{{RESOURCES}}", &resources_xml())
         .replace("{{ASSOCIATIONS}}", &associations_xml(associations)?);
     if let Some(at) = text.find("{{") {
         bail!("{} has an unknown placeholder at byte {at}", path.display());
@@ -188,6 +243,7 @@ pub fn layout(
             }
         }
     }
+    write_strings(&indexed)?;
     let manifest_path = layout.join("AppxManifest.xml");
     std::fs::write(
         &manifest_path,
@@ -357,6 +413,12 @@ mod tests {
             "nothing filled into the comment"
         );
         assert!(!text.contains("{{"));
+        // Its languages, and its text from resources.pri (docs/M19.md §4).
+        assert!(
+            text.contains("<Resources>\n    <Resource Language=\"en-us\" />"),
+            "{text}"
+        );
+        assert!(text.contains(r#"Description="ms-resource:Description""#));
     }
 
     #[test]
@@ -366,10 +428,15 @@ mod tests {
         assert!(xml.contains(r#"Name="x001""#));
         assert!(xml.contains(r#"Name="tar""#));
         assert!(xml.contains("<uap:FileType>.001</uap:FileType>"));
-        assert!(xml.contains("Tar &amp; such &lt;archive&gt;"));
+        // Each type's name is in resources.pri, in each language (docs/M19.md §4).
+        let strings = resw(&[("Type_tar".into(), "Tar & such <archive>".into())]);
+        assert!(strings.contains(
+            r#"<data name="Type_tar" xml:space="preserve"><value>Tar &amp; such &lt;archive&gt;</value></data>"#
+        ), "{strings}");
+        assert_eq!(type_resource("tar.gz"), "Type_tar_gz");
         // Each type's own icon, between its name and its extension, as the schema orders them.
         assert!(xml.contains(
-            "<uap:DisplayName>7z archive</uap:DisplayName>\n            <uap:Logo>Assets\\FileTypes\\7z.png</uap:Logo>\n            <uap:SupportedFileTypes>"
+            "<uap:DisplayName>ms-resource:Type_x7z</uap:DisplayName>\n            <uap:Logo>Assets\\FileTypes\\7z.png</uap:Logo>\n            <uap:SupportedFileTypes>"
         ), "{xml}");
         assert!(xml.contains(
             "<uap:FileType>.7z</uap:FileType></uap:SupportedFileTypes>\n            <desktop2:DesktopPreviewHandler Clsid=\"DED06BAC-2919-4546-AE1B-722A500EEE44\" />\n          </uap:FileTypeAssociation>"

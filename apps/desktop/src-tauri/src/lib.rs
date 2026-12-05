@@ -154,18 +154,30 @@ fn tauri_theme(theme: Theme) -> Option<tauri::Theme> {
     }
 }
 
+/// The text the app's Rust side shows itself, in the language the settings choose now
+/// (docs/M19.md §4): `locales/<tag>/app.ftl`, as the page reads it.
+pub(crate) fn words(app: &tauri::AppHandle) -> Arc<beezip_i18n::Strings> {
+    let config = app.state::<Engine>().config();
+    let setting = match config.as_ref() {
+        Ok(c) => c.desktop.language.as_str(),
+        Err(_) => beezip_i18n::SYSTEM,
+    };
+    beezip_i18n::shared(beezip_i18n::resolve(setting), beezip_i18n::Domain::App)
+}
+
 /// Asks whether a password slot may use `need` MiB of this machine's `total`, in a message box
 /// on BeeZip's window in front, or the main one. It waits on the job's thread; no by default.
 fn ask_memory(app: &tauri::AppHandle, need: u64, total: u64) -> bool {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let words = words(app);
     let mut dialog = app
         .dialog()
-        .message(prompts::memory_question(need, total))
+        .message(prompts::memory_question(&words, need, total))
         .title("BeeZip")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Use it".to_string(),
-            "Don't open it".to_string(),
+            words.get("memory-use"),
+            words.get("memory-dont"),
         ));
     let windows = app.webview_windows();
     let front = windows

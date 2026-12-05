@@ -18,8 +18,8 @@ Each language is a folder in [`locales/`](locales), named by its language tag (`
 | File | What it holds |
 |---|---|
 | `app.ftl` | The app's windows: the main window, its dialogs and Settings, and the job windows Explorer's menu opens. |
-| `shell.ftl` | Explorer's menu and the preview pane. |
-| `setup.ftl` | The installer, and the names Windows, macOS and Linux show for BeeZip and its file types. |
+| `shell.ftl` | Explorer's menu, the preview pane, and the names of file types ("ZIP archive"), which Explorer's Type column and the packages show too. |
+| `setup.ftl` | What Windows, macOS and Linux show of BeeZip outside its windows: its description in Windows' Settings and the Microsoft Store package, and Linux's app menus. |
 
 Find the phrase, change the text after its `=`, and open a pull request. On GitHub you can do
 all of it in the browser: open the file, click the pencil, and propose the change.
@@ -58,6 +58,12 @@ Copy `locales/en/` to a folder named by your language's tag, add the language to
 ("Deutsch", "日本語"), and translate each phrase. Right-to-left languages need the layout
 mirrored too, which BeeZip doesn't do yet.
 
+The installer's own pages (its buttons, and the questions it asks before replacing an older
+version) are NSIS's and Tauri's, which have their own translations. `xtask/src/locales.rs` names
+the new language for NSIS. Where Tauri has no text in it (Polish, for one),
+`packaging/windows/nsis/<Language>.nsh` gives Tauri's `LangString`s in it, and `cargo xtask
+dist` says so when it's missing.
+
 ### Checks
 
 `cargo xtask i18n --check` runs on every pull request. It fails when a file doesn't parse, when
@@ -70,6 +76,8 @@ English (`locales/en/`) is the source. A pull request that adds or changes text 
 translates it into every language too, so no language falls behind. When a phrase's meaning
 changes, give it a new id: an old translation must not keep an old meaning under the same id.
 The app asks for a phrase with `t("id", { values })`, or `useT()` in a component, which shows
-the change at once when the language does. Debug builds offer a pseudo-language in Settings
+the change at once when the language does. Rust asks with `beezip_i18n::Strings`
+(`words.get("id")`, `words.format("id", &[("name", value.into())])`); the check finds an id it
+names that English doesn't have. Debug builds offer a pseudo-language in Settings
 (English accented, longer and bracketed) that shows any text left in English, and any that
 gets cut off.

@@ -32,21 +32,25 @@ pub struct GuiInteractor {
     memory: OnceLock<MemoryQuestion>,
 }
 
-/// What the memory question says (docs/M14.md §5), in GiB to one decimal.
-pub fn memory_question(need_mib: u64, total_mib: u64) -> String {
+/// What the memory question says (docs/M14.md §5), in GiB to one decimal, in `words`' language.
+pub fn memory_question(words: &beezip_i18n::Strings, need_mib: u64, total_mib: u64) -> String {
     let gib = |mib: u64| {
         let tenths = (mib * 10 + 512) / 1024;
-        if tenths.is_multiple_of(10) {
-            format!("{} GiB", tenths / 10)
-        } else {
-            format!("{}.{} GiB", tenths / 10, tenths % 10)
-        }
+        words.number(
+            tenths as f64 / 10.0,
+            usize::from(!tenths.is_multiple_of(10)),
+        )
     };
     format!(
-        "Opening this archive with its password needs {} of memory, more than half of this \
-         computer's {}. Other programs may slow down until it's done.\n\nUse that much memory?",
-        gib(need_mib),
-        gib(total_mib)
+        "{}\n\n{}",
+        words.format(
+            "memory-question",
+            &[
+                ("need", gib(need_mib).into()),
+                ("total", gib(total_mib).into())
+            ]
+        ),
+        words.get("memory-question-ask")
     )
 }
 
@@ -290,6 +294,8 @@ mod tests {
 
     #[test]
     fn the_memory_question_says_how_much_in_gib() {
+        let words = beezip_i18n::Strings::new(beezip_i18n::ENGLISH, beezip_i18n::Domain::App);
+        let memory_question = |need, total| memory_question(&words, need, total);
         let q = memory_question(4096, 7782);
         assert!(q.starts_with("Opening this archive with its password needs 4 GiB of memory, more than half of this computer's 7.6 GiB."), "{q}");
         assert!(q.ends_with("\n\nUse that much memory?"));

@@ -43,7 +43,7 @@
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Resources>
-    <Resource Language="en-us" />
+{{RESOURCES}}
   </Resources>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
@@ -53,7 +53,7 @@
   </Capabilities>
   <Applications>
     <Application Id="BeeZip" Executable="BeeZip.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="BeeZip" Description="Open, extract and create archives"
+      <uap:VisualElements DisplayName="BeeZip" Description="ms-resource:Description"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
 {{ASSOCIATIONS}}

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=BeeZip
-GenericName=Archive Manager
-Comment=Open, extract and create archives
-Keywords=archive;zip;7z;rar;tar;extract;compress;
+GenericName=@GENERIC_NAME@
+Comment=@COMMENT@
+Keywords=@KEYWORDS@
 Exec={{exec}} %F
 Icon={{icon}}
 Terminal=false

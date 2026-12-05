@@ -143,7 +143,7 @@ struct View {
     icon: Option<HICON>,
     name: String,
     type_line: String,
-    rows: Vec<(&'static str, String)>,
+    rows: Vec<(String, String)>,
     notes: Vec<String>,
     tree: Option<Tree>,
     job: Option<Arc<Job>>,
@@ -675,13 +675,13 @@ impl Pane {
         let ex = (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize;
         send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, ex as usize, ex);
         for (i, (title, fmt)) in [
-            (strings::COLUMN_NAME, LVCFMT_LEFT),
-            (strings::COLUMN_SIZE, LVCFMT_RIGHT),
+            (strings::column_name(), LVCFMT_LEFT),
+            (strings::column_size(), LVCFMT_RIGHT),
         ]
         .into_iter()
         .enumerate()
         {
-            let mut title = wide(title);
+            let mut title = wide(&title);
             title.push(0);
             let column = LVCOLUMNW {
                 mask: LVCF_FMT | LVCF_TEXT | LVCF_SUBITEM | LVCF_WIDTH,
@@ -926,7 +926,7 @@ impl Pane {
         }
         let mut v = self.v.borrow_mut();
         if v.loading && v.notes.is_empty() {
-            v.notes.push(strings::READING.to_owned());
+            v.notes.push(strings::reading());
             drop(v);
             self.layout();
         }

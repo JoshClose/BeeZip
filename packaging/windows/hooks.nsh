@@ -2,7 +2,8 @@
 ; holds beezip.exe, on the user's PATH and add BeeZip to Explorer's menu and its preview pane
 ; (docs/M16.md §4.1), register BeeZip for Windows' Default apps, and on uninstall take them away
 ; again. `cargo xtask dist` defines BEEZIP_SHELL_DLL and BEEZIP_PREVIEW_DLL, this version's menu
-; and preview DLLs, and BEEZIP_REGISTERED_APP and BEEZIP_CAPABILITIES.
+; and preview DLLs, and BEEZIP_REGISTERED_APP and BEEZIP_CAPABILITIES, and BEEZIP_DESCRIPTION in
+; each of the installer's languages, from locales/<tag>/setup.ftl (docs/M19.md §4).
 ;
 ; PowerShell edits PATH rather than NSIS, whose strings hold 1 024 characters in its default
 ; build: a longer PATH would be cut. The script reads the value unexpanded (so %USERPROFILE%
@@ -33,7 +34,7 @@
   ; current user's. The file types are written anew, so an upgrade's list replaces the last one.
   ; `cargo xtask dist` defines the name and the key, from beezip_commands::associations.
   WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationName" "BeeZip"
-  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationDescription" "Open, extract and create archives"
+  WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationDescription" "$(BEEZIP_DESCRIPTION)"
   WriteRegStr HKCU "${BEEZIP_CAPABILITIES}" "ApplicationIcon" `"$INSTDIR\BeeZip.exe",0`
   DeleteRegKey HKCU "${BEEZIP_CAPABILITIES}\FileAssociations"
   !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_CAPABILITY

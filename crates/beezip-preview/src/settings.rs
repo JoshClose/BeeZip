@@ -2,9 +2,14 @@
 //! `HKCU\Software\BeeZip\Shell` that `shell install` and `settings.set` write. 1 or absent is on,
 //! 0 is off. Only the Store class honours it: the package's declaration can't be taken back, so
 //! "off" there is a line in the pane. For the installer's class, "off" means its keys are gone.
+//!
+//! And the pane's language (docs/M19.md §4): `Language`, `[desktop] language` as the settings
+//! have it, `system` or a tag.
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+};
 use windows_core::{HSTRING, w};
 
 /// The key under `HKEY_CURRENT_USER`, the menu's (crates/beezip-shell/src/settings.rs).
@@ -41,4 +46,32 @@ pub fn preview_on() -> bool {
         )
     };
     rc != ERROR_SUCCESS || value != 0
+}
+
+/// The language to show: `Language` resolved as the app resolves it, the system's display
+/// language when it is absent or `system`. One `RegGetValueW`, at `Initialize`.
+pub fn language() -> &'static str {
+    let key = HSTRING::from(key_path());
+    let mut buf = [0u16; 64];
+    let mut size = size_of_val(&buf) as u32;
+    // SAFETY: `buf` is writable for `size` bytes, as the call is told; RRF_RT_REG_SZ lets only a
+    // string be written, NUL-terminated within that size.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &key,
+            w!("Language"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    let setting = if rc == ERROR_SUCCESS {
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..end])
+    } else {
+        beezip_i18n::SYSTEM.to_owned()
+    };
+    beezip_i18n::resolve(&setting)
 }

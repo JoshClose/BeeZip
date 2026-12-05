@@ -218,6 +218,24 @@ pub fn follow(_: &Hive, _: &crate::config::ShellConfig) -> Result<Vec<String>, C
     Ok(Vec::new())
 }
 
+/// After `shell.install`, or `settings.set` changed `[desktop] language` (docs/M19.md §4): the
+/// mirror's `Language`, which the menu's and the preview's DLLs resolve as the app does, when the
+/// menu is installed or in the Store copy, whose package always has its menu; and Explorer's
+/// Type column for the installer's file types, in the language that resolves to now.
+#[cfg(windows)]
+pub fn follow_language(hive: &Hive, language: &str) -> Result<(), CmdError> {
+    if store::running() || mirror::read(hive).is_some() {
+        mirror::set_language(hive, language)?;
+    }
+    crate::associations::name_types(hive, beezip_i18n::resolve(language))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn follow_language(_: &Hive, _: &str) -> Result<(), CmdError> {
+    Ok(())
+}
+
 /// A registry error, with what was being done.
 #[cfg(windows)]
 pub(crate) fn reg_error(doing: &str, e: &windows_result::Error) -> CmdError {

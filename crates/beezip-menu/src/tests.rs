@@ -517,12 +517,45 @@ fn requests_round_trip_and_check_their_version() {
 #[test]
 fn a_title_without_a_selection_is_still_a_title() {
     assert_eq!(
-        title(Item::ExtractFolder, &[]),
+        title(Item::ExtractFolder, &[], ""),
         "Extract each to its own folder"
     );
-    assert_eq!(title(Item::AddZip, &[]), r#"Add to "archive.zip""#);
-    assert_eq!(title(Item::OpenFolder, &[]), "Open as folder");
-    assert_eq!(title(Item::CloseFolder, &[]), "Close");
+    assert_eq!(title(Item::AddZip, &[], ""), r#"Add to "archive.zip""#);
+    assert_eq!(title(Item::OpenFolder, &[], "en"), "Open as folder");
+    assert_eq!(title(Item::CloseFolder, &[], "en"), "Close");
+}
+
+/// The titles come from `shell.ftl` in the menu's language (docs/M19.md §4). The
+/// pseudo-language shows which words are BeeZip's, and that a long name still keeps its
+/// extension and fits.
+#[test]
+fn titles_are_in_the_menus_language() {
+    let pseudo = Settings {
+        language: beezip_i18n::PSEUDO.to_owned(),
+        ..Settings::default()
+    };
+    let m = menu(&[Selected::file(r"C:\x\a.zip")], &pseudo);
+    assert_eq!(m[0].title, "[Öþéñ ŵîţĥ ƁééŽîþ·······]");
+    let ex = m.iter().find(|e| e.item == Item::ExtractFolder).unwrap();
+    assert_eq!(ex.title, r#"[Éẋţŕáçţ ţö "a\"······]"#);
+    let long = format!(r"C:\x\{}.zip", "n".repeat(80));
+    let m = menu(&[Selected::file(long)], &pseudo);
+    for e in &m {
+        assert!(e.title.chars().count() <= TITLE_MAX, "{}", e.title);
+    }
+    let add = m.iter().find(|e| e.item == Item::Add7z).unwrap();
+    assert!(add.title.contains("….7z\""), "{}", add.title);
+    assert!(add.title.chars().count() > TITLE_MAX - 3, "{}", add.title);
+    // A language BeeZip doesn't have is English.
+    assert_eq!(title(Item::Test, &[], "xx"), "Test archive");
+    assert_eq!(
+        title(
+            Item::Test,
+            &[Selected::file("a.zip"), Selected::file("b.7z")],
+            "en"
+        ),
+        "Test archives"
+    );
 }
 
 fn name() -> impl Strategy<Value = String> {
@@ -544,6 +577,7 @@ proptest! {
         names in prop::collection::vec((name(), any::<bool>(), any::<bool>()), 0..6),
         hidden in prop::collection::vec(0usize..12, 0..4),
         in_root in any::<bool>(),
+        pseudo in any::<bool>(),
     ) {
         let selection: Vec<Selected> = names
             .iter()
@@ -555,15 +589,18 @@ proptest! {
         let settings = Settings {
             hidden: hidden.iter().map(|i| Item::ALL[*i]).collect(),
             open_roots: if in_root { vec![r"C:\dir".to_owned()] } else { Vec::new() },
+            language: if pseudo { beezip_i18n::PSEUDO.to_owned() } else { String::new() },
         };
+        // English fits; the pseudo-language's own words can go past, but its names are cut.
+        let most = if pseudo { 2 * TITLE_MAX } else { TITLE_MAX };
         let entries = menu(&selection, &settings);
         for e in &entries {
-            prop_assert!(e.title.chars().count() <= TITLE_MAX, "{:?}", e.title);
+            prop_assert!(e.title.chars().count() <= most, "{:?}", e.title);
             prop_assert!(!settings.hidden.contains(&e.item));
         }
         prop_assert!(entries.iter().filter(|e| e.separator_before).count() <= 1);
         for item in Item::ALL {
-            prop_assert!(title(item, &selection).chars().count() <= TITLE_MAX);
+            prop_assert!(title(item, &selection, &settings.language).chars().count() <= most);
         }
     }
 
