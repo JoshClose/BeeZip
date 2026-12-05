@@ -37,7 +37,12 @@ fuzz_target!(|data: &[u8]| {
     } else {
         Vec::new()
     };
-    let settings = Settings { hidden, open_roots };
+    // English, whose phrases fit; a language's own words may not (docs/M19.md §9, PR 3).
+    let settings = Settings {
+        hidden,
+        open_roots,
+        language: "en".to_owned(),
+    };
     let entries = menu(&selection, &settings);
     for e in &entries {
         assert!(e.title.chars().count() <= TITLE_MAX, "{:?}", e.title);
@@ -48,7 +53,7 @@ fuzz_target!(|data: &[u8]| {
     }
     assert!(entries.iter().filter(|e| e.separator_before).count() <= 1);
     for item in Item::ALL {
-        assert!(title(item, &selection).chars().count() <= TITLE_MAX);
+        assert!(title(item, &selection, &settings.language).chars().count() <= TITLE_MAX);
     }
     for line in text.lines().take(64) {
         assert!(!archive_stem(line).is_empty());
