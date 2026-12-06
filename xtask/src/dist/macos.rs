@@ -7,7 +7,9 @@
 //!    `APPLE_SIGNING_IDENTITY` (a Developer ID, hardened runtime and a timestamp) or ad hoc (`-`)
 //!    without one; Tauri then signs the app the same way (`signingIdentity`, which that variable
 //!    overrides). An ad-hoc app downloaded on macOS 15 or later opens only after System Settings ›
-//!    Privacy & Security › Open Anyway.
+//!    Privacy & Security › Open Anyway. Both carry `packaging/macos/entitlements.plist`, which
+//!    lets the hardened runtime load wimlib's library from Homebrew or MacPorts for LZMS
+//!    (docs/M22.md §3.2).
 //! 3. `target/dist/tauri.dist.json` is written from `packaging/macos/tauri.dist.json`, with the
 //!    CLI, the notices and the file associations, each naming its content type where macOS
 //!    declares one ([`UTI`]).
@@ -15,6 +17,10 @@
 //! 5. With `TAURI_SIGNING_PRIVATE_KEY`, Tauri also makes `BeeZip.app.tar.gz` and its `.sig`, the
 //!    updater's bundle; they're copied to versioned names for the release, and `latest.json` is
 //!    written beside them (`darwin-aarch64-app`, the key the updater looks for first).
+//! 6. With App Store Connect's key for notarization (`APPLE_API_ISSUER`, `APPLE_API_KEY`, the
+//!    key's id, and `APPLE_API_KEY_PATH`, its `.p8`), Tauri notarizes the app and staples its
+//!    ticket; the disk image is then signed, notarized and stapled here, so a Mac that's offline
+//!    the first time opens it too (docs/M22.md §3.1). The key needs a Developer ID.
 
 use std::{path::Path, process::Command};
 
@@ -59,23 +65,33 @@ pub fn content_type(ext: &str) -> Option<&'static str> {
 /// Where the CLI goes, under `Contents/`.
 const CLI_IN_APP: &str = "MacOS/bin/beezip";
 
+/// The app's and the CLI's entitlements, from the workspace's root.
+const ENTITLEMENTS: &str = "packaging/macos/entitlements.plist";
+
 /// The identity everything is signed with: `APPLE_SIGNING_IDENTITY`, or ad hoc.
 fn identity(env: &dyn Fn(&str) -> Option<String>) -> String {
-    env("APPLE_SIGNING_IDENTITY")
+    set(env, "APPLE_SIGNING_IDENTITY").unwrap_or_else(|| "-".into())
+}
+
+/// `name`'s value, unless it's unset or blank.
+fn set(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    env(name)
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "-".into())
 }
 
 /// `codesign`'s arguments for `identity`: a Developer ID gets the hardened runtime and a
 /// timestamp, which notarization requires; an ad-hoc signature can have neither timestamp.
-fn codesign_args(identity: &str) -> Vec<String> {
+/// Either way the CLI gets the app's entitlements.
+fn codesign_args(identity: &str, entitlements: &Path) -> Vec<String> {
     let mut args = vec![
         "--force".into(),
         "--sign".into(),
         identity.into(),
         "--identifier".into(),
         "app.beezip.cli".into(),
+        "--entitlements".into(),
+        entitlements.display().to_string(),
     ];
     if identity == "-" {
         args.push("--timestamp=none".into());
@@ -83,6 +99,97 @@ fn codesign_args(identity: &str) -> Vec<String> {
         args.extend(["--options".into(), "runtime".into(), "--timestamp".into()]);
     }
     args
+}
+
+/// App Store Connect's API key, which notarizes (docs/M22.md §3.1): the issuer's id, the key's
+/// id and its `.p8` file. Tauri reads the same three variables for the app.
+#[derive(Debug, PartialEq)]
+struct NotaryKey {
+    issuer: String,
+    id: String,
+    path: String,
+}
+
+/// The notary key, when its three variables are set; none of them set means no notarizing,
+/// and some but not all is a mistake, as is a key without a Developer ID to notarize.
+fn notary_key(
+    env: &dyn Fn(&str) -> Option<String>,
+    identity: &str,
+) -> anyhow::Result<Option<NotaryKey>> {
+    let names = ["APPLE_API_ISSUER", "APPLE_API_KEY", "APPLE_API_KEY_PATH"];
+    let [issuer, id, path] = names.map(|n| set(env, n));
+    match (issuer, id, path) {
+        (None, None, None) => Ok(None),
+        (Some(issuer), Some(id), Some(path)) => {
+            if identity == "-" {
+                bail!("notarizing needs a Developer ID: APPLE_SIGNING_IDENTITY isn't set");
+            }
+            Ok(Some(NotaryKey { issuer, id, path }))
+        }
+        _ => bail!("notarizing needs all of {}", names.join(", ")),
+    }
+}
+
+/// `xcrun notarytool submit`'s arguments: `file` sent with `key`, waiting for Apple's answer,
+/// which comes back as JSON.
+fn notarytool_args(key: &NotaryKey, file: &Path) -> Vec<String> {
+    vec![
+        "notarytool".into(),
+        "submit".into(),
+        file.display().to_string(),
+        "--key".into(),
+        key.path.clone(),
+        "--key-id".into(),
+        key.id.clone(),
+        "--issuer".into(),
+        key.issuer.clone(),
+        "--wait".into(),
+        "--output-format".into(),
+        "json".into(),
+    ]
+}
+
+/// The disk image signed with `identity`, notarized with `key` and its ticket stapled to it.
+/// Apple's log is printed when it refuses.
+fn notarize_disk_image(dmg: &Path, identity: &str, key: &NotaryKey) -> anyhow::Result<()> {
+    println!("signing the disk image");
+    check(
+        Command::new("codesign")
+            .args(["--force", "--sign", identity, "--timestamp"])
+            .arg(dmg)
+            .status(),
+        "codesign of the disk image",
+    )?;
+    println!("notarizing the disk image (this waits for Apple)");
+    let out = Command::new("xcrun")
+        .args(notarytool_args(key, dmg))
+        .output()
+        .context("running xcrun notarytool")?;
+    let answer: Value = serde_json::from_slice(&out.stdout).with_context(|| {
+        format!(
+            "notarytool's answer isn't JSON: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })?;
+    let status = answer["status"].as_str().unwrap_or_default();
+    println!("notarytool: {answer}");
+    if status != "Accepted" {
+        if let Some(submission) = answer["id"].as_str() {
+            let _ = Command::new("xcrun")
+                .args(["notarytool", "log", submission, "--key", &key.path])
+                .args(["--key-id", &key.id, "--issuer", &key.issuer])
+                .status();
+        }
+        bail!("Apple didn't accept the disk image: {status}");
+    }
+    check(
+        Command::new("xcrun")
+            .args(["stapler", "staple"])
+            .arg(dmg)
+            .status(),
+        "stapling the disk image's ticket",
+    )
 }
 
 /// The overlay for Tauri: the template, the version, the CLI, the notices, the associations and
@@ -99,6 +206,7 @@ fn config(
         .get_mut("bundle")
         .context("the template has no `bundle`")?;
     bundle["macOS"]["files"] = json!({ CLI_IN_APP: slashes(cli) });
+    bundle["macOS"]["entitlements"] = json!(slashes(&root.join(ENTITLEMENTS)));
     let mut resources = serde_json::Map::new();
     resources.insert(
         slashes(&root.join("THIRD_PARTY_NOTICES.md")),
@@ -165,6 +273,10 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
     } else {
         println!("signing as {identity}");
     }
+    let notary = notary_key(&env, &identity)?;
+    if notary.is_some() {
+        println!("notarizing with App Store Connect's key");
+    }
 
     println!("building the CLI ({profile})");
     let cli = build_cli(root, debug, &["beezip-cli"])?.join("beezip");
@@ -173,7 +285,7 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
     }
     check(
         Command::new("codesign")
-            .args(codesign_args(&identity))
+            .args(codesign_args(&identity, &root.join(ENTITLEMENTS)))
             .arg(&cli)
             .status(),
         "codesign of the CLI",
@@ -229,6 +341,9 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
     if !dmg.is_file() {
         bail!("no disk image at {}", dmg.display());
     }
+    if let Some(key) = &notary {
+        notarize_disk_image(&dmg, &identity, key)?;
+    }
     println!("app: {}", app.display());
     println!("disk image: {}", dmg.display());
 
@@ -281,21 +396,61 @@ mod tests {
         assert_eq!(identity(&blank), "-");
         let named = |_: &str| Some("Developer ID Application: X (TEAM)".to_owned());
         assert_eq!(identity(&named), "Developer ID Application: X (TEAM)");
+        let ent = Path::new("/r/packaging/macos/entitlements.plist");
         assert_eq!(
-            codesign_args("-"),
+            codesign_args("-", ent),
             [
                 "--force",
                 "--sign",
                 "-",
                 "--identifier",
                 "app.beezip.cli",
+                "--entitlements",
+                "/r/packaging/macos/entitlements.plist",
                 "--timestamp=none"
             ]
         );
         assert_eq!(
-            codesign_args("Developer ID Application: X (TEAM)")[5..],
+            codesign_args("Developer ID Application: X (TEAM)", ent)[7..],
             ["--options", "runtime", "--timestamp"]
         );
+    }
+
+    #[test]
+    fn notarizing_takes_all_three_variables_and_a_developer_id() {
+        let id = "Developer ID Application: X (TEAM)";
+        let none = |_: &str| None;
+        assert_eq!(notary_key(&none, id).unwrap(), None);
+        let all = |n: &str| Some(format!("{n}-value"));
+        let key = notary_key(&all, id).unwrap().unwrap();
+        assert_eq!(
+            key,
+            NotaryKey {
+                issuer: "APPLE_API_ISSUER-value".into(),
+                id: "APPLE_API_KEY-value".into(),
+                path: "APPLE_API_KEY_PATH-value".into(),
+            }
+        );
+        // Some but not all, or a key with nothing but an ad-hoc signature to notarize.
+        let two = |n: &str| (n != "APPLE_API_KEY_PATH").then(|| "v".to_owned());
+        let e = notary_key(&two, id).unwrap_err().to_string();
+        assert!(e.contains("APPLE_API_KEY_PATH"), "{e}");
+        assert!(notary_key(&all, "-").is_err());
+
+        let args = notarytool_args(&key, Path::new("/b/BeeZip_1.0.0_aarch64.dmg"));
+        assert_eq!(
+            args[..3],
+            ["notarytool", "submit", "/b/BeeZip_1.0.0_aarch64.dmg"]
+        );
+        for pair in [
+            ["--key", "APPLE_API_KEY_PATH-value"],
+            ["--key-id", "APPLE_API_KEY-value"],
+            ["--issuer", "APPLE_API_ISSUER-value"],
+            ["--output-format", "json"],
+        ] {
+            assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
+        }
+        assert!(args.contains(&"--wait".to_owned()));
     }
 
     #[test]
@@ -307,6 +462,9 @@ mod tests {
         assert_eq!(c["version"], "1.2.3");
         assert_eq!(c["mainBinaryName"], "BeeZip");
         assert_eq!(c["bundle"]["macOS"]["signingIdentity"], "-");
+        let ent = c["bundle"]["macOS"]["entitlements"].as_str().unwrap();
+        assert!(ent.ends_with("packaging/macos/entitlements.plist"), "{ent}");
+        assert!(root.join(ENTITLEMENTS).is_file());
         assert_eq!(
             c["bundle"]["macOS"]["files"][CLI_IN_APP],
             "/x/target/dist-cli/release/beezip"

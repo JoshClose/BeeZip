@@ -1,7 +1,8 @@
 # Releases (docs/M6.md §9.5, §9.7; ARM64 docs/M20.md §3). A `v*` tag (made after
 # `cargo xtask release --version V`) builds, for x64 and ARM64 alike, the Windows installer and
 # portable zip (signed when the repository has signing set up) and the Linux deb, rpm and
-# AppImage, and the macOS disk image (arm64, signed ad hoc), and PUBLISHES the release vV with
+# AppImage, and the macOS disk image (arm64; signed with the Developer ID and notarized when the
+# repository has them set up, else ad hoc), and PUBLISHES the release vV with
 # them, the updater's bundles and .sig files, and one latest.json. It goes up as a draft first and
 # is published once every file is there. GitHub adds the source code's zip and tar.gz itself. Its
 # notes are the version's section of CHANGELOG.md, written for the people using BeeZip; a tag
@@ -46,10 +47,13 @@
 #
 # The `linux` and `macos` jobs run in the same environment, for the updater's key. Each platform
 # and architecture uploads an artifact with its bundles, their .sig files and a latest.json of its
-# own; `release` merges the latest.json files into one (.github/scripts/release-files.sh). macOS
-# is signed ad hoc: a Developer ID ($99 a year, the account holder's) would need its certificate
-# imported into a keychain before `xtask dist`, which signs the CLI with APPLE_SIGNING_IDENTITY,
-# and notarization's App Store Connect key (§14).
+# own; `release` merges the latest.json files into one (.github/scripts/release-files.sh).
+#
+# macOS is signed with the Developer ID and notarized when the `release` environment has its
+# secrets (docs/M22.md §2): APPLE_CERTIFICATE (the .p12, with Apple's Developer ID intermediate,
+# in base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, and App Store Connect's key,
+# APPLE_API_ISSUER, APPLE_API_KEY (its id) and APPLE_API_KEY_P8 (its text). Without them it's
+# signed ad hoc, as before; some without the rest fails the job.
 #
 # No caches: a release builds from nothing, so no cache written by another run can reach it.
 name: Release
@@ -364,11 +368,35 @@ jobs:
       - name: pnpm install
         working-directory: apps/desktop
         run: pnpm install --frozen-lockfile
-      - name: The app and its disk image (release, signed ad hoc)
+      - name: The Developer ID's certificate in a keychain of the job's own, if there is one (docs/M22.md §3.1)
+        id: developer-id
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: bash .github/scripts/mac-keychain.sh
+      - name: The app and its disk image (release; signed with the Developer ID and notarized, or ad hoc)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ steps.developer-id.outputs.signed == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_API_ISSUER: ${{ steps.developer-id.outputs.signed == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ steps.developer-id.outputs.signed == 'true' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_KEY_PATH: ${{ steps.developer-id.outputs.key_path }}
         run: cargo xtask dist
+      - name: wimlib, which the signed CLI loads to read LZMS
+        if: steps.developer-id.outputs.signed == 'true'
+        env: { HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" }
+        run: brew install wimlib
+      - name: Signed, notarized and stapled, as macOS judges a download (docs/M22.md §3.1)
+        if: steps.developer-id.outputs.signed == 'true'
+        run: bash .github/scripts/mac-signed.sh target/dist/release/bundle
+      - name: The keychain and the notary key's file taken away
+        if: always()
+        run: bash .github/scripts/mac-keychain.sh --delete
       - name: Keep the release's files
         uses: actions/upload-artifact@v7
         with:

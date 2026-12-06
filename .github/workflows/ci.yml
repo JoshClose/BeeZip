@@ -542,6 +542,8 @@ jobs:
         run: cargo xtask dist --debug
       - name: The app's signatures, its document types, its CLI, files opened from Finder, the disk image
         run: bash .github/scripts/mac-bundle.sh target/dist/debug/bundle
+      - name: The hardened runtime loads Homebrew's wimlib with BeeZip's entitlements (docs/M22.md §3.2)
+        run: bash .github/scripts/mac-hardened.sh target/dist/debug/bundle/macos/BeeZip.app/Contents/MacOS/bin/beezip
       - name: Keep the disk image
         uses: actions/upload-artifact@v7
         with:
