@@ -106,11 +106,21 @@ impl std::fmt::Display for LoadError {
     }
 }
 
-static PRJ: OnceLock<Result<Prj, LoadError>> = OnceLock::new();
+static PRJ: OnceLock<Prj> = OnceLock::new();
 
-/// Loads the DLL once; later calls give the same result.
+/// Loads the DLL, once it's there; later calls give the same one. A failure isn't kept: ProjFS
+/// turned on while the app runs is used at once, with no restart (§3.3).
 pub(crate) fn load() -> Result<&'static Prj, LoadError> {
-    PRJ.get_or_init(load_now).as_ref().map_err(Clone::clone)
+    once_loaded(&PRJ, load_now)
+}
+
+/// `cell`'s value, or `load`'s, kept only when it succeeds.
+fn once_loaded<T, E>(cell: &OnceLock<T>, load: impl FnOnce() -> Result<T, E>) -> Result<&T, E> {
+    if let Some(v) = cell.get() {
+        return Ok(v);
+    }
+    let v = load()?;
+    Ok(cell.get_or_init(|| v))
 }
 
 /// The DLL as a `beezip_core` error: `BackendUnavailable` when ProjFS is off.
@@ -199,4 +209,23 @@ pub(crate) fn on_disk_state(path: &Path) -> Option<PRJ_FILE_STATE> {
     // SAFETY: a NUL-terminated path and an out value.
     let hr = unsafe { (prj.get_on_disk_file_state)(w.as_ptr(), &mut state) };
     (hr == 0).then_some(state)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_failed_load_is_tried_again_and_a_success_kept() {
+        let cell = OnceLock::new();
+        assert_eq!(once_loaded(&cell, || Err::<u32, _>(126)), Err(126));
+        // ProjFS turned on since: loaded now, with no restart.
+        assert_eq!(once_loaded(&cell, || Ok::<_, u32>(1)), Ok(&1));
+        assert_eq!(
+            once_loaded(&cell, || -> Result<u32, u32> { panic!("loaded again") }),
+            Ok(&1)
+        );
+    }
 }
