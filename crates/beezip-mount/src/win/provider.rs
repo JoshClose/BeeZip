@@ -269,8 +269,11 @@ impl Provider {
 
     /// Whether `path` is one of the archive's items: in the tree, and neither something the
     /// person added in its place nor a file of the archive they replaced, which is theirs now.
+    /// An empty path is outside the folder, not its root: ProjFS names a file moved in from
+    /// elsewhere that way, and the root itself is never renamed or deleted under it.
     fn archive_item(&self, path: &str) -> Option<usize> {
-        if lock(&self.added).contains(path) || lock(&self.changed).contains(path) {
+        if path.is_empty() || lock(&self.added).contains(path) || lock(&self.changed).contains(path)
+        {
             return None;
         }
         self.tree.lookup_str(path)
