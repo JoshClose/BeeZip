@@ -540,6 +540,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: The app and its disk image (debug, signed ad hoc)
         run: cargo xtask dist --debug
+        # Blank, as release.yml passes them without a Developer ID: still ad hoc.
+        env:
+          APPLE_SIGNING_IDENTITY: ""
+          APPLE_API_ISSUER: ""
+          APPLE_API_KEY: ""
+          APPLE_API_KEY_PATH: ""
       - name: The app's signatures, its document types, its CLI, files opened from Finder, the disk image
         run: bash .github/scripts/mac-bundle.sh target/dist/debug/bundle
       - name: The hardened runtime loads Homebrew's wimlib with BeeZip's entitlements (docs/M22.md §3.2)
