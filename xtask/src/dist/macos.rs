@@ -73,6 +73,24 @@ fn identity(env: &dyn Fn(&str) -> Option<String>) -> String {
     set(env, "APPLE_SIGNING_IDENTITY").unwrap_or_else(|| "-".into())
 }
 
+/// The variables Tauri reads to sign and notarize the app. One set but blank, as release.yml
+/// passes them without a Developer ID, would be Tauri's identity `""`: codesign's "no identity
+/// found", where ad hoc was meant.
+const TAURI_APPLE_VARS: [&str; 4] = [
+    "APPLE_SIGNING_IDENTITY",
+    "APPLE_API_ISSUER",
+    "APPLE_API_KEY",
+    "APPLE_API_KEY_PATH",
+];
+
+/// Those of [`TAURI_APPLE_VARS`] that Tauri's build mustn't see: unset or blank.
+fn blank_apple_vars(env: &dyn Fn(&str) -> Option<String>) -> Vec<&'static str> {
+    TAURI_APPLE_VARS
+        .into_iter()
+        .filter(|n| set(env, n).is_none())
+        .collect()
+}
+
 /// `name`'s value, unless it's unset or blank.
 fn set(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     env(name)
@@ -320,6 +338,10 @@ pub fn run(root: &Path, debug: bool, version: &str) -> anyhow::Result<()> {
         .env("CARGO_TARGET_DIR", &dir)
         .args(["tauri", "build", "--bundles", "app,dmg", "--config"])
         .arg(&config_path);
+    // Without them Tauri signs with the config's `signingIdentity`, ad hoc.
+    for name in blank_apple_vars(&env) {
+        tauri.env_remove(name);
+    }
     if debug {
         tauri.arg("--debug");
     }
@@ -413,6 +435,23 @@ mod tests {
         assert_eq!(
             codesign_args("Developer ID Application: X (TEAM)", ent)[7..],
             ["--options", "runtime", "--timestamp"]
+        );
+    }
+
+    #[test]
+    fn tauri_sees_no_blank_apple_variable() {
+        let none = |_: &str| None;
+        assert_eq!(blank_apple_vars(&none), TAURI_APPLE_VARS);
+        // release.yml's, without a Developer ID.
+        let blank = |_: &str| Some(String::new());
+        assert_eq!(blank_apple_vars(&blank), TAURI_APPLE_VARS);
+        let all = |n: &str| Some(format!("{n}-value"));
+        assert!(blank_apple_vars(&all).is_empty());
+        let identity_only =
+            |n: &str| (n == "APPLE_SIGNING_IDENTITY").then(|| "Developer ID Application: X".into());
+        assert_eq!(
+            blank_apple_vars(&identity_only),
+            ["APPLE_API_ISSUER", "APPLE_API_KEY", "APPLE_API_KEY_PATH"]
         );
     }
 
