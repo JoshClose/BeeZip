@@ -96,6 +96,10 @@ pub struct Visuals {
     pub background: COLORREF,
     pub text: COLORREF,
     pub font: Option<LOGFONTW>,
+    /// The DPI `font` was given for: the system DPI as the host's thread sees it when it sets
+    /// the font. Explorer gives it for the system DPI, which isn't the window's when the screens'
+    /// scales differ or a remote session's scale changed after sign-in.
+    pub font_dpi: u32,
 }
 
 impl Default for Visuals {
@@ -111,6 +115,7 @@ impl Default for Visuals {
             background,
             text,
             font: None,
+            font_dpi: 96,
         }
     }
 }
@@ -135,8 +140,6 @@ struct Pane {
 
 struct View {
     visuals: Visuals,
-    /// The DPI `visuals.font` was given for.
-    font_dpi: u32,
     dpi: u32,
     fonts: Option<Fonts>,
     brush: HBRUSH,
@@ -326,13 +329,17 @@ unsafe fn extent(hdc: HDC, s: &str) -> i32 {
     size.cx
 }
 
+/// A font's `lfHeight` given for `from` DPI, for `to`.
+fn scaled_height(height: i32, from: u32, to: u32) -> i32 {
+    (i64::from(height) * i64::from(to) / i64::from(from.max(1))) as i32
+}
+
 /// The fonts for `visuals` at `dpi`: the host's font scaled from the DPI it was given for, or
 /// Windows' message font.
-fn make_fonts(visuals: &Visuals, font_dpi: u32, dpi: u32) -> Fonts {
+fn make_fonts(visuals: &Visuals, dpi: u32) -> Fonts {
     let base = match visuals.font {
         Some(mut lf) => {
-            lf.lfHeight =
-                (i64::from(lf.lfHeight) * i64::from(dpi) / i64::from(font_dpi.max(1))) as i32;
+            lf.lfHeight = scaled_height(lf.lfHeight, visuals.font_dpi, dpi);
             lf
         }
         None => {
@@ -462,7 +469,6 @@ pub fn create(
         adopted: Cell::new(false),
         v: RefCell::new(View {
             visuals: *visuals,
-            font_dpi: dpi,
             dpi,
             fonts: None,
             brush: HBRUSH::default(),
@@ -565,7 +571,6 @@ pub fn set_visuals(hwnd: HWND, visuals: &Visuals) {
         {
             let mut v = pane.v.borrow_mut();
             v.visuals = *visuals;
-            v.font_dpi = v.dpi;
         }
         pane.restyle();
     });
@@ -709,7 +714,7 @@ impl Pane {
             let mut v = self.v.borrow_mut();
             // SAFETY: our own window.
             v.dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
-            let fonts = make_fonts(&v.visuals, v.font_dpi, v.dpi);
+            let fonts = make_fonts(&v.visuals, v.dpi);
             let images = (v.px(16), fonts.line + v.px(8));
             let font = fonts.normal;
             v.fonts = Some(fonts);
@@ -941,7 +946,7 @@ impl Pane {
             if new == old {
                 return;
             }
-            // The host's font stays given for `font_dpi`: make_fonts scales it from there.
+            // The host's font stays given for `visuals.font_dpi`: make_fonts scales it from there.
             if let Some(icon) = v.icon.take() {
                 // SAFETY: an icon the view owns.
                 unsafe {
@@ -1413,5 +1418,21 @@ unsafe extern "system" fn list_proc(
             let _ = RemoveWindowSubclass(hwnd, Some(list_proc), id);
         }
         DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hosts_font_is_scaled_from_the_dpi_it_was_given_for() {
+        // Explorer's 9 pt for a 96-DPI system, in a pane at 150%: Windows 10 in a remote session
+        // whose scale changed after sign-in.
+        assert_eq!(scaled_height(-12, 96, 144), -18);
+        // The same DPI: as given.
+        assert_eq!(scaled_height(-18, 144, 144), -18);
+        // A 150% system, the pane on a 100% screen.
+        assert_eq!(scaled_height(-18, 144, 96), -12);
     }
 }

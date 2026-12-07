@@ -24,6 +24,7 @@ use windows::Win32::Graphics::Gdi::LOGFONTW;
 use windows::Win32::System::Ole::{
     IObjectWithSite, IObjectWithSite_Impl, IOleWindow, IOleWindow_Impl,
 };
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::Shell::{
     IInitializeWithItem, IInitializeWithItem_Impl, IPreviewHandler, IPreviewHandler_Impl,
@@ -274,7 +275,13 @@ impl IPreviewHandlerVisuals_Impl for Handler_Impl {
             }
             // SAFETY: a non-null LOGFONTW from the host, copied.
             let font = unsafe { plf.read() };
-            self.restyle(|v| v.font = Some(font));
+            // The DPI it's for, in the host's own DPI awareness, which this thread has now.
+            // SAFETY: no preconditions.
+            let dpi = unsafe { GetDpiForSystem() };
+            self.restyle(|v| {
+                v.font = Some(font);
+                v.font_dpi = dpi;
+            });
             Ok(())
         })
     }
