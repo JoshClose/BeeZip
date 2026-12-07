@@ -9,7 +9,7 @@ use windows::Win32::System::ApplicationInstallationAndServicing::{
 };
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-    GetModuleHandleExW,
+    GetModuleFileNameW, GetModuleHandleExW,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
@@ -32,6 +32,26 @@ pub fn module() -> HMODULE {
         )
     };
     this
+}
+
+/// The folder this DLL is in: the installed app's.
+pub fn module_dir() -> Option<std::path::PathBuf> {
+    let mut buf = vec![0u16; 1024];
+    loop {
+        // SAFETY: a writable buffer of the length given.
+        let n = unsafe { GetModuleFileNameW(Some(module()), &mut buf) } as usize;
+        if n == 0 {
+            return None;
+        }
+        if n < buf.len() {
+            let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n]));
+            return path.parent().map(std::path::Path::to_path_buf);
+        }
+        if buf.len() >= 32 * 1024 {
+            return None;
+        }
+        buf.resize(buf.len() * 2, 0);
+    }
 }
 
 /// Runs `f` inside the activation context of the DLL's own manifest (resource 2, build.rs), so
