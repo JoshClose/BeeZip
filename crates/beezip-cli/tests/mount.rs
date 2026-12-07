@@ -825,6 +825,48 @@ fn close_puts_the_folders_changes_into_the_archive() {
     assert!(!path.exists());
 }
 
+/// A file or folder moved in from elsewhere on the same drive, as Explorer's drag does, is
+/// added like one made there: ProjFS names its old place with an empty path, which isn't the
+/// folder's root, whose folders can't be renamed.
+#[test]
+fn files_moved_in_from_outside_are_added() {
+    let place = Place::new();
+    if !projfs_on(&place) {
+        return;
+    }
+    source(place.path());
+    let archive = create(&place, "m.zip", None);
+    let out = place.ok("folder.open", json!({ "archive": archive }));
+    let path = PathBuf::from(out["folder"]["path"].as_str().unwrap());
+    let name = out["folder"]["name"].as_str().unwrap().to_owned();
+
+    let outside = place.path().join("outside");
+    std::fs::create_dir_all(outside.join("dir")).unwrap();
+    std::fs::write(outside.join("moved.txt"), b"moved in").unwrap();
+    std::fs::write(outside.join("dir").join("inner.txt"), b"inner").unwrap();
+    std::fs::rename(outside.join("moved.txt"), path.join("moved.txt")).unwrap();
+    std::fs::rename(outside.join("dir"), path.join("src").join("dir")).unwrap();
+    assert_eq!(std::fs::read(path.join("moved.txt")).unwrap(), b"moved in");
+    assert_eq!(
+        std::fs::read(path.join("src").join("dir").join("inner.txt")).unwrap(),
+        b"inner"
+    );
+
+    let expected = json!(["moved.txt", "src\\dir"]);
+    eventually("the state file lists them", || {
+        place.ok("folder.list", json!({ "added": true }))["folders"][0]["added"]["items"]
+            == expected
+    });
+    let closed = place.ok("folder.close", json!({ "folder": name, "added": "keep" }));
+    let kept = PathBuf::from(closed["added_to"].as_str().unwrap());
+    assert_eq!(std::fs::read(kept.join("moved.txt")).unwrap(), b"moved in");
+    assert_eq!(
+        std::fs::read(kept.join("src").join("dir").join("inner.txt")).unwrap(),
+        b"inner"
+    );
+    assert!(!path.exists());
+}
+
 /// `beezip mount ARCHIVE` shows the folder until Ctrl+C, and ends when the folder is closed
 /// elsewhere.
 #[test]
