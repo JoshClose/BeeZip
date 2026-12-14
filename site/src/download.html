@@ -33,9 +33,9 @@
     <p>It's the same BeeZip, signed by Microsoft, so Windows runs it without a warning, even with Smart App Control on. It installs for you alone, puts BeeZip in Windows 11's own right-click menu (and Windows 10's), offers it for the archive types it opens, and puts <code>beezip</code> on your PATH. The Store gives your PC the build for its processor, x64 or ARM64, and installs each new version once Microsoft has checked it, which can take a few days after its release on GitHub.</p>
     <h3 id="windows-portable">The portable copy</h3>
     <p>For running BeeZip without installing it. Unzip it anywhere (right-click it and choose Extract All) and run <code>BeeZip.exe</code>. The command line is <code>bin\beezip.exe</code>, and Settings → Explorer menu adds the right-click menu, under Show more options on Windows 11. The <code>README.txt</code> inside says how to update it.</p>
-    <div class="note"><p>Until BeeZip 1.0.0, its programs aren't signed, so Windows asks before the first run. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
-    <h3 id="windows-installer">The installer, from 1.0.0</h3>
-    <p>It installs BeeZip for you alone, with no admin rights. It adds BeeZip to Windows 11's own right-click menu, offers it for the archive types it opens, puts <code>beezip</code> on your PATH, and updates itself.</p>
+    <div class="note"><p>Its programs are signed by Close Consulting, Inc. In a new release's first days Windows may still ask before the first run, until SmartScreen knows it: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
+    <h3 id="windows-installer">The installer</h3>
+    <p>Signed by Close Consulting, Inc, it installs BeeZip for you alone, with no admin rights. It adds BeeZip to Windows 11's own right-click menu, offers it for the archive types it opens, puts <code>beezip</code> on your PATH, and updates itself.</p>
     <p>Install BeeZip one way: with the Store copy and another one's menu on the same PC, Explorer shows BeeZip twice.</p>
     <h3 id="windows-arm">x64 or ARM64</h3>
     <p>Take the files for your PC's processor. Most PCs have an Intel or AMD one: x64. A PC with an ARM processor, such as a Snapdragon X, takes the ARM64 files; Settings → System → About says which you have. The x64 BeeZip runs on an ARM PC too, but Explorer there can't load its right-click menu or its preview pane, so its installer asks first.</p>
@@ -79,7 +79,7 @@ sudo dnf install ./beezip-*.rpm      # Fedora</code></pre>
     </ul>
     <h3 id="macos-install">Installing</h3>
     <p>Open the disk image and drag BeeZip to Applications.</p>
-    <div class="note"><p>BeeZip isn't signed with an Apple Developer ID, so the first time, macOS won't open it. Open System Settings › Privacy &amp; Security and choose <strong>Open Anyway</strong>.</p></div>
+    <p>BeeZip is signed with an Apple Developer ID and notarized by Apple, so macOS opens it as it opens any app from the internet, asking once the first time.</p>
     <p>The command line is inside the app. To type <code>beezip</code> anywhere, link it into your PATH:</p>
     <pre><code>sudo ln -s /Applications/BeeZip.app/Contents/MacOS/bin/beezip /usr/local/bin/beezip</code></pre>
     <h3 id="macos-needs">What it needs</h3>

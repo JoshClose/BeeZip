@@ -237,7 +237,10 @@ MSI/EXE package requirements, Tauri's Store guide):
 
 It covers only copies installed from the Store. The GitHub release downloads (the NSIS `setup.exe`
 and the portable zip), the winget manifest that points at them (`packaging/winget/`), and the
-Linux and macOS bundles all stay unsigned until a certificate exists. A Store app also shows up in
+Linux and macOS bundles all stay unsigned until a certificate exists. (From 1.0.0 the installer
+and the portable zip are signed through Azure Artifact Signing, and the macOS disk image with an
+Apple Developer ID and notarized, docs/M22.md; the Linux bundles carry only the updater's
+signature.) A Store app also shows up in
 winget's `msstore` source on its own, so winget users could install the Store copy instead.
 
 ## Sources

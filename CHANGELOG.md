@@ -9,6 +9,21 @@ using BeeZip will notice. Leave the date out: the Releases page dates each versi
 
 ## 1.0.0
 
+### Signed, on Windows and macOS
+
+- **The installer is on GitHub,** for x64 and ARM64. It installs BeeZip for you alone, with no
+  admin rights, puts it in Windows 11's own right-click menu, offers it for the archive types it
+  opens, puts `beezip` on your PATH and updates itself. winget installs it too, as
+  `CloseConsulting.BeeZip`.
+- **The installer and the portable copy are signed** by Close Consulting, Inc, so Windows names
+  their publisher and Smart App Control lets them run. In a new release's first days SmartScreen
+  may still ask before the first run, until it knows the release: **More info**, then **Run
+  anyway**.
+- **On macOS BeeZip is signed with an Apple Developer ID and notarized by Apple,** so it opens
+  as any app from the internet does, without System Settings › Privacy & Security › Open Anyway.
+  If an earlier BeeZip kept keys in your Keychain, macOS may ask once whether this one may use
+  them: **Always Allow** ends it.
+
 ### Languages
 
 - **BeeZip in 33 languages.** The app, its job windows, Explorer's menu and the preview pane

@@ -3,15 +3,15 @@
 <p class="lede">Answers to what people run into most. If yours isn't here, <a href="https://github.com/JoshClose/BeeZip/issues">ask on GitHub</a>.</p>
 
 <h2 id="smartscreen">Windows says it protected my PC</h2>
-<p>That's the portable copy: until 1.0.0, its programs aren't signed, so Windows' SmartScreen doesn't know them yet and stops the first run. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. On a PC with Smart App Control turned on, Windows blocks unsigned programs outright. BeeZip from the <a href="../download.html#windows-store">Microsoft Store</a> is signed by Microsoft, so Windows runs it without asking, Smart App Control included.</p>
+<p>That's SmartScreen, which can warn about a program few people have run yet, even a signed one, so a new release of BeeZip's installer or portable copy may get it in its first days. Choose <strong>More info</strong>, which names the publisher, Close Consulting, Inc, then <strong>Run anyway</strong>. From 1.0.0 both are signed, so Smart App Control lets them run; it blocks the unsigned versions before 1.0.0 outright. BeeZip from the <a href="../download.html#windows-store">Microsoft Store</a> is signed by Microsoft, so Windows runs it without asking.</p>
 
 <h2 id="portable-or-installer">Microsoft Store, portable copy or installer?</h2>
-<p>The Microsoft Store copy is the one most people want. The portable copy is for running BeeZip without installing it, and the installer comes with 1.0.0:</p>
+<p>The Microsoft Store copy is the one most people want. The portable copy is for running BeeZip without installing it, and the installer installs it from GitHub instead of the Store:</p>
 <div class="table-wrap"><table>
-  <thead><tr><th scope="col"></th><th scope="col">Microsoft Store</th><th scope="col">Portable copy</th><th scope="col">Installer, from 1.0.0</th></tr></thead>
+  <thead><tr><th scope="col"></th><th scope="col">Microsoft Store</th><th scope="col">Portable copy</th><th scope="col">Installer</th></tr></thead>
   <tbody>
     <tr><th scope="row">Installs anything</th><td>Yes, for you alone</td><td>No: runs from its folder</td><td>Yes, for you alone, without admin rights</td></tr>
-    <tr><th scope="row">Signed</th><td>By Microsoft</td><td>Not until 1.0.0</td><td>Yes</td></tr>
+    <tr><th scope="row">Signed</th><td>By Microsoft</td><td>By Close Consulting, Inc</td><td>By Close Consulting, Inc</td></tr>
     <tr><th scope="row">Right-click menu</th><td>Windows 11's own menu</td><td>Classic, under Show more options, if you add it</td><td>Windows 11's own menu</td></tr>
     <tr><th scope="row">Opens archives on double-click</th><td>Yes, offered for the types BeeZip reads</td><td>No</td><td>Yes, offered for the types BeeZip reads</td></tr>
     <tr><th scope="row"><code>beezip</code> on PATH</th><td>Yes</td><td>No: <code>bin\beezip.exe</code> in its folder</td><td>Yes</td></tr>
@@ -32,7 +32,7 @@
 <h2 id="menu-missing">BeeZip isn't in the right-click menu</h2>
 <ul>
   <li><strong>On a PC with an ARM processor,</strong> the x64 BeeZip's menu doesn't appear: install the ARM64 one (see <a href="#x64-or-arm64">x64 or ARM64?</a>).</li>
-  <li><strong>On Windows 11,</strong> with the portable copy, it's under <strong>Show more options</strong>. Windows 11's own menu needs a signed BeeZip: the Microsoft Store copy, or the installer from 1.0.0.</li>
+  <li><strong>On Windows 11,</strong> with the portable copy, it's under <strong>Show more options</strong>. Windows 11's own menu comes with the Microsoft Store copy and the installer.</li>
   <li><strong>With the portable copy,</strong> the menu isn't added until you click <strong>Install</strong> in Settings → Explorer menu.</li>
   <li><strong>If it stopped working,</strong> for example after the portable copy's folder moved, click <strong>Repair</strong> there. <code>beezip shell status</code> says what's registered and what's wrong.</li>
   <li><strong>Some items are missing:</strong> they may be turned off in Settings → Explorer menu.</li>
