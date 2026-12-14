@@ -1,4 +1,4 @@
-<!-- {"title": "Download", "description": "Get BeeZip for Windows from the Microsoft Store, or download the portable copy, the Linux packages or the macOS disk image.", "layout": "page", "wide": true} -->
+<!-- {"title": "Download", "description": "Get BeeZip for Windows from the Microsoft Store or with its installer, or download the portable copy, the Linux packages or the macOS disk image.", "layout": "page", "wide": true} -->
 <div class="download-head">
   <!-- beezip:mark comb-lifted -->
   <div>
@@ -20,22 +20,23 @@
   <section data-platform="windows">
     <h2 id="windows">Windows</h2>
     <ul class="files">
-      <li class="store"><div><strong>Microsoft Store</strong><small>Recommended, signed by Microsoft</small></div><a class="store-badge" href="https://apps.microsoft.com/detail/9P9HHSVMM3M3"><picture><source srcset="assets/store/badge-light.svg" media="(prefers-color-scheme: dark)"><img src="assets/store/badge-dark.svg" alt="Download from the Microsoft Store" width="161" height="44"></picture></a></li>
-      <li data-file="windows-portable" hidden><div><strong>Portable copy, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
-      <li data-file="windows-portable-arm64" hidden><div><strong>Portable copy, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li class="store"><div><strong>Microsoft Store</strong><small>Signed by Microsoft, and the Store updates it</small></div><a class="store-badge" href="https://apps.microsoft.com/detail/9P9HHSVMM3M3"><picture><source srcset="assets/store/badge-light.svg" media="(prefers-color-scheme: dark)"><img src="assets/store/badge-dark.svg" alt="Download from the Microsoft Store" width="161" height="44"></picture></a></li>
       <li data-file="windows-setup" hidden><div><strong>Installer, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
       <li data-file="windows-setup-arm64" hidden><div><strong>Installer, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-portable" hidden><div><strong>Portable copy, x64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
+      <li data-file="windows-portable-arm64" hidden><div><strong>Portable copy, ARM64</strong><small><span data-name></span>, <span data-size></span></small></div><a class="button small" href="#">Download</a></li>
     </ul>
     <p class="files-note" data-arch-note hidden>The files for your PC's processor, <span data-arch-name></span>. <a data-release="page" href="https://github.com/JoshClose/BeeZip/releases/latest">The release on GitHub</a> has the others.</p>
+    <p>There are two ways to install BeeZip on Windows, both signed: from the Microsoft Store, or with the installer from GitHub. The Store copy suits most people. Take the installer to have each new version the day it's released, or on a PC without the Store.</p>
     <h3 id="windows-store">The Microsoft Store copy</h3>
-    <p>The one most people want. Get it from the <a href="https://apps.microsoft.com/detail/9P9HHSVMM3M3">Microsoft Store</a>, or with winget:</p>
+    <p>For no warning on the first run, and updates without a click. Get it from the <a href="https://apps.microsoft.com/detail/9P9HHSVMM3M3">Microsoft Store</a>, or with winget:</p>
     <pre><code>winget install 9P9HHSVMM3M3 -s msstore</code></pre>
     <p>It's the same BeeZip, signed by Microsoft, so Windows runs it without a warning, even with Smart App Control on. It installs for you alone, puts BeeZip in Windows 11's own right-click menu (and Windows 10's), offers it for the archive types it opens, and puts <code>beezip</code> on your PATH. The Store gives your PC the build for its processor, x64 or ARM64, and installs each new version once Microsoft has checked it, which can take a few days after its release on GitHub.</p>
+    <h3 id="windows-installer">The installer</h3>
+    <p>For each new version the day it's released, and for PCs without the Microsoft Store, as some work PCs are. Signed by Close Consulting, Inc, it installs BeeZip for you alone, with no admin rights. It adds BeeZip to Windows 11's own right-click menu, offers it for the archive types it opens, puts <code>beezip</code> on your PATH, and updates itself: a banner says when there's a new version, and one click installs it.</p>
+    <div class="note"><p>The installer and the portable copy are signed by Close Consulting, Inc. In a new release's first days Windows may still ask before the first run, until SmartScreen knows it: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
     <h3 id="windows-portable">The portable copy</h3>
     <p>For running BeeZip without installing it. Unzip it anywhere (right-click it and choose Extract All) and run <code>BeeZip.exe</code>. The command line is <code>bin\beezip.exe</code>, and Settings → Explorer menu adds the right-click menu, under Show more options on Windows 11. The <code>README.txt</code> inside says how to update it.</p>
-    <div class="note"><p>Its programs are signed by Close Consulting, Inc. In a new release's first days Windows may still ask before the first run, until SmartScreen knows it: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
-    <h3 id="windows-installer">The installer</h3>
-    <p>Signed by Close Consulting, Inc, it installs BeeZip for you alone, with no admin rights. It adds BeeZip to Windows 11's own right-click menu, offers it for the archive types it opens, puts <code>beezip</code> on your PATH, and updates itself.</p>
     <p>Install BeeZip one way: with the Store copy and another one's menu on the same PC, Explorer shows BeeZip twice.</p>
     <h3 id="windows-arm">x64 or ARM64</h3>
     <p>Take the files for your PC's processor. Most PCs have an Intel or AMD one: x64. A PC with an ARM processor, such as a Snapdragon X, takes the ARM64 files; Settings → System → About says which you have. The x64 BeeZip runs on an ARM PC too, but Explorer there can't load its right-click menu or its preview pane, so its installer asks first.</p>

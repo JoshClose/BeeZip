@@ -4,7 +4,7 @@ An archive manager for Windows, also built for Linux and macOS, with a desktop a
 
 **Website, downloads and documentation:** <https://joshclose.github.io/BeeZip/>. What's new in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-**On Windows, get BeeZip from the Microsoft Store:** signed by Microsoft and kept up to date by the Store. Or run `winget install 9P9HHSVMM3M3 -s msstore`.
+**On Windows, get BeeZip from the Microsoft Store** (or run `winget install 9P9HHSVMM3M3 -s msstore`): signed by Microsoft and kept up to date by the Store. **Or use the installer** from [the newest release](https://github.com/JoshClose/BeeZip/releases/latest), signed by Close Consulting, Inc, to have each new version the day it's released, or on a PC without the Store.
 
 <a href="https://apps.microsoft.com/detail/9P9HHSVMM3M3"><picture><source media="(prefers-color-scheme: dark)" srcset="site/src/assets/store/badge-light.svg"><img src="site/src/assets/store/badge-dark.svg" alt="Download from the Microsoft Store" width="161" height="44"></picture></a>
 
@@ -57,7 +57,7 @@ pnpm tauri dev      # the desktop app, reloading as you edit
 - **Theme:** System (Windows' light or dark mode), Light or Dark, in Settings or from Ctrl+K ("Theme: Dark"). Every window switches at once.
 - **Updates:** the Microsoft Store updates its copy (below). Elsewhere, at most once a day, BeeZip asks GitHub for its newest release and, when there's one, shows a banner with what's new and "Update and restart". Nothing downloads before you click; running jobs finish first; the installer's signature must match the release's version. Settings turns the check off; About checks now. The command line and the MCP server never check. A portable copy doesn't install updates: its banner's Download gets the new zip.
 
-**The Microsoft Store copy** is the recommended way to install BeeZip on Windows: get it from [its listing](https://apps.microsoft.com/detail/9P9HHSVMM3M3) or with `winget install 9P9HHSVMM3M3 -s msstore`. It's the same app, signed by Microsoft, so Windows runs it without a SmartScreen warning, Smart App Control included:
+**The Microsoft Store copy** suits most people, and the installer (below) suits a PC without the Store, or anyone who wants each new version the day it's released; both are signed. Get the Store copy from [its listing](https://apps.microsoft.com/detail/9P9HHSVMM3M3) or with `winget install 9P9HHSVMM3M3 -s msstore`. It's the same app, signed by Microsoft, so Windows runs it without a SmartScreen warning, Smart App Control included, and a new version reaches it once Microsoft has checked it, which can take a few days:
 - **Updates:** the Microsoft Store installs them, so BeeZip never checks GitHub, and Settings has no update setting.
 - **Explorer's menu** comes with the package, in Windows 11's own menu and in Windows 10's, with no install or repair; Settings still chooses its items. **Default apps** in Settings → Opening archives opens BeeZip's page in Windows' Settings, where you choose it for each type; the welcome screen offers it once too.
 - **Explorer's preview pane** comes with it too. Turning it off in Settings leaves a line saying so in the pane, since a package's preview can't be taken away.
