@@ -1839,7 +1839,7 @@ have been licensed under extremely permissive terms.
 
 ### MIT License
 
-Used by `ecdsa@0.17.0`, `rfc6979@0.6.0`, `signature@3.0.0`.
+Used by `ecdsa@0.17.1`, `rfc6979@0.6.0`, `signature@3.0.0`.
 
 ```text
 Copyright (c) 2018-2026 RustCrypto Developers
