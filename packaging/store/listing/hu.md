@@ -13,15 +13,15 @@ Archívumok megnyitása, kibontása és létrehozása a Fájlkezelő helyi menü
 
 ## Description
 
-A BeeZip archívumkezelő Windowshoz. A Fájlkezelőben a jobb gombbal a fájlokra kattintva kibonthatja vagy tömörítheti őket, vagy megnyithatja az archívumokat a BeeZip saját ablakában, hogy belenézzen, előnézetet lásson, kibontsa, szerkessze és konvertálja őket.
+A BeeZip archívumkezelő Windowshoz, Intel-, AMD- vagy ARM-processzoros számítógépeken. A Fájlkezelőben a jobb gombbal a fájlokra kattintva kibonthatja vagy tömörítheti őket, vagy megnyithatja az archívumokat a BeeZip saját ablakában, hogy belenézzen, előnézetet lásson, kibontsa, szerkessze és konvertálja őket.
 
 A Fájlkezelő helyi menüje, Windows 10 és 11 rendszeren
 
-Kibontás ide, Kibontás ide: „a\”, Kibontás…, Archívum tesztelése, Hozzáadás ehhez: „a.zip”, Hozzáadás ehhez: „a.7z”, Hozzáadás ehhez: „a.tar.zst” és Tömörítés…, fájlokon és mappákon, egyenként vagy többet egyszerre. A „Kibontás ide” okos: az egynél több elemet tartalmazó archívum a róla elnevezett mappába kerül. Minden feladat kap egy kis ablakot, amely mutatja az előrehaladást, bekéri a jelszót, ha szükség van rá, és megkérdezi, mi legyen a már meglévő fájlokkal. A beállításokban kiválaszthatja, mely elemek jelenjenek meg. Ha a Fájlkezelő betekintő ablaktáblája nyitva van, egy archívumot kijelölve láthatja, mi van benne.
+Megnyitás a BeeZippel, Megnyitás mappaként, Kibontás ide, Kibontás ide: „a\”, Kibontás…, Archívum tesztelése, Hozzáadás ehhez: „a.zip”, Hozzáadás ehhez: „a.bhive”, Hozzáadás ehhez: „a.7z”, Hozzáadás ehhez: „a.tar.zst” és Tömörítés…, fájlokon és mappákon, egyenként vagy többet egyszerre, valamint Bezárás egy mappaként megnyitott archívumon. A „Kibontás ide” okos: az egynél több elemet tartalmazó archívum a róla elnevezett mappába kerül. Minden feladat kap egy kis ablakot, amely mutatja az előrehaladást, bekéri a jelszót, ha szükség van rá, és megkérdezi, mi legyen a már meglévő fájlokkal. A beállításokban kiválaszthatja, mely elemek jelenjenek meg. Ha a Fájlkezelő betekintő ablaktáblája nyitva van, egy archívumot kijelölve láthatja, mi van benne.
 
 Asztali alkalmazás nagy archívumokhoz
 
-Lapok, archívumonként egy, mappafával, a bejegyzésekkel és szöveg, hexadecimális nézet vagy képek előnézetével. Egymillió bejegyzés is fennakadás nélkül listázható. Bontson ki mindent vagy csak a kijelölteket, húzza a bejegyzéseket a Fájlkezelőbe, nyisson meg egy bejegyzést a hozzá tartozó alkalmazásban, és tegye vissza a módosításait. Szerkessze a zip, 7z, tar, cpio és ar archívumokat helyben. Tesztelés, Adatok, Konvertálás és Teljesítménymérés. Világos és sötét téma. Nyisson meg egy archívumot mappaként, amelyet bármely program használhat, és bezáráskor tegye vissza bele a módosításait.
+Lapok, archívumonként egy, mappafával, a bejegyzésekkel és szöveg, hexadecimális nézet vagy képek előnézetével. Egymillió bejegyzés is fennakadás nélkül listázható. Bontson ki mindent vagy csak a kijelölteket, húzza a bejegyzéseket a Fájlkezelőbe, nyisson meg egy bejegyzést a hozzá tartozó alkalmazásban, és tegye vissza a módosításait. Szerkessze a zip, 7z, tar, cpio és ar archívumokat helyben, és frissítsen egy archívumot egy lemezen lévő mappából: az új és a módosított fájlok bekerülnek. Tesztelés, Adatok, Konvertálás és Teljesítménymérés. Világos és sötét téma. Nyisson meg egy archívumot mappaként, amelyet bármely program használhat, és bezáráskor tegye vissza bele a módosításait.
 
 A BeeZip saját formátuma: .bhive
 
@@ -43,7 +43,7 @@ Parancssorhoz és MI-asszisztensekhez
 
 A `beezip` bármely terminálban működik: listázás, kibontás, létrehozás, tesztelés és konvertálás, JSON-kimenettel a szkriptekhez. A `beezip mcp` ugyanezeket a parancsokat kínálja az MI-asszisztenseknek, például a Claude-nak, és csak az Ön által engedélyezett mappákba ír.
 
-A BeeZip nyílt forráskódú, az MIT és az Apache 2.0 licenc alatt.
+A BeeZip nyílt forráskódú, az MIT vagy az Apache 2.0 licenc alatt.
 
 ## Features
 
@@ -77,7 +77,7 @@ A BeeZip nyílt forráskódú, az MIT és az Apache 2.0 licenc alatt.
 
 ## ReleaseNotes
 
-A BeeZip 33 nyelven. Mostantól ARM-processzoros számítógépekhez is készül változat, a Fájlkezelő helyi menüjével és betekintő ablaktáblájával együtt. Az archívumok mappaként is megnyithatók, amelyeket bármely program használhat. A Fájlkezelő betekintő ablaktáblája megmutatja, mi van egy archívumban. A .bhive archívumhoz való hozzáadáskor csak az íródik ki, amit hozzáad, minden szerkesztés külön verzióként megmarad, és a .bhive helyreállítási adatokat is tartalmazhat, amelyek kijavítják a sérüléseket. Archívumok frissítése a lemezen lévő mappákból.
+A BeeZip 1.0.0 az első stabil kiadás. Mostantól 33 nyelven és ARM-processzoros számítógépeken is. Az archívumok mappaként is megnyithatók, amelyeket bármely program használhat, a Fájlkezelő betekintő ablaktáblája megmutatja, mi van egy archívumban, a .bhive pedig minden szerkesztést külön verzióként megőriz, és helyreállítási adatokat is tartalmazhat, amelyek kijavítják a sérüléseket.
 
 ## AdditionalLicenseTerms
 

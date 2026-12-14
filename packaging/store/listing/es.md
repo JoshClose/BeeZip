@@ -13,15 +13,15 @@ Abre, extrae y crea archivos comprimidos desde el menú contextual del Explorado
 
 ## Description
 
-BeeZip es un administrador de archivos comprimidos para Windows. Haz clic con el botón derecho en archivos del Explorador de archivos para extraerlos o comprimirlos, o abre archivos comprimidos en la propia ventana de BeeZip para ver su contenido, obtener una vista previa, extraerlos, editarlos y convertirlos.
+BeeZip es un administrador de archivos comprimidos para Windows, en equipos con procesador Intel, AMD o ARM. Haz clic con el botón derecho en archivos del Explorador de archivos para extraerlos o comprimirlos, o abre archivos comprimidos en la propia ventana de BeeZip para ver su contenido, obtener una vista previa, extraerlos, editarlos y convertirlos.
 
 El menú contextual del Explorador de archivos, en Windows 10 y 11
 
-Extraer aquí, Extraer en "a\", Extraer en…, Probar archivo comprimido, Agregar a "a.zip", Agregar a "a.7z", Agregar a "a.tar.zst" y Comprimir en…, en archivos y carpetas, uno o varios. Extraer aquí es inteligente: un archivo comprimido que contiene más de un elemento se extrae en una carpeta con su nombre. Cada tarea tiene una pequeña ventana con su progreso, la contraseña cuando hace falta y qué hacer con los archivos que ya existen. Elige en Configuración qué elementos se muestran. Con el panel de vista previa del Explorador de archivos abierto, al seleccionar un archivo comprimido se ve su contenido.
+Abrir con BeeZip, Abrir como carpeta, Extraer aquí, Extraer en "a\", Extraer en…, Probar archivo comprimido, Agregar a "a.zip", Agregar a "a.bhive", Agregar a "a.7z", Agregar a "a.tar.zst" y Comprimir en…, en archivos y carpetas, uno o varios, además de Cerrar en un archivo comprimido que hayas abierto como carpeta. Extraer aquí es inteligente: un archivo comprimido que contiene más de un elemento se extrae en una carpeta con su nombre. Cada tarea tiene una pequeña ventana con su progreso, la contraseña cuando hace falta y qué hacer con los archivos que ya existen. Elige en Configuración qué elementos se muestran. Con el panel de vista previa del Explorador de archivos abierto, al seleccionar un archivo comprimido se ve su contenido.
 
 Una aplicación de escritorio para archivos comprimidos grandes
 
-Pestañas, una por archivo comprimido, con un árbol de carpetas, los elementos y una vista previa de texto, hexadecimal o imágenes. Un millón de elementos se listan sin pausas. Extrae todo o lo que selecciones, arrastra elementos al Explorador de archivos, abre un elemento en su aplicación y guarda tus cambios en el archivo comprimido. Edita directamente archivos zip, 7z, tar, cpio y ar. Probar, Información, Convertir y Prueba de rendimiento. Temas claro y oscuro. Abre un archivo comprimido como una carpeta que cualquier programa puede usar, y guarda tus cambios en él al cerrarla.
+Pestañas, una por archivo comprimido, con un árbol de carpetas, los elementos y una vista previa de texto, hexadecimal o imágenes. Un millón de elementos se listan sin pausas. Extrae todo o lo que selecciones, arrastra elementos al Explorador de archivos, abre un elemento en su aplicación y guarda tus cambios en el archivo comprimido. Edita directamente archivos zip, 7z, tar, cpio y ar, y actualiza un archivo comprimido desde una carpeta del disco: los archivos nuevos y modificados se incorporan. Probar, Información, Convertir y Prueba de rendimiento. Temas claro y oscuro. Abre un archivo comprimido como una carpeta que cualquier programa puede usar, y guarda tus cambios en él al cerrarla.
 
 El formato propio de BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Para la línea de comandos y los asistentes de IA
 
 `beezip` funciona en cualquier terminal: listar, extraer, crear, probar y convertir, con salida JSON para scripts. `beezip mcp` ofrece los mismos comandos a asistentes de IA como Claude, y solo escribe en las carpetas que permitas.
 
-BeeZip es de código abierto, con las licencias MIT y Apache 2.0.
+BeeZip es de código abierto, con la licencia MIT o la licencia Apache 2.0, a tu elección.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip es de código abierto, con las licencias MIT y Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip en 33 idiomas. Ahora también para equipos con procesador ARM, con el menú contextual y el panel de vista previa del Explorador de archivos. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar. El panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido. Al agregar a un .bhive solo se escribe lo que agregas, cada edición se conserva como una versión, y un .bhive puede llevar datos de recuperación que corrigen daños. Actualiza un archivo comprimido desde carpetas del disco.
+BeeZip 1.0.0, la primera versión estable. Ahora en 33 idiomas y en equipos con procesador ARM. Los archivos comprimidos se abren como carpetas que cualquier programa puede usar, el panel de vista previa del Explorador de archivos muestra el contenido de un archivo comprimido, y un .bhive conserva cada edición como una versión y puede llevar datos de recuperación que corrigen daños.
 
 ## AdditionalLicenseTerms
 

@@ -13,15 +13,15 @@ Avaa, pura ja luo arkistoja Resurssienhallinnan pikavalikosta tai nopeasta työp
 
 ## Description
 
-BeeZip on arkistonhallintasovellus Windowsille. Napsauta tiedostoja hiiren kakkospainikkeella Resurssienhallinnassa, niin voit purkaa tai pakata ne, tai avaa arkistoja BeeZipin omassa ikkunassa, jossa voit katsoa niiden sisältöä, esikatsella, purkaa, muokata ja muuntaa niitä.
+BeeZip on arkistonhallintasovellus Windowsille, ja se toimii tietokoneissa, joissa on Intel-, AMD- tai ARM-suoritin. Napsauta tiedostoja hiiren kakkospainikkeella Resurssienhallinnassa, niin voit purkaa tai pakata ne, tai avaa arkistoja BeeZipin omassa ikkunassa, jossa voit katsoa niiden sisältöä, esikatsella, purkaa, muokata ja muuntaa niitä.
 
 Resurssienhallinnan pikavalikko Windows 10:ssä ja 11:ssä
 
-Pura tähän, Pura kansioon ”a\”, Pura kansioon…, Testaa arkisto, Lisää arkistoon ”a.zip”, Lisää arkistoon ”a.7z”, Lisää arkistoon ”a.tar.zst” ja Pakkaa arkistoon… tiedostoille ja kansioille, yhdelle tai monelle. Pura tähän on älykäs: arkisto, jossa on useampi kuin yksi kohde, puretaan sen mukaan nimettyyn kansioon. Jokainen tehtävä saa pienen ikkunan, jossa näkyvät sen edistyminen, salasana silloin, kun sitä tarvitaan, ja valinta siitä, mitä jo olemassa oleville tiedostoille tehdään. Valitse asetuksissa, mitkä valikon kohteet näkyvät. Kun Resurssienhallinnan esikatseluruutu on auki, arkiston valitseminen näyttää sen sisällön.
+Avaa BeeZipissä, Avaa kansiona, Pura tähän, Pura kansioon ”a\”, Pura kansioon…, Testaa arkisto, Lisää arkistoon ”a.zip”, Lisää arkistoon ”a.bhive”, Lisää arkistoon ”a.7z”, Lisää arkistoon ”a.tar.zst” ja Pakkaa arkistoon… tiedostoille ja kansioille, yhdelle tai monelle, sekä Sulje arkistolle, jonka avasit kansiona. Pura tähän on älykäs: arkisto, jossa on useampi kuin yksi kohde, puretaan sen mukaan nimettyyn kansioon. Jokainen tehtävä saa pienen ikkunan, jossa näkyvät sen edistyminen, salasana silloin, kun sitä tarvitaan, ja valinta siitä, mitä jo olemassa oleville tiedostoille tehdään. Valitse asetuksissa, mitkä valikon kohteet näkyvät. Kun Resurssienhallinnan esikatseluruutu on auki, arkiston valitseminen näyttää sen sisällön.
 
 Työpöytäsovellus suurille arkistoille
 
-Välilehdet, yksi kutakin arkistoa kohden, kansiopuu, kohteet sekä tekstin, heksadesimaalien tai kuvien esikatselu. Miljoona kohdetta luetellaan ilman viivettä. Pura kaikki tai valitsemasi, vedä kohteita Resurssienhallintaan, avaa kohde sen sovelluksessa ja vie muutoksesi takaisin. Muokkaa zip-, 7z-, tar-, cpio- ja ar-arkistoja paikallaan. Testaa, Tiedot, Muunna ja Suorituskykytesti. Vaalea ja tumma teema. Avaa arkisto kansiona, jota mikä tahansa ohjelma voi käyttää, ja vie muutoksesi takaisin siihen, kun suljet sen.
+Välilehdet, yksi kutakin arkistoa kohden, kansiopuu, kohteet sekä tekstin, heksadesimaalien tai kuvien esikatselu. Miljoona kohdetta luetellaan ilman viivettä. Pura kaikki tai valitsemasi, vedä kohteita Resurssienhallintaan, avaa kohde sen sovelluksessa ja vie muutoksesi takaisin. Muokkaa zip-, 7z-, tar-, cpio- ja ar-arkistoja paikallaan ja päivitä arkisto levyllä olevasta kansiosta: uudet ja muuttuneet tiedostot viedään arkistoon. Testaa, Tiedot, Muunna ja Suorituskykytesti. Vaalea ja tumma teema. Avaa arkisto kansiona, jota mikä tahansa ohjelma voi käyttää, ja vie muutoksesi takaisin siihen, kun suljet sen.
 
 BeeZipin oma muoto: .bhive
 
@@ -43,7 +43,7 @@ Komentoriville ja tekoälyavustajille
 
 `beezip` toimii missä tahansa päätteessä: luettelointi, purkaminen, luominen, testaus ja muuntaminen, JSON-tulosteella skripteille. `beezip mcp` tarjoaa samat komennot tekoälyavustajille, kuten Claudelle, ja kirjoittaa vain sallimiisi kansioihin.
 
-BeeZip on avointa lähdekoodia, ja se on lisensoitu MIT- ja Apache 2.0 -lisensseillä.
+BeeZip on avointa lähdekoodia, ja se on lisensoitu MIT- tai Apache 2.0 -lisenssillä.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip on avointa lähdekoodia, ja se on lisensoitu MIT- ja Apache 2.0 -lisensse
 
 ## ReleaseNotes
 
-BeeZip 33 kielellä. Nyt myös ARM-suorittimella varustetuille tietokoneille, Resurssienhallinnan valikko ja esikatseluruutu mukaan lukien. Arkistot avautuvat kansioina, joita mikä tahansa ohjelma voi käyttää. Resurssienhallinnan esikatseluruutu näyttää arkiston sisällön. Lisääminen .bhive-arkistoon kirjoittaa vain sen, mitä lisäät, ja säilyttää jokaisen muokkauksen versiona, ja .bhive-arkistossa voi olla palautustiedot, jotka korjaavat vaurioita. Päivitä arkisto levyllä olevista kansioista.
+BeeZip 1.0.0, ensimmäinen vakaa versio. Nyt 33 kielellä ja myös ARM-suorittimella varustetuille tietokoneille. Arkistot avautuvat kansioina, joita mikä tahansa ohjelma voi käyttää, Resurssienhallinnan esikatseluruutu näyttää arkiston sisällön, ja .bhive-arkisto säilyttää jokaisen muokkauksen versiona, ja siinä voi olla palautustiedot, jotka korjaavat vaurioita.
 
 ## AdditionalLicenseTerms
 

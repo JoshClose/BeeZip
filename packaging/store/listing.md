@@ -6,10 +6,20 @@ Store ID 9P9HHSVMM3M3.
 
 The listing in each of BeeZip's languages is in `listing/<tag>.md`, English's in
 `listing/en.md` (docs/M19.md §4); the others are translated by Claude (AI). To put them all in
-Partner Center at once: on the app's Store listings page, export the listings, run
-`cargo xtask store-listing <the exported .csv>`, and import the `-beezip.csv` it writes beside it.
-A language Partner Center has no listing in yet gets a column of its own, which adds it. Change
-`listing/en.md` and this page together, and each translation when its English changes.
+Partner Center at once:
+1. Upload the submission's packages first: the export has a column for each language they declare.
+2. On the app's **Application overview** page, in its Store listings section, **Export listings**.
+3. Run `cargo xtask store-listing <the exported .csv>`. It writes a `-beezip.csv` beside it, with
+   each language's text filled in. A language Partner Center has no column for gets one, which
+   adds it.
+4. **Import listings** on the same page: the CSV alone, or a folder holding the CSV and pictures.
+
+The export gives each picture as a link to its file in Partner Center
+(`…/listingassets/<id>`), and a link can be copied into other languages' cells. A new picture is
+imported in a folder: its cell names it from the folder's own name down (`import/1.png`, not
+`1.png`), and with a wrong path Partner Center's error page lists no language at all. Every
+language's listing needs at least one screenshot. Change `listing/en.md` and this page together,
+and each translation when its English changes.
 
 ## Properties
 
@@ -55,13 +65,14 @@ anyone. Expect the lowest rating everywhere (IARC 3+ / Everyone).
 **Description** (up to 10,000 characters). Partner Center takes plain text, so type the bold
 lines as plain headings and keep each paragraph on one line:
 
-> BeeZip is an archive manager for Windows. Right-click files in Explorer to extract or compress
-> them, or open archives in BeeZip's own window to look inside, preview, extract, edit and
-> convert them.
+> BeeZip is an archive manager for Windows, on PCs with an Intel, AMD or ARM processor.
+> Right-click files in Explorer to extract or compress them, or open archives in BeeZip's own
+> window to look inside, preview, extract, edit and convert them.
 >
 > **Explorer's right-click menu, on Windows 10 and 11**
-> Extract here, Extract to "a\", Extract to…, Test archive, Add to "a.zip", Add to "a.7z",
-> Add to "a.tar.zst" and Compress to…, on files and folders, one or many. Extract here is smart:
+> Open with BeeZip, Open as folder, Extract here, Extract to "a\", Extract to…, Test archive,
+> Add to "a.zip", Add to "a.bhive", Add to "a.7z", Add to "a.tar.zst" and Compress to…, on files
+> and folders, one or many, and Close on an archive you opened as a folder. Extract here is smart:
 > an archive holding more than one item goes into a folder named after it. Each job gets a small
 > window with its progress, the password when one is needed, and what to do with files already
 > there. Choose which items show in Settings. With Explorer's preview pane open, selecting an
@@ -71,7 +82,8 @@ lines as plain headings and keep each paragraph on one line:
 > Tabs, one per archive, with a folder tree, the entries and a preview of text, hex or images. A
 > million entries list without a pause. Extract everything or what you select, drag entries out
 > onto Explorer, open an entry in its app and put your changes back. Edit zip, 7z, tar, cpio and
-> ar archives in place. Test, Info, Convert and Benchmark. Light and dark themes. Open an archive
+> ar archives in place, and update an archive from a folder on disk: new and changed files go in.
+> Test, Info, Convert and Benchmark. Light and dark themes. Open an archive
 > as a folder that any program can use, and put your changes back into it when you close it.
 >
 > **BeeZip's own format: .bhive**
@@ -108,7 +120,7 @@ lines as plain headings and keep each paragraph on one line:
 > scripts. `beezip mcp` serves the same commands to AI assistants such as Claude, writing only
 > under the folders you allow.
 >
-> BeeZip is open source, under the MIT and Apache 2.0 licenses.
+> BeeZip is open source, under the MIT or Apache 2.0 license.
 
 **Product features** (up to 20, 200 characters each):
 
@@ -131,13 +143,13 @@ lines as plain headings and keep each paragraph on one line:
 17. In 33 languages, following Windows' display language or your choice in Settings
 
 **What's new in this version:** 0.7.1's was "The first release in the Microsoft Store." For
-each later version, use that version's section of `CHANGELOG.md`. For 1.0.0:
+each later version, use that version's section of `CHANGELOG.md`. For 1.0.0, which Store users
+of 0.8.1 to 0.9.0 get as an update:
 
-> BeeZip in 33 languages. Built for PCs with an ARM processor too, Explorer's menu and preview
-> pane included. Archives open as folders that any program can use. Explorer's preview pane
-> shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a
-> version, and a .bhive can carry recovery data that mends damage. Update an archive from folders
-> on disk.
+> BeeZip 1.0.0, the first stable release. Now in 33 languages and on PCs with an ARM processor.
+> Archives open as folders that any program can use, Explorer's preview pane shows what's inside
+> an archive, and a .bhive keeps each edit as a version and can carry recovery data that mends
+> damage.
 
 **Search terms** (up to 7): zip, 7z, rar, archive, extract, compress, unzip
 
@@ -151,18 +163,22 @@ License 2.0, at your option. Source code and license texts: https://github.com/J
 
 **Short title, voice title:** empty (Xbox only).
 
-**Screenshots** (1920×1080 PNG: the page at 1280×720 at 150 %, captured over WebView2's DevTools
-protocol from a debug build of v0.7.1 run with `BEEZIP_STORE=1`, so it shows the Store copy; the
-samples are BeeZip's own source from `git archive`, so no one's files show):
+**Screenshots**, the same four in every language (1920×1080 PNG: the page at 1280×720 at 150 %,
+set with the DevTools protocol's `Emulation.setDeviceMetricsOverride`, captured over WebView2's
+DevTools protocol from a debug build of v1.0.0 run with `BEEZIP_STORE=1`, so it shows the Store
+copy; the samples are BeeZip's own source from `git archive`, so no one's files show). The build
+had `TAURI_CONFIG={"identifier":"app.beezip.desktop.shots"}`, so it didn't hand its launch to a
+BeeZip already running:
 1. Two tabs, the zip's `icons` folder, and `icon.png` previewed (light).
 2. The Extract dialog, with the destination `D:\Downloads` in place of a real path (light).
 3. The source's `format` folder with `tar.rs` previewed as text (dark).
 4. Settings scrolled to the Explorer menu items (dark), with the config path in the footer
-   hidden, since it holds the user's name.
+   hidden, since it holds the user's name, and the note that an installed BeeZip adds a second
+   menu hidden, since a Store user without one doesn't see it.
 
 Explorer's own right-click menu can't be captured over the protocol. A screenshot of it, if one
-is wanted, is taken by hand in a folder with nothing personal in it. The shots show 0.7.1's Store
-copy, which had no Copy as CLI button in its dialogs; they still fit later versions.
+is wanted, is taken by hand in a folder with nothing personal in it. 0.7.1's four, the same
+scenes, were replaced with 1.0.0.
 
 **Store logos:** none is required; without them the Store uses the package's logos. Poster art
 and box art are left empty: Microsoft's page says they're for games (and Xbox, which BeeZip
@@ -171,7 +187,12 @@ doesn't target). The three "Store display images" are uploaded, all made by
 from `app-icon.svg`), so the listing matches the package:
 - 300×300: `packaging/windows/store/Assets/Square150x150Logo.scale-200.png`;
 - 150×150: `packaging/windows/store/Assets/Square150x150Logo.scale-100.png`;
-- 71×71: `apps/desktop/src-tauri/icons/Square71x71Logo.png`.
+- 71×71: `apps/desktop/src-tauri/icons/Square71x71Logo.png`. 1.0.0's bigger icon changed it, so
+  the English listing needs it uploaded again; the 150 px tiles keep their margin and didn't
+  change.
+
+They're uploaded in the English listing only, with "Override logos" on; the other languages use
+the package's logos.
 
 The 16:9 super hero art is optional and not made yet.
 

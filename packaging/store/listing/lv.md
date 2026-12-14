@@ -13,15 +13,15 @@ Atveriet, izvelciet un izveidojiet arhīvus Failu pārlūka kontekstizvēlnē va
 
 ## Description
 
-BeeZip ir arhīvu pārvaldnieks operētājsistēmai Windows. Failu pārlūkā ar peles labo pogu noklikšķiniet uz failiem, lai tos izvilktu vai saspiestu, vai atveriet arhīvus BeeZip logā, lai apskatītu to saturu, priekšskatītu, izvilktu, rediģētu un konvertētu tos.
+BeeZip ir arhīvu pārvaldnieks operētājsistēmai Windows datoros ar Intel, AMD vai ARM procesoru. Failu pārlūkā ar peles labo pogu noklikšķiniet uz failiem, lai tos izvilktu vai saspiestu, vai atveriet arhīvus BeeZip logā, lai apskatītu to saturu, priekšskatītu, izvilktu, rediģētu un konvertētu tos.
 
 Failu pārlūka kontekstizvēlne operētājsistēmā Windows 10 un 11
 
-Izvilkt šeit, Izvilkt uz “a\”, Izvilkt uz…, Pārbaudīt arhīvu, Pievienot arhīvam “a.zip”, Pievienot arhīvam “a.7z”, Pievienot arhīvam “a.tar.zst” un Saspiest uz… — failiem un mapēm, vienam vai daudziem. “Izvilkt šeit” ir gudrs: arhīvs, kurā ir vairāk nekā viens vienums, tiek izvilkts mapē ar tā nosaukumu. Katram uzdevumam ir neliels logs ar tā norisi, paroli, ja tā vajadzīga, un izvēli, ko darīt ar jau esošiem failiem. Iestatījumos izvēlieties, kurus vienumus rādīt. Ja Failu pārlūka priekšskatījuma rūts ir atvērta, atlasot arhīvu, tiek parādīts tā saturs.
+Atvērt ar BeeZip, Atvērt kā mapi, Izvilkt šeit, Izvilkt uz “a\”, Izvilkt uz…, Pārbaudīt arhīvu, Pievienot arhīvam “a.zip”, Pievienot arhīvam “a.bhive”, Pievienot arhīvam “a.7z”, Pievienot arhīvam “a.tar.zst” un Saspiest uz… — failiem un mapēm, vienam vai daudziem, kā arī Aizvērt arhīvam, ko atvērāt kā mapi. “Izvilkt šeit” ir gudrs: arhīvs, kurā ir vairāk nekā viens vienums, tiek izvilkts mapē ar tā nosaukumu. Katram uzdevumam ir neliels logs ar tā norisi, paroli, ja tā vajadzīga, un izvēli, ko darīt ar jau esošiem failiem. Iestatījumos izvēlieties, kurus vienumus rādīt. Ja Failu pārlūka priekšskatījuma rūts ir atvērta, atlasot arhīvu, tiek parādīts tā saturs.
 
 Darbvirsmas programma lieliem arhīviem
 
-Cilnes — pa vienai katram arhīvam — ar mapju koku, ierakstiem un teksta, heksadecimālo datu vai attēlu priekšskatījumu. Miljons ierakstu tiek parādīts bez aiztures. Izvelciet visu vai tikai atlasīto, velciet ierakstus uz Failu pārlūku, atveriet ierakstu tā programmā un ievietojiet izmaiņas atpakaļ. Rediģējiet zip, 7z, tar, cpio un ar arhīvus uz vietas. Pārbaude, informācija, konvertēšana un veiktspējas tests. Gaišais un tumšais motīvs. Atveriet arhīvu kā mapi, ko var izmantot jebkura programma, un, aizverot to, ievietojiet izmaiņas atpakaļ arhīvā.
+Cilnes — pa vienai katram arhīvam — ar mapju koku, ierakstiem un teksta, heksadecimālo datu vai attēlu priekšskatījumu. Miljons ierakstu tiek parādīts bez aiztures. Izvelciet visu vai tikai atlasīto, velciet ierakstus uz Failu pārlūku, atveriet ierakstu tā programmā un ievietojiet izmaiņas atpakaļ. Rediģējiet zip, 7z, tar, cpio un ar arhīvus uz vietas un atjauniniet arhīvu no mapes diskā: jaunie un mainītie faili tiek ievietoti arhīvā. Pārbaude, informācija, konvertēšana un veiktspējas tests. Gaišais un tumšais motīvs. Atveriet arhīvu kā mapi, ko var izmantot jebkura programma, un, aizverot to, ievietojiet izmaiņas atpakaļ arhīvā.
 
 BeeZip formāts: .bhive
 
@@ -43,7 +43,7 @@ Komandrindai un MI asistentiem
 
 `beezip` darbojas jebkurā terminālī: saraksta veidošana, izvilkšana, izveide, pārbaude un konvertēšana ar JSON izvadi skriptiem. `beezip mcp` piedāvā tās pašas komandas MI asistentiem, piemēram, Claude, un raksta tikai jūsu atļautajās mapēs.
 
-BeeZip ir atvērtā pirmkoda programma, kas licencēta saskaņā ar MIT un Apache 2.0 licencēm.
+BeeZip ir atvērtā pirmkoda programma, kas licencēta saskaņā ar MIT vai Apache 2.0 licenci.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip ir atvērtā pirmkoda programma, kas licencēta saskaņā ar MIT un Apach
 
 ## ReleaseNotes
 
-BeeZip 33 valodās. Izveidots arī datoriem ar ARM procesoru, ieskaitot Failu pārlūka izvēlni un priekšskatījuma rūti. Arhīvus var atvērt kā mapes, ko var izmantot jebkura programma. Failu pārlūka priekšskatījuma rūts parāda arhīva saturu. Pievienojot .bhive arhīvam, tiek ierakstīts tikai tas, ko pievienojat, katra rediģēšana tiek saglabāta kā versija, un .bhive var saturēt atkopšanas datus, kas salabo bojājumus. Atjauniniet arhīvu no mapēm diskā.
+BeeZip 1.0.0 — pirmā stabilā versija. Tagad 33 valodās un arī datoriem ar ARM procesoru. Arhīvus var atvērt kā mapes, ko var izmantot jebkura programma, Failu pārlūka priekšskatījuma rūts parāda arhīva saturu, un .bhive saglabā katru rediģēšanu kā versiju un var saturēt atkopšanas datus, kas salabo bojājumus.
 
 ## AdditionalLicenseTerms
 

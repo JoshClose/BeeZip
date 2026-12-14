@@ -13,15 +13,15 @@ Otvarajte, izdvajajte i stvarajte arhive iz kontekstnog izbornika Eksplorera za 
 
 ## Description
 
-BeeZip je upravitelj arhiva za Windows. Desnom tipkom miša kliknite datoteke u Eksploreru za datoteke da biste ih izdvojili ili komprimirali ili otvorite arhive u vlastitom prozoru aplikacije BeeZip da biste vidjeli što sadrže te ih pretpregledali, izdvojili, uredili i pretvorili.
+BeeZip je upravitelj arhiva za Windows na računalima s procesorom Intel, AMD ili ARM. Desnom tipkom miša kliknite datoteke u Eksploreru za datoteke da biste ih izdvojili ili komprimirali ili otvorite arhive u vlastitom prozoru aplikacije BeeZip da biste vidjeli što sadrže te ih pretpregledali, izdvojili, uredili i pretvorili.
 
 Kontekstni izbornik Eksplorera za datoteke, u sustavima Windows 10 i 11
 
-Izdvoji ovdje, Izdvoji u „a\“, Izdvoji u…, Testiraj arhivu, Dodaj u „a.zip“, Dodaj u „a.7z“, Dodaj u „a.tar.zst“ i Komprimiraj u…, za datoteke i mape, jednu ili više njih. „Izdvoji ovdje“ je pametno: arhiva s više od jedne stavke ide u mapu nazvanu po njoj. Svaki zadatak dobiva mali prozor s napretkom, lozinkom kada je potrebna i izborom što učiniti s datotekama koje već postoje. U Postavkama odaberite koje se stavke prikazuju. Kada je otvoreno okno za pretpregled Eksplorera za datoteke, odabir arhive prikazuje što ona sadrži.
+Otvori pomoću aplikacije BeeZip, Otvori kao mapu, Izdvoji ovdje, Izdvoji u „a\“, Izdvoji u…, Testiraj arhivu, Dodaj u „a.zip“, Dodaj u „a.bhive“, Dodaj u „a.7z“, Dodaj u „a.tar.zst“ i Komprimiraj u…, za datoteke i mape, jednu ili više njih, te Zatvori za arhivu koju ste otvorili kao mapu. „Izdvoji ovdje“ je pametno: arhiva s više od jedne stavke ide u mapu nazvanu po njoj. Svaki zadatak dobiva mali prozor s napretkom, lozinkom kada je potrebna i izborom što učiniti s datotekama koje već postoje. U Postavkama odaberite koje se stavke prikazuju. Kada je otvoreno okno za pretpregled Eksplorera za datoteke, odabir arhive prikazuje što ona sadrži.
 
 Aplikacija za stolna računala za velike arhive
 
-Kartice, jedna po arhivi, sa stablom mapa, stavkama i pretpregledom teksta, heksadecimalnog sadržaja ili slika. Milijun stavki prikazuje se bez zastoja. Izdvojite sve ili ono što odaberete, povucite stavke u Eksplorer za datoteke, otvorite stavku u njezinoj aplikaciji i vratite promjene u arhivu. Uređujte zip, 7z, tar, cpio i ar arhive na mjestu. Testiranje, informacije, pretvorba i mjerenje brzine. Svijetla i tamna tema. Otvorite arhivu kao mapu koju može koristiti bilo koji program i vratite promjene u nju kada je zatvorite.
+Kartice, jedna po arhivi, sa stablom mapa, stavkama i pretpregledom teksta, heksadecimalnog sadržaja ili slika. Milijun stavki prikazuje se bez zastoja. Izdvojite sve ili ono što odaberete, povucite stavke u Eksplorer za datoteke, otvorite stavku u njezinoj aplikaciji i vratite promjene u arhivu. Uređujte zip, 7z, tar, cpio i ar arhive na mjestu i ažurirajte arhivu iz mape na disku: u nju se dodaju nove i promijenjene datoteke. Testiranje, informacije, pretvorba i mjerenje brzine. Svijetla i tamna tema. Otvorite arhivu kao mapu koju može koristiti bilo koji program i vratite promjene u nju kada je zatvorite.
 
 Vlastiti format aplikacije BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Za naredbeni redak i AI pomoćnike
 
 `beezip` radi u bilo kojem terminalu: popisivanje, izdvajanje, stvaranje, testiranje i pretvorba, uz JSON izlaz za skripte. `beezip mcp` nudi iste naredbe AI pomoćnicima kao što je Claude i zapisuje samo u mape koje dopustite.
 
-BeeZip je otvorenog koda, pod licencama MIT i Apache 2.0.
+BeeZip je otvorenog koda, pod licencom MIT ili Apache 2.0.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip je otvorenog koda, pod licencama MIT i Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip na 33 jezika. Izrađen i za računala s ARM procesorom, uključujući izbornik i okno za pretpregled Eksplorera za datoteke. Arhive se otvaraju kao mape koje može koristiti bilo koji program. Okno za pretpregled Eksplorera za datoteke prikazuje što arhiva sadrži. Dodavanje u .bhive arhivu zapisuje samo ono što dodate, svaka se izmjena čuva kao verzija, a .bhive arhiva može sadržavati podatke za oporavak koji popravljaju oštećenja. Ažurirajte arhivu iz mapa na disku.
+BeeZip 1.0.0, prvo stabilno izdanje. Sada na 33 jezika i na računalima s ARM procesorom. Arhive se otvaraju kao mape koje može koristiti bilo koji program, okno za pretpregled Eksplorera za datoteke prikazuje što arhiva sadrži, a .bhive arhiva čuva svaku izmjenu kao verziju i može sadržavati podatke za oporavak koji popravljaju oštećenja.
 
 ## AdditionalLicenseTerms
 

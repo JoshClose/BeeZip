@@ -13,15 +13,15 @@ Archive über das Kontextmenü des Datei-Explorers oder eine schnelle Desktop-Ap
 
 ## Description
 
-BeeZip ist ein Archivmanager für Windows. Klicken Sie im Datei-Explorer mit der rechten Maustaste auf Dateien, um sie zu extrahieren oder zu komprimieren, oder öffnen Sie Archive im eigenen Fenster von BeeZip, um hineinzusehen, eine Vorschau anzuzeigen und sie zu extrahieren, zu bearbeiten und zu konvertieren.
+BeeZip ist ein Archivmanager für Windows, auf PCs mit Intel-, AMD- oder ARM-Prozessor. Klicken Sie im Datei-Explorer mit der rechten Maustaste auf Dateien, um sie zu extrahieren oder zu komprimieren, oder öffnen Sie Archive im eigenen Fenster von BeeZip, um hineinzusehen, eine Vorschau anzuzeigen und sie zu extrahieren, zu bearbeiten und zu konvertieren.
 
 Das Kontextmenü des Datei-Explorers, unter Windows 10 und 11
 
-Hier extrahieren, Nach „a\“ extrahieren, Extrahieren nach…, Archiv testen, Zu „a.zip“ hinzufügen, Zu „a.7z“ hinzufügen, Zu „a.tar.zst“ hinzufügen und Komprimieren in…, für Dateien und Ordner, einzeln oder mehrere. „Hier extrahieren“ denkt mit: Ein Archiv mit mehr als einem Element landet in einem Ordner mit seinem Namen. Jeder Vorgang erhält ein kleines Fenster mit seinem Fortschritt, dem Kennwort, wenn eines nötig ist, und der Wahl, was mit bereits vorhandenen Dateien geschieht. In den Einstellungen wählen Sie, welche Elemente angezeigt werden. Ist das Vorschaufenster des Datei-Explorers geöffnet, zeigt ein ausgewähltes Archiv, was es enthält.
+Mit BeeZip öffnen, Als Ordner öffnen, Hier extrahieren, Nach „a\“ extrahieren, Extrahieren nach…, Archiv testen, Zu „a.zip“ hinzufügen, Zu „a.bhive“ hinzufügen, Zu „a.7z“ hinzufügen, Zu „a.tar.zst“ hinzufügen und Komprimieren in…, für Dateien und Ordner, einzeln oder mehrere, sowie Schließen für ein Archiv, das Sie als Ordner geöffnet haben. „Hier extrahieren“ denkt mit: Ein Archiv mit mehr als einem Element landet in einem Ordner mit seinem Namen. Jeder Vorgang erhält ein kleines Fenster mit seinem Fortschritt, dem Kennwort, wenn eines nötig ist, und der Wahl, was mit bereits vorhandenen Dateien geschieht. In den Einstellungen wählen Sie, welche Elemente angezeigt werden. Ist das Vorschaufenster des Datei-Explorers geöffnet, zeigt ein ausgewähltes Archiv, was es enthält.
 
 Eine Desktop-App für große Archive
 
-Registerkarten, eine pro Archiv, mit Ordnerstruktur, den Einträgen und einer Vorschau von Text, Hex oder Bildern. Eine Million Einträge werden ohne Verzögerung aufgelistet. Extrahieren Sie alles oder Ihre Auswahl, ziehen Sie Einträge in den Datei-Explorer, öffnen Sie einen Eintrag in seiner App und übernehmen Sie Ihre Änderungen zurück ins Archiv. Bearbeiten Sie zip-, 7z-, tar-, cpio- und ar-Archive direkt. Testen, Informationen, Konvertieren und Benchmark. Helles und dunkles Design. Öffnen Sie ein Archiv als Ordner, den jedes Programm verwenden kann, und übernehmen Sie Ihre Änderungen beim Schließen ins Archiv.
+Registerkarten, eine pro Archiv, mit Ordnerstruktur, den Einträgen und einer Vorschau von Text, Hex oder Bildern. Eine Million Einträge werden ohne Verzögerung aufgelistet. Extrahieren Sie alles oder Ihre Auswahl, ziehen Sie Einträge in den Datei-Explorer, öffnen Sie einen Eintrag in seiner App und übernehmen Sie Ihre Änderungen zurück ins Archiv. Bearbeiten Sie zip-, 7z-, tar-, cpio- und ar-Archive direkt und aktualisieren Sie ein Archiv aus einem Ordner auf dem Datenträger: Neue und geänderte Dateien werden übernommen. Testen, Informationen, Konvertieren und Benchmark. Helles und dunkles Design. Öffnen Sie ein Archiv als Ordner, den jedes Programm verwenden kann, und übernehmen Sie Ihre Änderungen beim Schließen ins Archiv.
 
 Das eigene Format von BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Für die Befehlszeile und KI-Assistenten
 
 `beezip` funktioniert in jedem Terminal: auflisten, extrahieren, erstellen, testen und konvertieren, mit JSON-Ausgabe für Skripte. `beezip mcp` stellt dieselben Befehle KI-Assistenten wie Claude bereit und schreibt nur in die Ordner, die Sie zulassen.
 
-BeeZip ist Open Source, unter den Lizenzen MIT und Apache 2.0.
+BeeZip ist Open Source, nach Ihrer Wahl unter der MIT-Lizenz oder der Apache License 2.0.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip ist Open Source, unter den Lizenzen MIT und Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip in 33 Sprachen. Jetzt auch für PCs mit ARM-Prozessor, samt Kontextmenü und Vorschaufenster des Datei-Explorers. Archive lassen sich als Ordner öffnen, die jedes Programm verwenden kann. Das Vorschaufenster des Datei-Explorers zeigt, was ein Archiv enthält. Beim Hinzufügen zu einem .bhive wird nur geschrieben, was Sie hinzufügen, jede Bearbeitung bleibt als Version erhalten, und ein .bhive kann Wiederherstellungsdaten enthalten, die Schäden beheben. Archive lassen sich aus Ordnern auf dem Datenträger aktualisieren.
+BeeZip 1.0.0, die erste stabile Version. Jetzt in 33 Sprachen und auf PCs mit ARM-Prozessor. Archive lassen sich als Ordner öffnen, die jedes Programm verwenden kann. Das Vorschaufenster des Datei-Explorers zeigt, was ein Archiv enthält, und ein .bhive bewahrt jede Bearbeitung als Version auf und kann Wiederherstellungsdaten enthalten, die Schäden beheben.
 
 ## AdditionalLicenseTerms
 

@@ -13,15 +13,15 @@ Deschideți, extrageți și creați arhive din meniul contextual din Explorer de
 
 ## Description
 
-BeeZip este un manager de arhive pentru Windows. Faceți clic dreapta pe fișiere în Explorer de fișiere pentru a le extrage sau a le comprima ori deschideți arhivele în fereastra proprie a BeeZip pentru a vedea ce conțin, a le previzualiza, extrage, edita și converti.
+BeeZip este un manager de arhive pentru Windows, pe PC-urile cu procesor Intel, AMD sau ARM. Faceți clic dreapta pe fișiere în Explorer de fișiere pentru a le extrage sau a le comprima ori deschideți arhivele în fereastra proprie a BeeZip pentru a vedea ce conțin, a le previzualiza, extrage, edita și converti.
 
 Meniul contextual din Explorer de fișiere, în Windows 10 și 11
 
-Extragere aici, Extragere în „a\”, Extragere în…, Testare arhivă, Adăugare la „a.zip”, Adăugare la „a.7z”, Adăugare la „a.tar.zst” și Comprimare în…, pentru fișiere și foldere, unul sau mai multe. Extragere aici este inteligentă: o arhivă care conține mai multe elemente ajunge într-un folder cu numele ei. Fiecare operațiune are o fereastră mică, cu progresul, parola atunci când este necesară și opțiunile pentru fișierele care există deja. Alegeți în Setări ce elemente apar. Cu panoul de examinare din Explorer de fișiere deschis, selectarea unei arhive arată ce conține.
+Deschidere cu BeeZip, Deschidere ca folder, Extragere aici, Extragere în „a\”, Extragere în…, Testare arhivă, Adăugare la „a.zip”, Adăugare la „a.bhive”, Adăugare la „a.7z”, Adăugare la „a.tar.zst” și Comprimare în…, pentru fișiere și foldere, unul sau mai multe, precum și Închidere pentru o arhivă pe care ați deschis-o ca folder. Extragere aici este inteligentă: o arhivă care conține mai multe elemente ajunge într-un folder cu numele ei. Fiecare operațiune are o fereastră mică, cu progresul, parola atunci când este necesară și opțiunile pentru fișierele care există deja. Alegeți în Setări ce elemente apar. Cu panoul de examinare din Explorer de fișiere deschis, selectarea unei arhive arată ce conține.
 
 O aplicație desktop pentru arhive mari
 
-File, câte una pentru fiecare arhivă, cu un arbore de foldere, intrările și o previzualizare de text, hex sau imagini. Un milion de intrări se listează fără întârziere. Extrageți totul sau doar ce selectați, glisați intrări în Explorer de fișiere, deschideți o intrare în aplicația ei și puneți modificările înapoi în arhivă. Editați pe loc arhive zip, 7z, tar, cpio și ar. Testare, Informații, Conversie și Test de performanță. Teme luminoasă și întunecată. Deschideți o arhivă ca folder pe care îl poate utiliza orice program și includeți modificările în ea când o închideți.
+File, câte una pentru fiecare arhivă, cu un arbore de foldere, intrările și o previzualizare de text, hex sau imagini. Un milion de intrări se listează fără întârziere. Extrageți totul sau doar ce selectați, glisați intrări în Explorer de fișiere, deschideți o intrare în aplicația ei și puneți modificările înapoi în arhivă. Editați pe loc arhive zip, 7z, tar, cpio și ar. Actualizați o arhivă dintr-un folder de pe disc: fișierele noi și cele modificate sunt incluse în ea. Testare, Informații, Conversie și Test de performanță. Teme luminoasă și întunecată. Deschideți o arhivă ca folder pe care îl poate utiliza orice program și includeți modificările în ea când o închideți.
 
 Formatul propriu al BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Pentru linia de comandă și asistenții IA
 
 `beezip` funcționează în orice terminal: listare, extragere, creare, testare și conversie, cu ieșire JSON pentru scripturi. `beezip mcp` oferă aceleași comenzi asistenților IA precum Claude și scrie doar în folderele pe care le permiteți.
 
-BeeZip este software cu sursă deschisă, sub licențele MIT și Apache 2.0.
+BeeZip este software cu sursă deschisă, sub licența MIT sau Apache 2.0, la alegerea dvs.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip este software cu sursă deschisă, sub licențele MIT și Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip în 33 de limbi. Acum și pentru PC-urile cu procesor ARM, inclusiv meniul și panoul de examinare din Explorer de fișiere. Arhivele se deschid ca foldere pe care le poate utiliza orice program. Panoul de examinare din Explorer de fișiere arată ce conține o arhivă. Adăugarea într-o arhivă .bhive scrie doar ce adăugați și păstrează fiecare editare ca versiune, iar o arhivă .bhive poate conține date de recuperare care remediază deteriorările. Actualizați o arhivă din foldere de pe disc.
+BeeZip 1.0.0, prima versiune stabilă. Acum în 33 de limbi și pe PC-urile cu procesor ARM. Arhivele se deschid ca foldere pe care le poate utiliza orice program, panoul de examinare din Explorer de fișiere arată ce conține o arhivă, iar o arhivă .bhive păstrează fiecare editare ca versiune și poate conține date de recuperare care remediază deteriorările.
 
 ## AdditionalLicenseTerms
 

@@ -13,15 +13,15 @@ Avage, ekstraktige ja looge arhiive Failihalduri kontekstimenüüst või kiirest
 
 ## Description
 
-BeeZip on Windowsi arhiivihaldur. Paremklõpsake Failihalduris failidel, et neid ekstraktida või tihendada, või avage arhiivid BeeZipi enda aknas, et nende sisu vaadata, eelvaadet kuvada ning neid ekstraktida, redigeerida ja teisendada.
+BeeZip on Windowsi arhiivihaldur Inteli-, AMD- või ARM-protsessoriga arvutitele. Paremklõpsake Failihalduris failidel, et neid ekstraktida või tihendada, või avage arhiivid BeeZipi enda aknas, et nende sisu vaadata, eelvaadet kuvada ning neid ekstraktida, redigeerida ja teisendada.
 
 Failihalduri kontekstimenüü Windows 10-s ja 11-s
 
-Ekstrakti siia, Ekstrakti kausta „a\“, Ekstrakti asukohta…, Testi arhiivi, Lisa arhiivi „a.zip“, Lisa arhiivi „a.7z“, Lisa arhiivi „a.tar.zst“ ja Tihenda arhiiviks… failidel ja kaustadel, ühel või mitmel korraga. „Ekstrakti siia“ on nutikas: arhiiv, milles on rohkem kui üks üksus, läheb selle järgi nimetatud kausta. Iga töö saab väikese akna, kus on näha selle edenemine, vajaduse korral parool ja valik, mida teha juba olemasolevate failidega. Sätetes saate valida, millised üksused kuvatakse. Kui Failihalduri eelvaatepaan on avatud, kuvatakse arhiivi valimisel selle sisu.
+Ava rakendusega BeeZip, Ava kaustana, Ekstrakti siia, Ekstrakti kausta „a\“, Ekstrakti asukohta…, Testi arhiivi, Lisa arhiivi „a.zip“, Lisa arhiivi „a.bhive“, Lisa arhiivi „a.7z“, Lisa arhiivi „a.tar.zst“ ja Tihenda arhiiviks… failidel ja kaustadel, ühel või mitmel korraga, ning Sule arhiivil, mille avasite kaustana. „Ekstrakti siia“ on nutikas: arhiiv, milles on rohkem kui üks üksus, läheb selle järgi nimetatud kausta. Iga töö saab väikese akna, kus on näha selle edenemine, vajaduse korral parool ja valik, mida teha juba olemasolevate failidega. Sätetes saate valida, millised üksused kuvatakse. Kui Failihalduri eelvaatepaan on avatud, kuvatakse arhiivi valimisel selle sisu.
 
 Töölauarakendus suurte arhiivide jaoks
 
-Vahekaardid, üks iga arhiivi jaoks, kus on kaustapuu, kirjed ning teksti, kuueteistkümnendkoodi või piltide eelvaade. Miljon kirjet loetletakse viivituseta. Ekstraktige kõik või ainult valitud kirjed, lohistage kirjeid Failihaldurisse, avage kirje selle rakenduses ja pange muudatused arhiivi tagasi. Redigeerige zip-, 7z-, tar-, cpio- ja ar-arhiive kohapeal. Testimine, teave, teisendamine ja jõudlustest. Hele ja tume kujundus. Avage arhiiv kaustana, mida saab kasutada iga programm, ja pange muudatused selle sulgemisel arhiivi tagasi.
+Vahekaardid, üks iga arhiivi jaoks, kus on kaustapuu, kirjed ning teksti, kuueteistkümnendkoodi või piltide eelvaade. Miljon kirjet loetletakse viivituseta. Ekstraktige kõik või ainult valitud kirjed, lohistage kirjeid Failihaldurisse, avage kirje selle rakenduses ja pange muudatused arhiivi tagasi. Redigeerige zip-, 7z-, tar-, cpio- ja ar-arhiive kohapeal ning värskendage arhiivi kettal olevast kaustast: uued ja muudetud failid lähevad arhiivi. Testimine, teave, teisendamine ja jõudlustest. Hele ja tume kujundus. Avage arhiiv kaustana, mida saab kasutada iga programm, ja pange muudatused selle sulgemisel arhiivi tagasi.
 
 BeeZipi enda vorming: .bhive
 
@@ -43,7 +43,7 @@ Käsurea ja AI-assistentide jaoks
 
 `beezip` töötab igas terminalis: loetlemine, ekstraktimine, loomine, testimine ja teisendamine, skriptide jaoks JSON-väljundiga. `beezip mcp` pakub samu käske AI-assistentidele, näiteks Claude'ile, ja kirjutab ainult teie lubatud kaustadesse.
 
-BeeZip on avatud lähtekoodiga, MIT ja Apache 2.0 litsentsi all.
+BeeZip on avatud lähtekoodiga, MIT või Apache 2.0 litsentsi all.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip on avatud lähtekoodiga, MIT ja Apache 2.0 litsentsi all.
 
 ## ReleaseNotes
 
-BeeZip 33 keeles. Nüüd ka ARM-protsessoriga arvutitele, koos Failihalduri menüü ja eelvaatepaaniga. Arhiive saab avada kaustadena, mida saab kasutada iga programm. Failihalduri eelvaatepaan näitab arhiivi sisu. .bhive-arhiivi lisamisel kirjutatakse ainult see, mida lisate, iga muudatus säilib versioonina ja .bhive-arhiivis võivad olla taasteandmed, mis parandavad kahjustusi. Arhiive saab värskendada kettal olevatest kaustadest.
+BeeZip 1.0.0, esimene stabiilne versioon. Nüüd 33 keeles ja ka ARM-protsessoriga arvutitele. Arhiive saab avada kaustadena, mida saab kasutada iga programm, Failihalduri eelvaatepaan näitab arhiivi sisu ning .bhive-arhiiv säilitab iga muudatuse versioonina ja võib sisaldada taasteandmeid, mis parandavad kahjustusi.
 
 ## AdditionalLicenseTerms
 

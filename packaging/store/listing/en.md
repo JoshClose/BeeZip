@@ -13,15 +13,15 @@ Open, extract and create archives from Explorer's right-click menu or a fast des
 
 ## Description
 
-BeeZip is an archive manager for Windows. Right-click files in Explorer to extract or compress them, or open archives in BeeZip's own window to look inside, preview, extract, edit and convert them.
+BeeZip is an archive manager for Windows, on PCs with an Intel, AMD or ARM processor. Right-click files in Explorer to extract or compress them, or open archives in BeeZip's own window to look inside, preview, extract, edit and convert them.
 
 Explorer's right-click menu, on Windows 10 and 11
 
-Extract here, Extract to "a\", Extract to…, Test archive, Add to "a.zip", Add to "a.7z", Add to "a.tar.zst" and Compress to…, on files and folders, one or many. Extract here is smart: an archive holding more than one item goes into a folder named after it. Each job gets a small window with its progress, the password when one is needed, and what to do with files already there. Choose which items show in Settings. With Explorer's preview pane open, selecting an archive shows what's inside it.
+Open with BeeZip, Open as folder, Extract here, Extract to "a\", Extract to…, Test archive, Add to "a.zip", Add to "a.bhive", Add to "a.7z", Add to "a.tar.zst" and Compress to…, on files and folders, one or many, and Close on an archive you opened as a folder. Extract here is smart: an archive holding more than one item goes into a folder named after it. Each job gets a small window with its progress, the password when one is needed, and what to do with files already there. Choose which items show in Settings. With Explorer's preview pane open, selecting an archive shows what's inside it.
 
 A desktop app for big archives
 
-Tabs, one per archive, with a folder tree, the entries and a preview of text, hex or images. A million entries list without a pause. Extract everything or what you select, drag entries out onto Explorer, open an entry in its app and put your changes back. Edit zip, 7z, tar, cpio and ar archives in place. Test, Info, Convert and Benchmark. Light and dark themes. Open an archive as a folder that any program can use, and put your changes back into it when you close it.
+Tabs, one per archive, with a folder tree, the entries and a preview of text, hex or images. A million entries list without a pause. Extract everything or what you select, drag entries out onto Explorer, open an entry in its app and put your changes back. Edit zip, 7z, tar, cpio and ar archives in place, and update an archive from a folder on disk: new and changed files go in. Test, Info, Convert and Benchmark. Light and dark themes. Open an archive as a folder that any program can use, and put your changes back into it when you close it.
 
 BeeZip's own format: .bhive
 
@@ -43,7 +43,7 @@ For the command line and AI assistants
 
 `beezip` works in any terminal: list, extract, create, test and convert, with JSON output for scripts. `beezip mcp` serves the same commands to AI assistants such as Claude, writing only under the folders you allow.
 
-BeeZip is open source, under the MIT and Apache 2.0 licenses.
+BeeZip is open source, under the MIT or Apache 2.0 license.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip is open source, under the MIT and Apache 2.0 licenses.
 
 ## ReleaseNotes
 
-BeeZip in 33 languages. Built for PCs with an ARM processor too, Explorer's menu and preview pane included. Archives open as folders that any program can use. Explorer's preview pane shows what's in an archive. Adding to a .bhive writes only what you add, keeps each edit as a version, and a .bhive can carry recovery data that mends damage. Update an archive from folders on disk.
+BeeZip 1.0.0, the first stable release. Now in 33 languages and on PCs with an ARM processor. Archives open as folders that any program can use, Explorer's preview pane shows what's inside an archive, and a .bhive keeps each edit as a version and can carry recovery data that mends damage.
 
 ## AdditionalLicenseTerms
 
