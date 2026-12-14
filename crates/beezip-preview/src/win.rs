@@ -3,18 +3,22 @@
 
 use std::sync::OnceLock;
 
-use windows::Win32::Foundation::{COLORREF, HANDLE, HMODULE};
+use windows::Win32::Foundation::{COLORREF, CloseHandle, HANDLE, HMODULE, HWND};
 use windows::Win32::System::ApplicationInstallationAndServicing::{
     ACTCTXW, ActivateActCtx, CreateActCtxW, DeactivateActCtx,
 };
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-    GetModuleFileNameW, GetModuleHandleExW,
+    GetModuleFileNameW, GetModuleHandleExW, GetModuleHandleW, GetProcAddress,
 };
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_UNAWARE,
+    GetAwarenessFromDpiAwarenessContext, GetWindowDpiAwarenessContext,
+    SetThreadDpiAwarenessContext,
 };
-use windows_core::{PCWSTR, PWSTR};
+use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetWindowThreadProcessId};
+use windows_core::{PCWSTR, PWSTR, s, w};
 
 // winbase.h's, which the windows crate keeps in another feature.
 const ACTCTX_FLAG_RESOURCE_NAME_VALID: u32 = 0x8;
@@ -102,6 +106,59 @@ impl Drop for PerMonitorDpi {
     }
 }
 
+/// The DPI a font from the app whose window holds `hwnd` is given for: the system DPI as the
+/// app's top-level window sees it, 96 when it's DPI-unaware. The app is the one at the top:
+/// on Windows 10 the pane's parent is a window of prevhost, the process hosting the pane,
+/// inside Explorer's. Windows fixes a process's system DPI when the process starts, so
+/// Explorer, started at sign-in, keeps the DPI the session had then, while prevhost, started
+/// after a remote session's scale changed, has the new one. None when Windows can't say: no
+/// window, a process this one may not query, or Windows 10 before 1803, which has no
+/// GetSystemDpiForProcess.
+pub fn font_dpi_of(hwnd: HWND) -> Option<u32> {
+    type SystemDpiForProcess = unsafe extern "system" fn(HANDLE) -> u32;
+    static SYSTEM_DPI_FOR_PROCESS: OnceLock<Option<SystemDpiForProcess>> = OnceLock::new();
+    if hwnd.is_invalid() {
+        return None;
+    }
+    // SAFETY: a window handle, which Windows checks.
+    let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
+    let hwnd = if root.is_invalid() { hwnd } else { root };
+    // SAFETY: as above.
+    let context = unsafe { GetWindowDpiAwarenessContext(hwnd) };
+    if context.is_invalid() {
+        return None;
+    }
+    // SAFETY: a context Windows just gave.
+    if unsafe { GetAwarenessFromDpiAwarenessContext(context) } == DPI_AWARENESS_UNAWARE {
+        return Some(96);
+    }
+    let system_dpi_for_process = (*SYSTEM_DPI_FOR_PROCESS.get_or_init(|| {
+        // SAFETY: user32 is loaded in any process with windows; the function, where Windows has
+        // it, has the signature above (winuser.h).
+        unsafe {
+            let user32 = GetModuleHandleW(w!("user32.dll")).ok()?;
+            let f = GetProcAddress(user32, s!("GetSystemDpiForProcess"))?;
+            Some(std::mem::transmute::<
+                unsafe extern "system" fn() -> isize,
+                SystemDpiForProcess,
+            >(f))
+        }
+    }))?;
+    let mut pid = 0;
+    // SAFETY: as above.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: a process id; the handle is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    // SAFETY: an open process handle; 0 when Windows can't say, such as for another session's.
+    let dpi = unsafe { system_dpi_for_process(process) };
+    // SAFETY: the handle opened above.
+    let _ = unsafe { CloseHandle(process) };
+    (dpi != 0).then_some(dpi)
+}
+
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
@@ -154,5 +211,83 @@ mod tests {
         assert_eq!(mix(COLORREF(0xffffff), COLORREF(0), 0), COLORREF(0));
         assert!(is_dark(COLORREF(0x202020)));
         assert!(!is_dark(COLORREF(0xffffff)));
+    }
+
+    /// A plain window made with the calling thread's DPI awareness.
+    fn window() -> HWND {
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WINDOW_EX_STYLE, WS_POPUP};
+        // SAFETY: a system class; the test destroys it.
+        unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!(""),
+                WS_POPUP,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap()
+    }
+
+    #[test]
+    fn a_hosts_font_dpi_is_its_system_dpi_or_96_when_unaware() {
+        use windows::Win32::UI::HiDpi::{
+            DPI_AWARENESS_CONTEXT_UNAWARE, GetDpiForSystem, SetThreadDpiAwarenessContext,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
+        assert_eq!(font_dpi_of(HWND::default()), None);
+        // An app that knows the system DPI gives fonts for it: this process's, here.
+        let aware = {
+            let _dpi = PerMonitorDpi::enter();
+            let hwnd = window();
+            // SAFETY: no preconditions; per-monitor aware, it's the process's system DPI.
+            (hwnd, unsafe { GetDpiForSystem() })
+        };
+        assert_eq!(font_dpi_of(aware.0), Some(aware.1));
+        // A window inside the app's, as Windows 10's prevhost's is inside Explorer's: the app's.
+        let child = {
+            use windows::Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, WINDOW_EX_STYLE, WS_CHILD,
+            };
+            let _dpi = PerMonitorDpi::enter();
+            // SAFETY: a system class, inside the window above, destroyed with it.
+            unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("STATIC"),
+                    w!(""),
+                    WS_CHILD,
+                    0,
+                    0,
+                    5,
+                    5,
+                    Some(aware.0),
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .unwrap()
+        };
+        assert_eq!(font_dpi_of(child), Some(aware.1));
+        // An unaware one, for 96 DPI, whatever the system's.
+        // SAFETY: the calling thread's awareness only, restored below.
+        let before = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE) };
+        let unaware = window();
+        // SAFETY: as above.
+        unsafe { SetThreadDpiAwarenessContext(before) };
+        assert_eq!(font_dpi_of(unaware), Some(96));
+        // SAFETY: the windows made above, on this thread.
+        unsafe {
+            let _ = DestroyWindow(aware.0);
+            let _ = DestroyWindow(unaware);
+        }
     }
 }
