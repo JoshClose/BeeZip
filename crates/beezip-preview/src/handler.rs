@@ -37,7 +37,7 @@ use crate::guard::{Live, guard, guard_or};
 use crate::item::{self, Item};
 use crate::pane::{self, Content, Visuals};
 use crate::worker::{self, Job};
-use crate::{settings, strings};
+use crate::{settings, strings, win};
 
 /// Which registration made the object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -275,9 +275,12 @@ impl IPreviewHandlerVisuals_Impl for Handler_Impl {
             }
             // SAFETY: a non-null LOGFONTW from the host, copied.
             let font = unsafe { plf.read() };
-            // The DPI it's for, in the host's own DPI awareness, which this thread has now.
+            // The DPI it's for: the system DPI of the app whose window the pane is in (SetWindow
+            // came first), which isn't this process's when the app started before a remote
+            // session's scale changed. Else as this thread sees it, in the host's awareness.
+            let parent = self.state.borrow().parent;
             // SAFETY: no preconditions.
-            let dpi = unsafe { GetDpiForSystem() };
+            let dpi = win::font_dpi_of(parent).unwrap_or_else(|| unsafe { GetDpiForSystem() });
             self.restyle(|v| {
                 v.font = Some(font);
                 v.font_dpi = dpi;

@@ -96,9 +96,10 @@ pub struct Visuals {
     pub background: COLORREF,
     pub text: COLORREF,
     pub font: Option<LOGFONTW>,
-    /// The DPI `font` was given for: the system DPI as the host's thread sees it when it sets
-    /// the font. Explorer gives it for the system DPI, which isn't the window's when the screens'
-    /// scales differ or a remote session's scale changed after sign-in.
+    /// The DPI `font` was given for: the system DPI of the app whose window the pane is in
+    /// (`win::font_dpi_of`). Explorer gives it for its system DPI, which isn't the window's when
+    /// the screens' scales differ or a remote session's scale changed after sign-in, nor the
+    /// hosting process's when that started after the change.
     pub font_dpi: u32,
 }
 
