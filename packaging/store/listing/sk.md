@@ -13,15 +13,15 @@ Otvárajte, extrahujte a vytvárajte archívy z kontextovej ponuky Prieskumníka
 
 ## Description
 
-BeeZip je správca archívov pre Windows. Kliknutím pravým tlačidlom myši na súbory v Prieskumníkovi ich extrahujete alebo skomprimujete. Archívy môžete otvoriť aj vo vlastnom okne BeeZip, kde si pozriete ich obsah, zobrazíte ukážku a môžete ich extrahovať, upravovať a konvertovať.
+BeeZip je správca archívov pre Windows na počítačoch s procesorom Intel, AMD alebo ARM. Kliknutím pravým tlačidlom myši na súbory v Prieskumníkovi ich extrahujete alebo skomprimujete. Archívy môžete otvoriť aj vo vlastnom okne BeeZip, kde si pozriete ich obsah, zobrazíte ukážku a môžete ich extrahovať, upravovať a konvertovať.
 
 Kontextová ponuka Prieskumníka vo Windows 10 a 11
 
-Extrahovať sem, Extrahovať do „a\“, Extrahovať do…, Otestovať archív, Pridať do „a.zip“, Pridať do „a.7z“, Pridať do „a.tar.zst“ a Komprimovať do… pre súbory a priečinky, jeden aj viacero naraz. Extrahovať sem je inteligentné: archív s viac ako jednou položkou sa extrahuje do priečinka pomenovaného podľa neho. Každá úloha dostane malé okno s priebehom, s výzvou na heslo, keď je potrebné, a s voľbou, čo urobiť so súbormi, ktoré už existujú. V Nastaveniach si vyberiete, ktoré položky sa zobrazia. Keď je otvorená tabla ukážky Prieskumníka, po výbere archívu sa zobrazí jeho obsah.
+Otvoriť pomocou BeeZip, Otvoriť ako priečinok, Extrahovať sem, Extrahovať do „a\“, Extrahovať do…, Otestovať archív, Pridať do „a.zip“, Pridať do „a.bhive“, Pridať do „a.7z“, Pridať do „a.tar.zst“ a Komprimovať do… pre súbory a priečinky, jeden aj viacero naraz, a Zavrieť pre archív, ktorý ste otvorili ako priečinok. Extrahovať sem je inteligentné: archív s viac ako jednou položkou sa extrahuje do priečinka pomenovaného podľa neho. Každá úloha dostane malé okno s priebehom, s výzvou na heslo, keď je potrebné, a s voľbou, čo urobiť so súbormi, ktoré už existujú. V Nastaveniach si vyberiete, ktoré položky sa zobrazia. Keď je otvorená tabla ukážky Prieskumníka, po výbere archívu sa zobrazí jeho obsah.
 
 Počítačová aplikácia pre veľké archívy
 
-Karty, jedna pre každý archív, so stromom priečinkov, položkami a ukážkou textu, šestnástkového zobrazenia alebo obrázkov. Milión položiek sa zobrazí bez čakania. Extrahujte všetko alebo len vybraté položky, presuňte položky myšou do Prieskumníka, otvorte položku v jej aplikácii a vložte zmeny späť. Upravujte archívy zip, 7z, tar, cpio a ar priamo. Testovanie, informácie, konverzia a test výkonu. Svetlý a tmavý motív. Otvorte archív ako priečinok, ktorý môže používať ľubovoľný program, a pri jeho zatvorení doň vložte svoje zmeny.
+Karty, jedna pre každý archív, so stromom priečinkov, položkami a ukážkou textu, šestnástkového zobrazenia alebo obrázkov. Milión položiek sa zobrazí bez čakania. Extrahujte všetko alebo len vybraté položky, presuňte položky myšou do Prieskumníka, otvorte položku v jej aplikácii a vložte zmeny späť. Upravujte archívy zip, 7z, tar, cpio a ar priamo a aktualizujte archív z priečinka na disku: pridajú sa doň nové a zmenené súbory. Testovanie, informácie, konverzia a test výkonu. Svetlý a tmavý motív. Otvorte archív ako priečinok, ktorý môže používať ľubovoľný program, a pri jeho zatvorení doň vložte svoje zmeny.
 
 Vlastný formát BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Pre príkazový riadok a asistentov AI
 
 `beezip` funguje v ľubovoľnom termináli: výpis, extrahovanie, vytváranie, testovanie a konverzia s výstupom JSON pre skripty. `beezip mcp` poskytuje rovnaké príkazy asistentom AI, ako je Claude, a zapisuje iba do priečinkov, ktoré povolíte.
 
-BeeZip je softvér s otvoreným zdrojovým kódom pod licenciami MIT a Apache 2.0.
+BeeZip je softvér s otvoreným zdrojovým kódom pod licenciou MIT alebo Apache 2.0.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip je softvér s otvoreným zdrojovým kódom pod licenciami MIT a Apache 2.
 
 ## ReleaseNotes
 
-BeeZip v 33 jazykoch. Zostavený aj pre počítače s procesorom ARM vrátane ponuky Prieskumníka a tably ukážky. Archívy sa otvárajú ako priečinky, ktoré môže používať ľubovoľný program. Tabla ukážky Prieskumníka zobrazuje obsah archívu. Pri pridávaní do súboru .bhive sa zapíše iba to, čo pridáte, každá úprava sa uchová ako verzia a .bhive môže obsahovať údaje na obnovenie, ktoré opravia poškodenie. Aktualizácia archívu z priečinkov na disku.
+BeeZip 1.0.0, prvé stabilné vydanie. Teraz v 33 jazykoch a na počítačoch s procesorom ARM. Archívy sa otvárajú ako priečinky, ktoré môže používať ľubovoľný program, tabla ukážky Prieskumníka zobrazuje obsah archívu a .bhive uchováva každú úpravu ako verziu a môže obsahovať údaje na obnovenie, ktoré opravia poškodenie.
 
 ## AdditionalLicenseTerms
 

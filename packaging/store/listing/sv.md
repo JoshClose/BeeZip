@@ -13,15 +13,15 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## Description
 
-BeeZip är en arkivhanterare för Windows. Högerklicka på filer i Utforskaren för att extrahera eller komprimera dem, eller öppna arkiv i BeeZips eget fönster för att se vad de innehåller, förhandsgranska, extrahera, redigera och konvertera dem.
+BeeZip är en arkivhanterare för Windows, på datorer med Intel-, AMD- eller ARM-processor. Högerklicka på filer i Utforskaren för att extrahera eller komprimera dem, eller öppna arkiv i BeeZips eget fönster för att se vad de innehåller, förhandsgranska, extrahera, redigera och konvertera dem.
 
 Utforskarens snabbmeny, i Windows 10 och 11
 
-Extrahera här, Extrahera till ”a\”, Extrahera till…, Testa arkivet, Lägg till i ”a.zip”, Lägg till i ”a.7z”, Lägg till i ”a.tar.zst” och Komprimera till…, för filer och mappar, en eller flera. Extrahera här är smart: ett arkiv som innehåller mer än ett objekt hamnar i en mapp med arkivets namn. Varje jobb får ett litet fönster som visar förloppet, frågar efter lösenordet när det behövs och vad som ska hända med filer som redan finns. Välj i Inställningar vilka objekt som visas. När Utforskarens förhandsgranskningsfönster är öppet visar ett markerat arkiv vad det innehåller.
+Öppna med BeeZip, Öppna som mapp, Extrahera här, Extrahera till ”a\”, Extrahera till…, Testa arkivet, Lägg till i ”a.zip”, Lägg till i ”a.bhive”, Lägg till i ”a.7z”, Lägg till i ”a.tar.zst” och Komprimera till…, för filer och mappar, en eller flera, och Stäng för ett arkiv som du har öppnat som mapp. Extrahera här är smart: ett arkiv som innehåller mer än ett objekt hamnar i en mapp med arkivets namn. Varje jobb får ett litet fönster som visar förloppet, frågar efter lösenordet när det behövs och vad som ska hända med filer som redan finns. Välj i Inställningar vilka objekt som visas. När Utforskarens förhandsgranskningsfönster är öppet visar ett markerat arkiv vad det innehåller.
 
 En skrivbordsapp för stora arkiv
 
-Flikar, en per arkiv, med ett mappträd, posterna och förhandsgranskning av text, hex eller bilder. En miljon poster listas utan paus. Extrahera allt eller det du markerar, dra ut poster till Utforskaren, öppna en post i dess app och lägg tillbaka dina ändringar. Redigera zip-, 7z-, tar-, cpio- och ar-arkiv på plats. Testa, Information, Konvertera och Prestandatest. Ljust och mörkt tema. Öppna ett arkiv som en mapp som alla program kan använda, och lägg tillbaka dina ändringar i arkivet när du stänger den.
+Flikar, en per arkiv, med ett mappträd, posterna och förhandsgranskning av text, hex eller bilder. En miljon poster listas utan paus. Extrahera allt eller det du markerar, dra ut poster till Utforskaren, öppna en post i dess app och lägg tillbaka dina ändringar. Redigera zip-, 7z-, tar-, cpio- och ar-arkiv på plats, och uppdatera ett arkiv från en mapp på disken: nya och ändrade filer läggs in. Testa, Information, Konvertera och Prestandatest. Ljust och mörkt tema. Öppna ett arkiv som en mapp som alla program kan använda, och lägg tillbaka dina ändringar i arkivet när du stänger den.
 
 BeeZips eget format: .bhive
 
@@ -43,7 +43,7 @@ För kommandoraden och AI-assistenter
 
 `beezip` fungerar i alla terminaler: lista, extrahera, skapa, testa och konvertera, med JSON-utdata för skript. `beezip mcp` erbjuder samma kommandon till AI-assistenter som Claude, och skriver bara i de mappar som du tillåter.
 
-BeeZip är öppen källkod, under licenserna MIT och Apache 2.0.
+BeeZip är öppen källkod, under MIT- eller Apache 2.0-licensen.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip är öppen källkod, under licenserna MIT och Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip på 33 språk. Nu även för datorer med ARM-processor, Utforskarens meny och förhandsgranskningsfönster inräknade. Arkiv kan öppnas som mappar som alla program kan använda. Utforskarens förhandsgranskningsfönster visar vad ett arkiv innehåller. När du lägger till i ett .bhive-arkiv skrivs bara det du lägger till, varje redigering sparas som en version, och ett .bhive-arkiv kan innehålla återställningsdata som lagar skador. Uppdatera ett arkiv från mappar på disken.
+BeeZip 1.0.0, den första stabila versionen. Nu på 33 språk och på datorer med ARM-processor. Arkiv kan öppnas som mappar som alla program kan använda, Utforskarens förhandsgranskningsfönster visar vad ett arkiv innehåller, och ett .bhive-arkiv sparar varje redigering som en version och kan innehålla återställningsdata som lagar skador.
 
 ## AdditionalLicenseTerms
 

@@ -13,15 +13,15 @@ Abra, extraia e crie arquivos a partir do menu de contexto do Explorador de Fich
 
 ## Description
 
-O BeeZip é um gestor de arquivos para Windows. Clique com o botão direito do rato em ficheiros no Explorador de Ficheiros para os extrair ou comprimir, ou abra arquivos na janela do próprio BeeZip para ver o que contêm, pré-visualizá-los, extraí-los, editá-los e convertê-los.
+O BeeZip é um gestor de arquivos para Windows, em PCs com processador Intel, AMD ou ARM. Clique com o botão direito do rato em ficheiros no Explorador de Ficheiros para os extrair ou comprimir, ou abra arquivos na janela do próprio BeeZip para ver o que contêm, pré-visualizá-los, extraí-los, editá-los e convertê-los.
 
 O menu de contexto do Explorador de Ficheiros, no Windows 10 e 11
 
-Extrair aqui, Extrair para "a\", Extrair para…, Testar arquivo, Adicionar a "a.zip", Adicionar a "a.7z", Adicionar a "a.tar.zst" e Comprimir para…, em ficheiros e pastas, um ou vários. Extrair aqui é inteligente: um arquivo com mais de um item vai para uma pasta com o nome dele. Cada tarefa tem uma pequena janela com o progresso, a palavra-passe quando é necessária e o que fazer com os ficheiros que já existem. Escolha nas Definições os itens que aparecem. Com o painel de pré-visualização do Explorador de Ficheiros aberto, selecionar um arquivo mostra o que contém.
+Abrir com o BeeZip, Abrir como pasta, Extrair aqui, Extrair para "a\", Extrair para…, Testar arquivo, Adicionar a "a.zip", Adicionar a "a.bhive", Adicionar a "a.7z", Adicionar a "a.tar.zst" e Comprimir para…, em ficheiros e pastas, um ou vários, além de Fechar num arquivo que abriu como pasta. Extrair aqui é inteligente: um arquivo com mais de um item vai para uma pasta com o nome dele. Cada tarefa tem uma pequena janela com o progresso, a palavra-passe quando é necessária e o que fazer com os ficheiros que já existem. Escolha nas Definições os itens que aparecem. Com o painel de pré-visualização do Explorador de Ficheiros aberto, selecionar um arquivo mostra o que contém.
 
 Uma aplicação de ambiente de trabalho para arquivos grandes
 
-Separadores, um por arquivo, com uma árvore de pastas, as entradas e uma pré-visualização de texto, hexadecimal ou imagens. Um milhão de entradas aparecem na lista sem pausas. Extraia tudo ou o que selecionar, arraste entradas para o Explorador de Ficheiros, abra uma entrada na respetiva aplicação e coloque as alterações de volta no arquivo. Edite arquivos zip, 7z, tar, cpio e ar no próprio ficheiro. Testar, Informações, Converter e Teste de desempenho. Temas claro e escuro. Abra um arquivo como uma pasta que qualquer programa pode utilizar e coloque as alterações de volta no arquivo quando a fechar.
+Separadores, um por arquivo, com uma árvore de pastas, as entradas e uma pré-visualização de texto, hexadecimal ou imagens. Um milhão de entradas aparecem na lista sem pausas. Extraia tudo ou o que selecionar, arraste entradas para o Explorador de Ficheiros, abra uma entrada na respetiva aplicação e coloque as alterações de volta no arquivo. Edite arquivos zip, 7z, tar, cpio e ar no próprio ficheiro e atualize um arquivo a partir de uma pasta no disco: os ficheiros novos e alterados são incluídos. Testar, Informações, Converter e Teste de desempenho. Temas claro e escuro. Abra um arquivo como uma pasta que qualquer programa pode utilizar e coloque as alterações de volta no arquivo quando a fechar.
 
 O formato próprio do BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Para a linha de comandos e assistentes de IA
 
 `beezip` funciona em qualquer terminal: listar, extrair, criar, testar e converter, com saída JSON para scripts. `beezip mcp` disponibiliza os mesmos comandos a assistentes de IA como o Claude, escrevendo apenas nas pastas que permitir.
 
-O BeeZip é código aberto, sob as licenças MIT e Apache 2.0.
+O BeeZip é código aberto, sob a Licença MIT ou a Licença Apache 2.0, à sua escolha.
 
 ## Features
 
@@ -77,7 +77,7 @@ O BeeZip é código aberto, sob as licenças MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-O BeeZip em 33 idiomas. Compilado também para PCs com processador ARM, incluindo o menu e o painel de pré-visualização do Explorador de Ficheiros. Os arquivos abrem-se como pastas que qualquer programa pode utilizar. O painel de pré-visualização do Explorador de Ficheiros mostra o que um arquivo contém. Adicionar ficheiros a um .bhive escreve apenas o que adiciona e mantém cada edição como uma versão, e um .bhive pode incluir dados de recuperação que corrigem danos. Atualize um arquivo a partir de pastas no disco.
+O BeeZip 1.0.0, a primeira versão estável. Agora em 33 idiomas e em PCs com processador ARM. Os arquivos abrem-se como pastas que qualquer programa pode utilizar, o painel de pré-visualização do Explorador de Ficheiros mostra o que um arquivo contém, e um .bhive mantém cada edição como uma versão e pode incluir dados de recuperação que corrigem danos.
 
 ## AdditionalLicenseTerms
 

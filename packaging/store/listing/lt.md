@@ -13,15 +13,15 @@ Atidarykite, išskleiskite ir kurkite archyvus naudodami Failų naršyklės kont
 
 ## Description
 
-BeeZip – archyvų tvarkyklė, skirta Windows. Dešiniuoju pelės mygtuku spustelėkite failus Failų naršyklėje, kad juos išskleistumėte ar suglaudintumėte, arba atidarykite archyvus paties BeeZip lange, kad pamatytumėte jų turinį, peržiūrėtumėte, išskleistumėte, redaguotumėte ir konvertuotumėte.
+BeeZip – archyvų tvarkyklė, skirta Windows kompiuteriams su Intel, AMD arba ARM procesoriumi. Dešiniuoju pelės mygtuku spustelėkite failus Failų naršyklėje, kad juos išskleistumėte ar suglaudintumėte, arba atidarykite archyvus paties BeeZip lange, kad pamatytumėte jų turinį, peržiūrėtumėte, išskleistumėte, redaguotumėte ir konvertuotumėte.
 
 Failų naršyklės kontekstinis meniu, Windows 10 ir 11
 
-Išskleisti čia, Išskleisti į „a\“, Išskleisti į…, Tikrinti archyvą, Įtraukti į „a.zip“, Įtraukti į „a.7z“, Įtraukti į „a.tar.zst“ ir Suglaudinti į… – failams ir aplankams, vienam ar keliems. „Išskleisti čia“ veikia protingai: archyvas, kuriame yra daugiau nei vienas elementas, išskleidžiamas į jo vardu pavadintą aplanką. Kiekviena užduotis gauna nedidelį langą, kuriame rodoma eiga, prireikus prašoma slaptažodžio ir klausiama, ką daryti su jau esamais failais. Parametruose pasirinkite, kurie elementai rodomi. Kai atidaryta Failų naršyklės peržiūros sritis, pažymėjus archyvą rodoma, kas jame yra.
+Atidaryti naudojant BeeZip, Atidaryti kaip aplanką, Išskleisti čia, Išskleisti į „a\“, Išskleisti į…, Tikrinti archyvą, Įtraukti į „a.zip“, Įtraukti į „a.bhive“, Įtraukti į „a.7z“, Įtraukti į „a.tar.zst“ ir Suglaudinti į… – failams ir aplankams, vienam ar keliems, taip pat Uždaryti archyvui, kurį atidarėte kaip aplanką. „Išskleisti čia“ veikia protingai: archyvas, kuriame yra daugiau nei vienas elementas, išskleidžiamas į jo vardu pavadintą aplanką. Kiekviena užduotis gauna nedidelį langą, kuriame rodoma eiga, prireikus prašoma slaptažodžio ir klausiama, ką daryti su jau esamais failais. Parametruose pasirinkite, kurie elementai rodomi. Kai atidaryta Failų naršyklės peržiūros sritis, pažymėjus archyvą rodoma, kas jame yra.
 
 Kompiuterio programėlė dideliems archyvams
 
-Skirtukai, po vieną kiekvienam archyvui, su aplankų medžiu, įrašais ir teksto, šešioliktainio kodo ar vaizdų peržiūra. Milijonas įrašų pateikiamas be delsos. Išskleiskite viską arba tai, ką pažymėjote, nuvilkite įrašus į Failų naršyklę, atidarykite įrašą jo programėlėje ir grąžinkite pakeitimus į archyvą. Redaguokite zip, 7z, tar, cpio ir ar archyvus vietoje. Tikrinimas, informacija, konvertavimas ir našumo testas. Šviesi ir tamsi temos. Atidarykite archyvą kaip aplanką, kurį gali naudoti bet kuri programa, ir uždarydami grąžinkite į jį savo pakeitimus.
+Skirtukai, po vieną kiekvienam archyvui, su aplankų medžiu, įrašais ir teksto, šešioliktainio kodo ar vaizdų peržiūra. Milijonas įrašų pateikiamas be delsos. Išskleiskite viską arba tai, ką pažymėjote, nuvilkite įrašus į Failų naršyklę, atidarykite įrašą jo programėlėje ir grąžinkite pakeitimus į archyvą. Redaguokite zip, 7z, tar, cpio ir ar archyvus vietoje ir atnaujinkite archyvą iš disko aplanko: nauji ir pakeisti failai įtraukiami į archyvą. Tikrinimas, informacija, konvertavimas ir našumo testas. Šviesi ir tamsi temos. Atidarykite archyvą kaip aplanką, kurį gali naudoti bet kuri programa, ir uždarydami grąžinkite į jį savo pakeitimus.
 
 Paties BeeZip formatas: .bhive
 
@@ -43,7 +43,7 @@ Komandinei eilutei ir DI asistentams
 
 `beezip` veikia bet kuriame terminale: pateikia sąrašus, išskleidžia, kuria, tikrina ir konvertuoja, su JSON išvestimi scenarijams. `beezip mcp` pateikia tas pačias komandas DI asistentams, pvz., Claude, ir rašo tik į jūsų leidžiamus aplankus.
 
-BeeZip yra atvirojo kodo programinė įranga, licencijuota pagal MIT ir Apache 2.0 licencijas.
+BeeZip yra atvirojo kodo programinė įranga, licencijuota pagal MIT arba Apache 2.0 licenciją.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip yra atvirojo kodo programinė įranga, licencijuota pagal MIT ir Apache 2
 
 ## ReleaseNotes
 
-BeeZip 33 kalbomis. Dabar ir kompiuteriams su ARM procesoriumi, įskaitant Failų naršyklės meniu ir peržiūros sritį. Archyvus galima atidaryti kaip aplankus, kuriuos gali naudoti bet kuri programa. Failų naršyklės peržiūros sritis rodo, kas yra archyve. Įtraukiant į .bhive įrašoma tik tai, ką įtraukiate, kiekvienas keitimas išsaugomas kaip versija, o .bhive gali turėti atkūrimo duomenų, kurie ištaiso pažeidimus. Archyvą galima atnaujinti iš disko aplankų.
+BeeZip 1.0.0 – pirmoji stabili versija. Dabar 33 kalbomis, taip pat kompiuteriams su ARM procesoriumi. Archyvus galima atidaryti kaip aplankus, kuriuos gali naudoti bet kuri programa, Failų naršyklės peržiūros sritis rodo, kas yra archyve, o .bhive kiekvieną keitimą išsaugo kaip versiją ir gali turėti atkūrimo duomenų, kurie ištaiso pažeidimus.
 
 ## AdditionalLicenseTerms
 

@@ -59,7 +59,10 @@ pub fn run(exported: &str) -> Result<()> {
         filled.len(),
         filled.join(", ")
     );
-    println!("Import it in Partner Center: the app's Store listings, Export/Import listings.");
+    println!(
+        "Import it in Partner Center: Application overview, Store listings, Import listings. A new \
+         picture goes in a folder with the CSV, named from the folder down (import/1.png)."
+    );
     Ok(())
 }
 

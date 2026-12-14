@@ -13,15 +13,15 @@ Otwieraj, wyodrębniaj i twórz archiwa z menu kontekstowego Eksploratora plikó
 
 ## Description
 
-BeeZip to menedżer archiwów dla systemu Windows. Kliknij pliki prawym przyciskiem myszy w Eksploratorze plików, aby je wyodrębnić lub skompresować, albo otwieraj archiwa we własnym oknie BeeZip, aby przeglądać ich zawartość, wyświetlać podgląd, wyodrębniać, edytować i konwertować.
+BeeZip to menedżer archiwów dla systemu Windows na komputerach z procesorem Intel, AMD lub ARM. Kliknij pliki prawym przyciskiem myszy w Eksploratorze plików, aby je wyodrębnić lub skompresować, albo otwieraj archiwa we własnym oknie BeeZip, aby przeglądać ich zawartość, wyświetlać podgląd, wyodrębniać, edytować i konwertować.
 
 Menu kontekstowe Eksploratora plików w systemach Windows 10 i 11
 
-Wyodrębnij tutaj, Wyodrębnij do „a\”, Wyodrębnij do…, Testuj archiwum, Dodaj do „a.zip”, Dodaj do „a.7z”, Dodaj do „a.tar.zst” i Kompresuj do… — dla plików i folderów, jednego lub wielu. „Wyodrębnij tutaj” działa inteligentnie: archiwum zawierające więcej niż jeden element trafia do folderu nazwanego tak jak ono. Każde zadanie ma małe okno, które pokazuje postęp, pyta o hasło, gdy jest potrzebne, i pozwala zdecydować, co zrobić z plikami, które już istnieją. W Ustawieniach wybierzesz, które pozycje są widoczne. Gdy okienko podglądu Eksploratora plików jest otwarte, zaznaczenie archiwum pokazuje jego zawartość.
+Otwórz za pomocą BeeZip, Otwórz jako folder, Wyodrębnij tutaj, Wyodrębnij do „a\”, Wyodrębnij do…, Testuj archiwum, Dodaj do „a.zip”, Dodaj do „a.bhive”, Dodaj do „a.7z”, Dodaj do „a.tar.zst” i Kompresuj do… — dla plików i folderów, jednego lub wielu, a także Zamknij dla archiwum otwartego jako folder. „Wyodrębnij tutaj” działa inteligentnie: archiwum zawierające więcej niż jeden element trafia do folderu nazwanego tak jak ono. Każde zadanie ma małe okno, które pokazuje postęp, pyta o hasło, gdy jest potrzebne, i pozwala zdecydować, co zrobić z plikami, które już istnieją. W Ustawieniach wybierzesz, które pozycje są widoczne. Gdy okienko podglądu Eksploratora plików jest otwarte, zaznaczenie archiwum pokazuje jego zawartość.
 
 Aplikacja klasyczna do dużych archiwów
 
-Karty, po jednej na archiwum, z drzewem folderów, listą elementów i podglądem tekstu, zapisu szesnastkowego lub obrazów. Milion elementów wyświetla się bez zwłoki. Wyodrębniaj wszystko lub zaznaczone elementy, przeciągaj elementy do Eksploratora plików, otwieraj element w jego aplikacji i zapisuj zmiany z powrotem w archiwum. Edytuj archiwa zip, 7z, tar, cpio i ar bez tworzenia ich od nowa. Testowanie, informacje, konwersja i test wydajności. Jasny i ciemny motyw. Otwórz archiwum jako folder, którego może używać każdy program, a przy zamykaniu umieść w nim wprowadzone zmiany.
+Karty, po jednej na archiwum, z drzewem folderów, listą elementów i podglądem tekstu, zapisu szesnastkowego lub obrazów. Milion elementów wyświetla się bez zwłoki. Wyodrębniaj wszystko lub zaznaczone elementy, przeciągaj elementy do Eksploratora plików, otwieraj element w jego aplikacji i zapisuj zmiany z powrotem w archiwum. Edytuj archiwa zip, 7z, tar, cpio i ar bez tworzenia ich od nowa oraz aktualizuj archiwum z folderu na dysku: nowe i zmienione pliki trafiają do archiwum. Testowanie, informacje, konwersja i test wydajności. Jasny i ciemny motyw. Otwórz archiwum jako folder, którego może używać każdy program, a przy zamykaniu umieść w nim wprowadzone zmiany.
 
 Własny format BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Dla wiersza polecenia i asystentów AI
 
 `beezip` działa w każdym terminalu: wyświetla zawartość, wyodrębnia, tworzy, testuje i konwertuje, z danymi wyjściowymi JSON dla skryptów. `beezip mcp` udostępnia te same polecenia asystentom AI, takim jak Claude, i zapisuje tylko w folderach, na które zezwolisz.
 
-BeeZip jest oprogramowaniem open source, dostępnym na licencjach MIT i Apache 2.0.
+BeeZip jest oprogramowaniem open source, dostępnym na licencji MIT lub Apache 2.0.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip jest oprogramowaniem open source, dostępnym na licencjach MIT i Apache 2
 
 ## ReleaseNotes
 
-BeeZip w 33 językach. Teraz także na komputery z procesorem ARM, razem z menu kontekstowym i okienkiem podglądu Eksploratora plików. Archiwa otwierają się jako foldery, których może używać każdy program. Okienko podglądu Eksploratora plików pokazuje zawartość archiwum. Dodawanie do archiwum .bhive zapisuje tylko to, co dodajesz, i zachowuje każdą edycję jako wersję, a archiwum .bhive może zawierać dane odzyskiwania, które naprawiają uszkodzenia. Aktualizowanie archiwum na podstawie folderów na dysku.
+BeeZip 1.0.0 — pierwsza stabilna wersja. Teraz w 33 językach, także na komputerach z procesorem ARM. Archiwa otwierają się jako foldery, których może używać każdy program, okienko podglądu Eksploratora plików pokazuje zawartość archiwum, a archiwum .bhive zachowuje każdą edycję jako wersję i może zawierać dane odzyskiwania, które naprawiają uszkodzenia.
 
 ## AdditionalLicenseTerms
 

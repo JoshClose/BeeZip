@@ -13,15 +13,15 @@ Abra, extraia e crie arquivos compactados pelo menu de contexto do Explorador de
 
 ## Description
 
-O BeeZip é um gerenciador de arquivos compactados para Windows. Clique com o botão direito do mouse em arquivos no Explorador de Arquivos para extraí-los ou compactá-los, ou abra arquivos compactados na janela do próprio BeeZip para ver o conteúdo, visualizar, extrair, editar e converter.
+O BeeZip é um gerenciador de arquivos compactados para Windows, em computadores com processador Intel, AMD ou ARM. Clique com o botão direito do mouse em arquivos no Explorador de Arquivos para extraí-los ou compactá-los, ou abra arquivos compactados na janela do próprio BeeZip para ver o conteúdo, visualizar, extrair, editar e converter.
 
 O menu de contexto do Explorador de Arquivos, no Windows 10 e 11
 
-Extrair aqui, Extrair para "a\", Extrair para…, Testar arquivo compactado, Adicionar a "a.zip", Adicionar a "a.7z", Adicionar a "a.tar.zst" e Compactar para…, em arquivos e pastas, um ou vários. Extrair aqui é inteligente: um arquivo compactado com mais de um item vai para uma pasta com o nome dele. Cada tarefa ganha uma pequena janela com o progresso, a senha quando necessária e o que fazer com os arquivos que já existem. Escolha em Configurações quais itens aparecem. Com o painel de visualização do Explorador de Arquivos aberto, selecionar um arquivo compactado mostra o conteúdo dele.
+Abrir com o BeeZip, Abrir como pasta, Extrair aqui, Extrair para "a\", Extrair para…, Testar arquivo compactado, Adicionar a "a.zip", Adicionar a "a.bhive", Adicionar a "a.7z", Adicionar a "a.tar.zst" e Compactar para…, em arquivos e pastas, um ou vários, além de Fechar em um arquivo compactado que você abriu como pasta. Extrair aqui é inteligente: um arquivo compactado com mais de um item vai para uma pasta com o nome dele. Cada tarefa ganha uma pequena janela com o progresso, a senha quando necessária e o que fazer com os arquivos que já existem. Escolha em Configurações quais itens aparecem. Com o painel de visualização do Explorador de Arquivos aberto, selecionar um arquivo compactado mostra o conteúdo dele.
 
 Um aplicativo de área de trabalho para arquivos compactados grandes
 
-Guias, uma por arquivo compactado, com uma árvore de pastas, os itens e uma visualização de texto, hexadecimal ou imagens. Um milhão de itens são listados sem pausa. Extraia tudo ou o que você selecionar, arraste itens para o Explorador de Arquivos, abra um item no aplicativo dele e coloque suas alterações de volta. Edite arquivos zip, 7z, tar, cpio e ar no próprio local. Testar, Informações, Converter e Teste de desempenho. Temas claro e escuro. Abra um arquivo compactado como uma pasta que qualquer programa pode usar, e coloque suas alterações de volta nele ao fechá-la.
+Guias, uma por arquivo compactado, com uma árvore de pastas, os itens e uma visualização de texto, hexadecimal ou imagens. Um milhão de itens são listados sem pausa. Extraia tudo ou o que você selecionar, arraste itens para o Explorador de Arquivos, abra um item no aplicativo dele e coloque suas alterações de volta. Edite arquivos zip, 7z, tar, cpio e ar no próprio local e atualize um arquivo compactado a partir de uma pasta no disco: os arquivos novos e alterados são incluídos. Testar, Informações, Converter e Teste de desempenho. Temas claro e escuro. Abra um arquivo compactado como uma pasta que qualquer programa pode usar, e coloque suas alterações de volta nele ao fechá-la.
 
 O formato próprio do BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Para a linha de comando e assistentes de IA
 
 O `beezip` funciona em qualquer terminal: listar, extrair, criar, testar e converter, com saída JSON para scripts. O `beezip mcp` oferece os mesmos comandos a assistentes de IA como o Claude, gravando apenas nas pastas que você permitir.
 
-O BeeZip é de código aberto, sob as licenças MIT e Apache 2.0.
+O BeeZip é de código aberto, sob a Licença MIT ou a Licença Apache 2.0, à sua escolha.
 
 ## Features
 
@@ -77,7 +77,7 @@ O BeeZip é de código aberto, sob as licenças MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-O BeeZip em 33 idiomas. Agora também para computadores com processador ARM, incluindo o menu de contexto e o painel de visualização do Explorador de Arquivos. Arquivos compactados abrem como pastas que qualquer programa pode usar. O painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado. Adicionar a um .bhive grava apenas o que você adiciona e mantém cada edição como uma versão, e um .bhive pode levar dados de recuperação que corrigem danos. Atualize um arquivo compactado a partir de pastas no disco.
+O BeeZip 1.0.0, a primeira versão estável. Agora em 33 idiomas e em computadores com processador ARM. Arquivos compactados abrem como pastas que qualquer programa pode usar, o painel de visualização do Explorador de Arquivos mostra o conteúdo de um arquivo compactado, e um .bhive mantém cada edição como uma versão e pode levar dados de recuperação que corrigem danos.
 
 ## AdditionalLicenseTerms
 

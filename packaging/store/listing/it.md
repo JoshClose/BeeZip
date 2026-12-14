@@ -13,15 +13,15 @@ Apri, estrai e crea archivi dal menu di scelta rapida di Esplora file o da una v
 
 ## Description
 
-BeeZip è un gestore di archivi per Windows. Fai clic con il pulsante destro del mouse sui file in Esplora file per estrarli o comprimerli, oppure apri gli archivi nella finestra di BeeZip per esplorarne il contenuto, visualizzarne l'anteprima, estrarli, modificarli e convertirli.
+BeeZip è un gestore di archivi per Windows, sui PC con processore Intel, AMD o ARM. Fai clic con il pulsante destro del mouse sui file in Esplora file per estrarli o comprimerli, oppure apri gli archivi nella finestra di BeeZip per esplorarne il contenuto, visualizzarne l'anteprima, estrarli, modificarli e convertirli.
 
 Il menu di scelta rapida di Esplora file, in Windows 10 e 11
 
-Estrai qui, Estrai in "a\", Estrai in…, Verifica archivio, Aggiungi a "a.zip", Aggiungi a "a.7z", Aggiungi a "a.tar.zst" e Comprimi in…, su uno o più file e cartelle. Estrai qui è intelligente: un archivio che contiene più di un elemento viene estratto in una cartella con il suo nome. Ogni operazione ha una piccola finestra con l'avanzamento, la password quando serve e la scelta su cosa fare con i file già presenti. Scegli quali elementi mostrare in Impostazioni. Con il riquadro di anteprima di Esplora file aperto, selezionando un archivio ne vedi il contenuto.
+Apri con BeeZip, Apri come cartella, Estrai qui, Estrai in "a\", Estrai in…, Verifica archivio, Aggiungi a "a.zip", Aggiungi a "a.bhive", Aggiungi a "a.7z", Aggiungi a "a.tar.zst" e Comprimi in…, su uno o più file e cartelle, oltre a Chiudi su un archivio che hai aperto come cartella. Estrai qui è intelligente: un archivio che contiene più di un elemento viene estratto in una cartella con il suo nome. Ogni operazione ha una piccola finestra con l'avanzamento, la password quando serve e la scelta su cosa fare con i file già presenti. Scegli quali elementi mostrare in Impostazioni. Con il riquadro di anteprima di Esplora file aperto, selezionando un archivio ne vedi il contenuto.
 
 Un'app desktop per archivi di grandi dimensioni
 
-Schede, una per archivio, con un albero delle cartelle, le voci e un'anteprima di testo, esadecimale o immagini. Un milione di voci elencate senza attese. Estrai tutto o solo ciò che selezioni, trascina le voci in Esplora file, apri una voce nella sua app e salva le modifiche nell'archivio. Modifica sul posto archivi zip, 7z, tar, cpio e ar. Verifica, Informazioni, Converti e Benchmark. Temi chiaro e scuro. Apri un archivio come cartella utilizzabile da qualsiasi programma e reinserisci le modifiche nell'archivio quando la chiudi.
+Schede, una per archivio, con un albero delle cartelle, le voci e un'anteprima di testo, esadecimale o immagini. Un milione di voci elencate senza attese. Estrai tutto o solo ciò che selezioni, trascina le voci in Esplora file, apri una voce nella sua app e salva le modifiche nell'archivio. Modifica sul posto archivi zip, 7z, tar, cpio e ar, e aggiorna un archivio da una cartella sul disco: i file nuovi e modificati vengono inseriti. Verifica, Informazioni, Converti e Benchmark. Temi chiaro e scuro. Apri un archivio come cartella utilizzabile da qualsiasi programma e reinserisci le modifiche nell'archivio quando la chiudi.
 
 Il formato di BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Per la riga di comando e gli assistenti di IA
 
 `beezip` funziona in qualsiasi terminale: elenca, estrai, crea, verifica e converti, con output JSON per gli script. `beezip mcp` offre gli stessi comandi agli assistenti di IA come Claude, scrivendo solo nelle cartelle che consenti.
 
-BeeZip è open source, con le licenze MIT e Apache 2.0.
+BeeZip è open source, con la licenza MIT o la licenza Apache 2.0, a tua scelta.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip è open source, con le licenze MIT e Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip in 33 lingue. Ora anche per i PC con processore ARM, con il menu di scelta rapida e il riquadro di anteprima di Esplora file. Gli archivi si aprono come cartelle utilizzabili da qualsiasi programma. Il riquadro di anteprima di Esplora file mostra il contenuto di un archivio. Le aggiunte a un archivio .bhive scrivono solo ciò che aggiungi e conservano ogni modifica come versione, e un archivio .bhive può includere dati di ripristino che riparano i danni. Aggiorna un archivio da cartelle sul disco.
+BeeZip 1.0.0, la prima versione stabile. Ora in 33 lingue e sui PC con processore ARM. Gli archivi si aprono come cartelle utilizzabili da qualsiasi programma, il riquadro di anteprima di Esplora file mostra il contenuto di un archivio, e un archivio .bhive conserva ogni modifica come versione e può includere dati di ripristino che riparano i danni.
 
 ## AdditionalLicenseTerms
 

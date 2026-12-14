@@ -13,15 +13,15 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## Description
 
-BeeZip er en arkivhåndtering til Windows. Højreklik på filer i Stifinder for at udpakke eller komprimere dem, eller åbn arkiver i BeeZips eget vindue for at se, hvad de indeholder, se eksempler og udpakke, redigere og konvertere dem.
+BeeZip er en arkivhåndtering til Windows på pc'er med Intel-, AMD- eller ARM-processor. Højreklik på filer i Stifinder for at udpakke eller komprimere dem, eller åbn arkiver i BeeZips eget vindue for at se, hvad de indeholder, se eksempler og udpakke, redigere og konvertere dem.
 
 Stifinders genvejsmenu i Windows 10 og 11
 
-Udpak her, Udpak til ”a\”, Udpak til…, Test arkiv, Føj til ”a.zip”, Føj til ”a.7z”, Føj til ”a.tar.zst” og Komprimer til… på filer og mapper, én eller mange. ”Udpak her” er smart: et arkiv med mere end ét element havner i en mappe opkaldt efter arkivet. Hver opgave får et lille vindue, der viser, hvor langt den er, beder om adgangskoden, når der skal bruges en, og spørger, hvad der skal ske med filer, der allerede findes. Vælg i Indstillinger, hvilke elementer der vises. Når Stifinders eksempelrude er åben, viser et markeret arkiv, hvad det indeholder.
+Åbn med BeeZip, Åbn som mappe, Udpak her, Udpak til ”a\”, Udpak til…, Test arkiv, Føj til ”a.zip”, Føj til ”a.bhive”, Føj til ”a.7z”, Føj til ”a.tar.zst” og Komprimer til… på filer og mapper, én eller mange, og Luk på et arkiv, du har åbnet som mappe. ”Udpak her” er smart: et arkiv med mere end ét element havner i en mappe opkaldt efter arkivet. Hver opgave får et lille vindue, der viser, hvor langt den er, beder om adgangskoden, når der skal bruges en, og spørger, hvad der skal ske med filer, der allerede findes. Vælg i Indstillinger, hvilke elementer der vises. Når Stifinders eksempelrude er åben, viser et markeret arkiv, hvad det indeholder.
 
 En skrivebordsapp til store arkiver
 
-Faner, én pr. arkiv, med et mappetræ, elementerne og et eksempel på tekst, hex eller billeder. En million elementer vises uden forsinkelse. Udpak alt eller det, du markerer, træk elementer ud i Stifinder, åbn et element i dets app, og læg dine ændringer tilbage. Rediger zip-, 7z-, tar-, cpio- og ar-arkiver på stedet. Test, Oplysninger, Konverter og Benchmark. Lyst og mørkt tema. Åbn et arkiv som en mappe, som alle programmer kan bruge, og læg dine ændringer tilbage i arkivet, når du lukker mappen.
+Faner, én pr. arkiv, med et mappetræ, elementerne og et eksempel på tekst, hex eller billeder. En million elementer vises uden forsinkelse. Udpak alt eller det, du markerer, træk elementer ud i Stifinder, åbn et element i dets app, og læg dine ændringer tilbage. Rediger zip-, 7z-, tar-, cpio- og ar-arkiver på stedet, og opdater et arkiv fra en mappe på disken: nye og ændrede filer lægges ind. Test, Oplysninger, Konverter og Benchmark. Lyst og mørkt tema. Åbn et arkiv som en mappe, som alle programmer kan bruge, og læg dine ændringer tilbage i arkivet, når du lukker mappen.
 
 BeeZips eget format: .bhive
 
@@ -43,7 +43,7 @@ Til kommandolinjen og AI-assistenter
 
 `beezip` virker i alle terminaler: vis indhold, udpak, opret, test og konverter, med JSON-output til scripts. `beezip mcp` stiller de samme kommandoer til rådighed for AI-assistenter som Claude og skriver kun i de mapper, du tillader.
 
-BeeZip er open source under licenserne MIT og Apache 2.0.
+BeeZip er open source under MIT- eller Apache 2.0-licensen.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip er open source under licenserne MIT og Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip på 33 sprog. Nu også til pc'er med ARM-processor, inklusive Stifinders menu og eksempelrude. Arkiver kan åbnes som mapper, som alle programmer kan bruge. Stifinders eksempelrude viser, hvad et arkiv indeholder. Når du tilføjer til et .bhive-arkiv, skrives kun det, du tilføjer, hver redigering bevares som en version, og et .bhive-arkiv kan indeholde genoprettelsesdata, der udbedrer skader. Opdater et arkiv fra mapper på disken.
+BeeZip 1.0.0, den første stabile version. Nu på 33 sprog og på pc'er med ARM-processor. Arkiver kan åbnes som mapper, som alle programmer kan bruge, Stifinders eksempelrude viser, hvad et arkiv indeholder, og et .bhive-arkiv bevarer hver redigering som en version og kan indeholde genoprettelsesdata, der udbedrer skader.
 
 ## AdditionalLicenseTerms
 

@@ -13,15 +13,15 @@ Feature 200, up to 7 SearchTerms, ReleaseNotes 1,500.
 
 ## Description
 
-BeeZip er en arkivbehandler for Windows. Høyreklikk på filer i Filutforsker for å pakke dem ut eller komprimere dem, eller åpne arkiver i BeeZips eget vindu for å se hva de inneholder, forhåndsvise, pakke ut, redigere og konvertere dem.
+BeeZip er en arkivbehandler for Windows, på PC-er med Intel-, AMD- eller ARM-prosessor. Høyreklikk på filer i Filutforsker for å pakke dem ut eller komprimere dem, eller åpne arkiver i BeeZips eget vindu for å se hva de inneholder, forhåndsvise, pakke ut, redigere og konvertere dem.
 
 Hurtigmenyen i Filutforsker, i Windows 10 og 11
 
-Pakk ut her, Pakk ut til «a\», Pakk ut til…, Test arkivet, Legg til i «a.zip», Legg til i «a.7z», Legg til i «a.tar.zst» og Komprimer til…, på filer og mapper, én eller mange. Pakk ut her er smart: et arkiv som inneholder mer enn ett element, havner i en mappe oppkalt etter arkivet. Hver jobb får et lite vindu med fremdriften, passordet når det trengs, og valget om hva som skal skje med filer som allerede finnes. Velg i Innstillinger hvilke elementer som skal vises. Når forhåndsvisningsruten i Filutforsker er åpen, viser et merket arkiv hva det inneholder.
+Åpne med BeeZip, Åpne som mappe, Pakk ut her, Pakk ut til «a\», Pakk ut til…, Test arkivet, Legg til i «a.zip», Legg til i «a.bhive», Legg til i «a.7z», Legg til i «a.tar.zst» og Komprimer til…, på filer og mapper, én eller mange, og Lukk på et arkiv du har åpnet som mappe. Pakk ut her er smart: et arkiv som inneholder mer enn ett element, havner i en mappe oppkalt etter arkivet. Hver jobb får et lite vindu med fremdriften, passordet når det trengs, og valget om hva som skal skje med filer som allerede finnes. Velg i Innstillinger hvilke elementer som skal vises. Når forhåndsvisningsruten i Filutforsker er åpen, viser et merket arkiv hva det inneholder.
 
 En skrivebordsapp for store arkiver
 
-Faner, én per arkiv, med et mappetre, elementene og forhåndsvisning av tekst, heksadesimale data eller bilder. En million elementer listes opp uten pause. Pakk ut alt eller det du merker, dra elementer ut til Filutforsker, åpne et element i appen sin og legg endringene tilbake. Rediger zip-, 7z-, tar-, cpio- og ar-arkiver på stedet. Test, Info, Konverter og Ytelsestest. Lyst og mørkt tema. Åpne et arkiv som en mappe alle programmer kan bruke, og legg endringene tilbake i det når du lukker det.
+Faner, én per arkiv, med et mappetre, elementene og forhåndsvisning av tekst, heksadesimale data eller bilder. En million elementer listes opp uten pause. Pakk ut alt eller det du merker, dra elementer ut til Filutforsker, åpne et element i appen sin og legg endringene tilbake. Rediger zip-, 7z-, tar-, cpio- og ar-arkiver på stedet, og oppdater et arkiv fra en mappe på disken: nye og endrede filer legges inn. Test, Info, Konverter og Ytelsestest. Lyst og mørkt tema. Åpne et arkiv som en mappe alle programmer kan bruke, og legg endringene tilbake i det når du lukker det.
 
 BeeZips eget format: .bhive
 
@@ -43,7 +43,7 @@ For kommandolinjen og KI-assistenter
 
 `beezip` virker i alle terminaler: list opp, pakk ut, opprett, test og konverter, med JSON-utdata for skript. `beezip mcp` gjør de samme kommandoene tilgjengelige for KI-assistenter som Claude, og skriver bare under mappene du tillater.
 
-BeeZip er åpen kildekode, under lisensene MIT og Apache 2.0.
+BeeZip er åpen kildekode, under MIT- eller Apache 2.0-lisensen.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip er åpen kildekode, under lisensene MIT og Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip på 33 språk. Bygget også for PC-er med ARM-prosessor, hurtigmenyen og forhåndsvisningsruten i Filutforsker inkludert. Arkiver kan åpnes som mapper alle programmer kan bruke. Forhåndsvisningsruten i Filutforsker viser hva et arkiv inneholder. Når du legger til i et .bhive-arkiv, skrives bare det du legger til, hver redigering beholdes som en versjon, og et .bhive-arkiv kan inneholde gjenopprettingsdata som utbedrer skader. Oppdater et arkiv fra mapper på disken.
+BeeZip 1.0.0, den første stabile versjonen. Nå på 33 språk og på PC-er med ARM-prosessor. Arkiver kan åpnes som mapper alle programmer kan bruke, forhåndsvisningsruten i Filutforsker viser hva et arkiv inneholder, og et .bhive-arkiv beholder hver redigering som en versjon og kan inneholde gjenopprettingsdata som utbedrer skader.
 
 ## AdditionalLicenseTerms
 

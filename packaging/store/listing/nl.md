@@ -13,15 +13,15 @@ Open, pak uit en maak archieven via het snelmenu van Verkenner of een snelle des
 
 ## Description
 
-BeeZip is een archiefbeheerder voor Windows. Klik in Verkenner met de rechtermuisknop op bestanden om ze uit te pakken of te comprimeren, of open archieven in het eigen venster van BeeZip om erin te kijken, een voorbeeld te bekijken, en ze uit te pakken, te bewerken en te converteren.
+BeeZip is een archiefbeheerder voor Windows, op pc's met een Intel-, AMD- of ARM-processor. Klik in Verkenner met de rechtermuisknop op bestanden om ze uit te pakken of te comprimeren, of open archieven in het eigen venster van BeeZip om erin te kijken, een voorbeeld te bekijken, en ze uit te pakken, te bewerken en te converteren.
 
 Het snelmenu van Verkenner, in Windows 10 en 11
 
-Hier uitpakken, Uitpakken naar "a\", Uitpakken naar…, Archief testen, Toevoegen aan "a.zip", Toevoegen aan "a.7z", Toevoegen aan "a.tar.zst" en Comprimeren naar…, voor bestanden en mappen, één of meer tegelijk. Hier uitpakken denkt mee: een archief met meer dan één item komt in een map met de naam van het archief. Elke taak krijgt een klein venster met de voortgang, het wachtwoord als dat nodig is, en de keuze wat er moet gebeuren met bestanden die er al staan. Kies in Instellingen welke items worden weergegeven. Als het voorbeeldvenster van Verkenner open is, zie je wat er in een archief zit zodra je het selecteert.
+Openen met BeeZip, Openen als map, Hier uitpakken, Uitpakken naar "a\", Uitpakken naar…, Archief testen, Toevoegen aan "a.zip", Toevoegen aan "a.bhive", Toevoegen aan "a.7z", Toevoegen aan "a.tar.zst" en Comprimeren naar…, voor bestanden en mappen, één of meer tegelijk, evenals Sluiten voor een archief dat je als map hebt geopend. Hier uitpakken denkt mee: een archief met meer dan één item komt in een map met de naam van het archief. Elke taak krijgt een klein venster met de voortgang, het wachtwoord als dat nodig is, en de keuze wat er moet gebeuren met bestanden die er al staan. Kies in Instellingen welke items worden weergegeven. Als het voorbeeldvenster van Verkenner open is, zie je wat er in een archief zit zodra je het selecteert.
 
 Een desktop-app voor grote archieven
 
-Tabbladen, één per archief, met een mappenstructuur, de items en een voorbeeld van tekst, hex of afbeeldingen. Een miljoen items verschijnen zonder haperen. Pak alles uit of alleen wat je selecteert, sleep items naar Verkenner, open een item in de bijbehorende app en zet je wijzigingen terug. Bewerk zip-, 7z-, tar-, cpio- en ar-archieven ter plaatse. Testen, Info, Converteren en Benchmark. Lichte en donkere thema's. Open een archief als een map die elk programma kan gebruiken, en zet je wijzigingen erin terug wanneer je die map sluit.
+Tabbladen, één per archief, met een mappenstructuur, de items en een voorbeeld van tekst, hex of afbeeldingen. Een miljoen items verschijnen zonder haperen. Pak alles uit of alleen wat je selecteert, sleep items naar Verkenner, open een item in de bijbehorende app en zet je wijzigingen terug. Bewerk zip-, 7z-, tar-, cpio- en ar-archieven ter plaatse, en werk een archief bij vanuit een map op schijf: nieuwe en gewijzigde bestanden worden erin opgenomen. Testen, Info, Converteren en Benchmark. Lichte en donkere thema's. Open een archief als een map die elk programma kan gebruiken, en zet je wijzigingen erin terug wanneer je die map sluit.
 
 De eigen indeling van BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Voor de opdrachtregel en AI-assistenten
 
 `beezip` werkt in elke terminal: weergeven, uitpakken, maken, testen en converteren, met JSON-uitvoer voor scripts. `beezip mcp` biedt dezelfde opdrachten aan AI-assistenten zoals Claude, en schrijft alleen in de mappen die je toestaat.
 
-BeeZip is open source, onder de MIT- en Apache 2.0-licenties.
+BeeZip is open source, onder de MIT-licentie of de Apache-licentie 2.0, naar keuze.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip is open source, onder de MIT- en Apache 2.0-licenties.
 
 ## ReleaseNotes
 
-BeeZip in 33 talen. Nu ook voor pc's met een ARM-processor, inclusief het snelmenu en het voorbeeldvenster van Verkenner. Archieven gaan open als mappen die elk programma kan gebruiken. Het voorbeeldvenster van Verkenner laat zien wat er in een archief zit. Toevoegen aan een .bhive schrijft alleen wat je toevoegt en bewaart elke bewerking als versie, en een .bhive kan herstelgegevens bevatten die schade herstellen. Werk een archief bij vanuit mappen op schijf.
+BeeZip 1.0.0, de eerste stabiele versie. Nu in 33 talen en op pc's met een ARM-processor. Archieven gaan open als mappen die elk programma kan gebruiken, het voorbeeldvenster van Verkenner laat zien wat er in een archief zit, en een .bhive bewaart elke bewerking als versie en kan herstelgegevens bevatten die schade herstellen.
 
 ## AdditionalLicenseTerms
 

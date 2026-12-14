@@ -13,15 +13,15 @@ Dosya Gezgini'nin sağ tıklama menüsünden veya hızlı bir masaüstü uygulam
 
 ## Description
 
-BeeZip, Windows için bir arşiv yöneticisidir. Dosyaları ayıklamak veya sıkıştırmak için Dosya Gezgini'nde sağ tıklayın ya da arşivleri BeeZip'in kendi penceresinde açarak içlerine bakın, önizleyin, ayıklayın, düzenleyin ve dönüştürün.
+BeeZip, Windows için bir arşiv yöneticisidir ve Intel, AMD veya ARM işlemcili bilgisayarlarda çalışır. Dosyaları ayıklamak veya sıkıştırmak için Dosya Gezgini'nde sağ tıklayın ya da arşivleri BeeZip'in kendi penceresinde açarak içlerine bakın, önizleyin, ayıklayın, düzenleyin ve dönüştürün.
 
 Dosya Gezgini'nin sağ tıklama menüsü, Windows 10 ve 11'de
 
-Buraya ayıkla, "a\" klasörüne ayıkla, Şuraya ayıkla…, Arşivi test et, "a.zip" arşivine ekle, "a.7z" arşivine ekle, "a.tar.zst" arşivine ekle ve Sıkıştır…; bir veya birden çok dosya ve klasör için. Buraya ayıkla akıllıdır: birden fazla öğe içeren bir arşiv, adını taşıyan bir klasöre ayıklanır. Her iş, ilerlemesini gösteren, gerektiğinde parolayı ve zaten var olan dosyalarla ne yapılacağını soran küçük bir pencerede çalışır. Hangi öğelerin gösterileceğini Ayarlar'da seçin. Dosya Gezgini'nin önizleme bölmesi açıkken bir arşivi seçtiğinizde içindekiler görünür.
+BeeZip ile aç, Klasör olarak aç, Buraya ayıkla, "a\" klasörüne ayıkla, Şuraya ayıkla…, Arşivi test et, "a.zip" arşivine ekle, "a.bhive" arşivine ekle, "a.7z" arşivine ekle, "a.tar.zst" arşivine ekle ve Sıkıştır…; bir veya birden çok dosya ve klasör için, ayrıca klasör olarak açtığınız bir arşiv için Kapat. Buraya ayıkla akıllıdır: birden fazla öğe içeren bir arşiv, adını taşıyan bir klasöre ayıklanır. Her iş, ilerlemesini gösteren, gerektiğinde parolayı ve zaten var olan dosyalarla ne yapılacağını soran küçük bir pencerede çalışır. Hangi öğelerin gösterileceğini Ayarlar'da seçin. Dosya Gezgini'nin önizleme bölmesi açıkken bir arşivi seçtiğinizde içindekiler görünür.
 
 Büyük arşivler için bir masaüstü uygulaması
 
-Her arşiv için bir sekme; klasör ağacı, öğeler ve metin, onaltılık veya görüntü önizlemesiyle. Bir milyon öğe beklemeden listelenir. Her şeyi veya seçtiklerinizi ayıklayın, öğeleri Dosya Gezgini'ne sürükleyin, bir öğeyi kendi uygulamasında açıp değişikliklerinizi arşive geri koyun. Zip, 7z, tar, cpio ve ar arşivlerini yerinde düzenleyin. Test etme, bilgiler, dönüştürme ve kıyaslama. Açık ve koyu temalar. Bir arşivi her programın kullanabileceği bir klasör olarak açın ve kapattığınızda değişikliklerinizi arşive geri koyun.
+Her arşiv için bir sekme; klasör ağacı, öğeler ve metin, onaltılık veya görüntü önizlemesiyle. Bir milyon öğe beklemeden listelenir. Her şeyi veya seçtiklerinizi ayıklayın, öğeleri Dosya Gezgini'ne sürükleyin, bir öğeyi kendi uygulamasında açıp değişikliklerinizi arşive geri koyun. Zip, 7z, tar, cpio ve ar arşivlerini yerinde düzenleyin ve bir arşivi diskteki bir klasörden güncelleştirin: yeni ve değiştirilen dosyalar arşive eklenir. Test etme, bilgiler, dönüştürme ve kıyaslama. Açık ve koyu temalar. Bir arşivi her programın kullanabileceği bir klasör olarak açın ve kapattığınızda değişikliklerinizi arşive geri koyun.
 
 BeeZip'in kendi biçimi: .bhive
 
@@ -43,7 +43,7 @@ Komut satırı ve yapay zekâ asistanları için
 
 `beezip` her terminalde çalışır: betikler için JSON çıktısıyla listeleme, ayıklama, oluşturma, test etme ve dönüştürme. `beezip mcp` aynı komutları Claude gibi yapay zekâ asistanlarına sunar ve yalnızca izin verdiğiniz klasörlerin altına yazar.
 
-BeeZip, MIT ve Apache 2.0 lisansları altında açık kaynaklıdır.
+BeeZip, MIT veya Apache 2.0 lisansı altında açık kaynaklıdır.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip, MIT ve Apache 2.0 lisansları altında açık kaynaklıdır.
 
 ## ReleaseNotes
 
-BeeZip artık 33 dilde. ARM işlemcili bilgisayarlarda da Dosya Gezgini'nin sağ tıklama menüsü ve önizleme bölmesiyle birlikte çalışır. Arşivler, her programın kullanabileceği klasörler olarak açılır. Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir. Bir .bhive arşivine ekleme yalnızca eklediklerinizi yazar ve her düzenlemeyi bir sürüm olarak tutar; bir .bhive, hasarı onaran kurtarma verileri de taşıyabilir. Bir arşivi diskteki klasörlerden güncelleştirin.
+BeeZip 1.0.0, ilk kararlı sürümdür. Artık 33 dilde ve ARM işlemcili bilgisayarlarda da kullanılabilir. Arşivler, her programın kullanabileceği klasörler olarak açılır, Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir; bir .bhive ise her düzenlemeyi bir sürüm olarak tutar ve hasarı onaran kurtarma verileri taşıyabilir.
 
 ## AdditionalLicenseTerms
 

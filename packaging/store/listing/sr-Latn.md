@@ -13,15 +13,15 @@ Otvarajte, izdvajajte i pravite arhive iz priručnog menija Istraživača datote
 
 ## Description
 
-BeeZip je upravljač arhivama za Windows. Kliknite desnim tasterom miša na datoteke u Istraživaču datoteka da biste ih izdvojili ili komprimovali, ili otvorite arhive u prozoru aplikacije BeeZip da biste videli šta sadrže, pregledali ih, izdvojili, uredili i konvertovali.
+BeeZip je upravljač arhivama za Windows na računarima sa procesorom Intel, AMD ili ARM. Kliknite desnim tasterom miša na datoteke u Istraživaču datoteka da biste ih izdvojili ili komprimovali, ili otvorite arhive u prozoru aplikacije BeeZip da biste videli šta sadrže, pregledali ih, izdvojili, uredili i konvertovali.
 
 Priručni meni Istraživača datoteka, u sistemima Windows 10 i 11
 
-Izdvoj ovde, Izdvoj u „a\“, Izdvoj u…, Testiraj arhivu, Dodaj u „a.zip“, Dodaj u „a.7z“, Dodaj u „a.tar.zst“ i Komprimuj u…, za datoteke i fascikle, jednu ili više njih. Komanda Izdvoj ovde je pametna: arhiva koja sadrži više od jedne stavke ide u fasciklu nazvanu po njoj. Svaki zadatak dobija mali prozor sa napretkom, lozinkom kada je potrebna i izborom šta da se uradi sa datotekama koje već postoje. U Postavkama birate koje se stavke prikazuju. Kada je okno za pregled Istraživača datoteka otvoreno, izbor arhive prikazuje šta se u njoj nalazi.
+Otvori pomoću aplikacije BeeZip, Otvori kao fasciklu, Izdvoj ovde, Izdvoj u „a\“, Izdvoj u…, Testiraj arhivu, Dodaj u „a.zip“, Dodaj u „a.bhive“, Dodaj u „a.7z“, Dodaj u „a.tar.zst“ i Komprimuj u…, za datoteke i fascikle, jednu ili više njih, kao i Zatvori za arhivu koju ste otvorili kao fasciklu. Komanda Izdvoj ovde je pametna: arhiva koja sadrži više od jedne stavke ide u fasciklu nazvanu po njoj. Svaki zadatak dobija mali prozor sa napretkom, lozinkom kada je potrebna i izborom šta da se uradi sa datotekama koje već postoje. U Postavkama birate koje se stavke prikazuju. Kada je okno za pregled Istraživača datoteka otvoreno, izbor arhive prikazuje šta se u njoj nalazi.
 
 Aplikacija za radnu površinu za velike arhive
 
-Kartice, po jedna za svaku arhivu, sa stablom fascikli, stavkama i pregledom teksta, heksadecimalnog sadržaja ili slika. Milion stavki se prikazuje bez zastoja. Izdvojite sve ili ono što izaberete, prevucite stavke u Istraživač datoteka, otvorite stavku u njenoj aplikaciji i vratite izmene u arhivu. Uređujte zip, 7z, tar, cpio i ar arhive na istom mestu. Testiranje, Informacije, Konvertovanje i Merenje performansi. Svetla i tamna tema. Otvorite arhivu kao fasciklu koju može da koristi bilo koji program i vratite izmene u nju kada je zatvorite.
+Kartice, po jedna za svaku arhivu, sa stablom fascikli, stavkama i pregledom teksta, heksadecimalnog sadržaja ili slika. Milion stavki se prikazuje bez zastoja. Izdvojite sve ili ono što izaberete, prevucite stavke u Istraživač datoteka, otvorite stavku u njenoj aplikaciji i vratite izmene u arhivu. Uređujte zip, 7z, tar, cpio i ar arhive na istom mestu i ažurirajte arhivu iz fascikle na disku: u nju se dodaju nove i izmenjene datoteke. Testiranje, Informacije, Konvertovanje i Merenje performansi. Svetla i tamna tema. Otvorite arhivu kao fasciklu koju može da koristi bilo koji program i vratite izmene u nju kada je zatvorite.
 
 Sopstveni format aplikacije BeeZip: .bhive
 
@@ -43,7 +43,7 @@ Za komandnu liniju i AI asistente
 
 `beezip` radi u bilo kom terminalu: prikazuje sadržaj, izdvaja, pravi, testira i konvertuje, uz JSON izlaz za skripte. `beezip mcp` pruža iste komande AI asistentima kao što je Claude i zapisuje samo u fascikle koje dozvolite.
 
-BeeZip je otvorenog koda, pod licencama MIT i Apache 2.0.
+BeeZip je otvorenog koda, pod licencom MIT ili Apache 2.0.
 
 ## Features
 
@@ -77,7 +77,7 @@ BeeZip je otvorenog koda, pod licencama MIT i Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip na 33 jezika. Napravljen i za računare sa ARM procesorom, uključujući meni i okno za pregled Istraživača datoteka. Arhive se otvaraju kao fascikle koje može da koristi bilo koji program. Okno za pregled Istraživača datoteka prikazuje šta se nalazi u arhivi. Dodavanje u .bhive zapisuje samo ono što dodate i čuva svaku izmenu kao verziju, a .bhive može da sadrži podatke za oporavak koji popravljaju oštećenja. Ažurirajte arhivu iz fascikli na disku.
+BeeZip 1.0.0, prvo stabilno izdanje. Sada na 33 jezika i na računarima sa ARM procesorom. Arhive se otvaraju kao fascikle koje može da koristi bilo koji program, okno za pregled Istraživača datoteka prikazuje šta se nalazi u arhivi, a .bhive čuva svaku izmenu kao verziju i može da sadrži podatke za oporavak koji popravljaju oštećenja.
 
 ## AdditionalLicenseTerms
 
