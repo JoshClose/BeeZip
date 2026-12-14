@@ -8,13 +8,12 @@ the slots and signatures a reader supports. [`bhive_reader.py`](bhive_reader.py)
 reader, in Python with only the standard library, which BeeZip's tests run against BeeZip's own
 archives.
 
-- **Status:** a draft until BeeZip 0.8.0 is released. Version 1 is frozen by that release: later
-  versions may add coders and features behind flags (§3.1), and every BeeZip reads every
-  released version. Encryption (§12) and signatures (§13) are drafts until BeeZip 0.9.0 is
-  released, and part of version 1 from then. Writing in place (§3.3) and index sections 4, 6
-  and 7 are drafts until BeeZip 1.0.0 is released; every earlier reader of version 1 reads such
-  files, skipping the sections. So is recovery data (§14), which every earlier reader of
-  version 1 reads past.
+- **Status:** version 1, frozen, all of it. BeeZip 0.8.0 froze it: later versions may add
+  coders and features behind flags (§3.1), and every BeeZip reads every released version.
+  Encryption (§12) and signatures (§13) joined it with BeeZip 0.9.0; writing in place (§3.3),
+  index sections 4, 6 and 7, and recovery data (§14) with BeeZip 1.0.0. Every earlier reader of
+  version 1 reads files that use these, skipping the sections and reading past the recovery
+  data.
 - **Why it is built this way** is in [`M13.md`](M13.md), with the measurements behind it.
 - **Words:** "must" binds writers; a reader refuses a file that breaks a "must" where §9 says so.
 
