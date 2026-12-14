@@ -354,6 +354,8 @@ jobs:
     timeout-minutes: 90
     environment: release
     permissions: { contents: read }
+    outputs:
+      signed: ${{ steps.developer-id.outputs.signed }}   # true: Developer ID and notarized; else ad hoc
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -421,6 +423,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       SIGNED: ${{ needs.windows.outputs.signed }}
+      MAC_SIGNED: ${{ needs.macos.outputs.signed }}
     steps:
       - uses: actions/checkout@v7    # for release-files.sh
         with: { persist-credentials: false, path: repo }
@@ -458,7 +461,12 @@ jobs:
               echo "These Windows programs aren't signed yet, so Windows asks before the first run: choose *More info*, then *Run anyway*."
             fi
             echo
-            echo "**Linux:** the deb, the rpm or the AppImage, \`amd64\` or \`x86_64\` for a 64-bit Intel or AMD processor and \`arm64\` or \`aarch64\` for an ARM one. **macOS** (Apple silicon): the disk image. It's signed ad hoc, so the first time, macOS opens BeeZip only after System Settings › Privacy & Security › *Open Anyway*."
+            if [ "$MAC_SIGNED" = true ]; then
+              mac="It's signed with a Developer ID and notarized by Apple."
+            else
+              mac="It's signed ad hoc, so the first time, macOS opens BeeZip only after System Settings › Privacy & Security › *Open Anyway*."
+            fi
+            echo "**Linux:** the deb, the rpm or the AppImage, \`amd64\` or \`x86_64\` for a 64-bit Intel or AMD processor and \`arm64\` or \`aarch64\` for an ARM one. **macOS** (Apple silicon): the disk image. $mac"
           } > notes.md
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
             if [ "$draft" != true ]; then

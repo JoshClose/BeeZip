@@ -30,7 +30,7 @@
   <li><strong>It stores</strong> files, folders, symbolic links, modification and creation times, Unix modes and DOS attributes. It doesn't store extended attributes, alternate data streams or ACLs.</li>
   <li><strong>It can be <a href="#bhive-encryption">encrypted</a> and <a href="#bhive-signatures">signed</a>, and carry <a href="#bhive-recovery">recovery data</a>,</strong> as below.</li>
   <li><strong>Only BeeZip reads one today,</strong> which is why zip stays the default. The format is open all the same: its <a href="https://github.com/JoshClose/BeeZip/blob/master/docs/bhive.md">specification</a> is complete, every compressed part is a standard zstd or LZMA2 stream, and a <a href="https://github.com/JoshClose/BeeZip/blob/master/docs/bhive_reader.py">second reader</a>, a short Python script using only Python's standard library, is checked against BeeZip's archives on every change. It opens encrypted ones with a password, a recovery key or a key file, and checks signatures.</li>
-  <li><strong>Version 1 is frozen,</strong> encryption and signatures included: every later BeeZip reads the archives this one writes.</li>
+  <li><strong>Version 1 is frozen,</strong> encryption, signatures, updating in place and recovery data included: every later BeeZip reads the archives this one writes.</li>
 </ul>
 
 <h3 id="bhive-encryption">Encryption</h3>
