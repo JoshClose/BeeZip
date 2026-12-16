@@ -969,6 +969,7 @@ browser-selected = Вибрано: { $count }
 browser-version-of = Версія { $version } з { $versions }, лише для читання
 browser-version = Версія { $version }, лише для читання
 browser-cut-short = Останнє редагування перервано
+browser-missing-volumes = Не всі томи на місці
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Не можна редагувати: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1039,6 +1040,8 @@ info-yes = Так
 info-no = Ні
 info-sfx = Саморозпакувальний
 info-volumes = Томи
+info-missing-volumes = Відсутні томи
+info-missing-volumes-hint = Файли, хоча б частина байтів яких у них, видобути не можна. Решту можна.
 info-locked = Заблоковано
 info-locked-value = Так, від змін
 info-recovery-record = Запис відновлення

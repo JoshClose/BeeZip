@@ -12,7 +12,7 @@ use std::{
 use beezip_core::{
     CodecId, CreateOptions, EncodeOpts, ErrorKind, FormatId, FsOptions, OpenOptions,
     OverwritePolicy, Selection, SimpleCtx, WriteSpec, detect_path,
-    format::zip::ZipWriteOptions,
+    format::{bhive::BhiveWriteOptions, zip::ZipWriteOptions},
     open, ops,
     volume::{VolumeReader, VolumeWriter, find_set, part_path},
 };
@@ -296,6 +296,135 @@ fn missing_parts() {
             .contains(&format!("{} volumes found", parts.len() - 1)),
         "{err}"
     );
+}
+
+/// Files of noise, `n` of them, `size` bytes each, so every cell is full and none compresses.
+fn noise_files(dir: &Path, n: usize, size: usize) -> PathBuf {
+    let root = dir.join("many");
+    fs::create_dir_all(&root).unwrap();
+    let mut x = 0x9E37_79B9u32;
+    for i in 0..n {
+        let data: Vec<u8> = (0..size)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as u8
+            })
+            .collect();
+        fs::write(root.join(format!("f{i:02}.bin")), data).unwrap();
+    }
+    root
+}
+
+#[test]
+fn a_bhive_reads_through_a_missing_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = noise_files(dir.path(), 12, 6000);
+    let spec = WriteSpec::Bhive(BhiveWriteOptions {
+        cell_size: Some(4096),
+        threads: 1,
+        ..BhiveWriteOptions::default()
+    });
+    let parts = create(&dir.path().join("h.bhive"), &input, &spec, 8192);
+    assert!(parts.len() >= 6, "{} parts", parts.len());
+    let gone = parts[parts.len() / 2].clone();
+    fs::remove_file(&gone).unwrap();
+    let present: Vec<PathBuf> = parts.iter().filter(|p| **p != gone).cloned().collect();
+    let gone_name = gone.file_name().unwrap().to_string_lossy().into_owned();
+    let number = parts.len() / 2 + 1;
+
+    // Any part there is opens the set, the missing one named.
+    for part in [&present[0], present.last().unwrap()] {
+        let det = detect_path(part, &Default::default()).unwrap();
+        assert_eq!(det.format(), Some(FormatId::Bhive));
+        assert_eq!(det.volumes, present);
+        assert_eq!(det.missing, vec![gone.clone()]);
+    }
+    assert_eq!(
+        find_set(&present[0]).unwrap_err().kind,
+        ErrorKind::NotFound,
+        "find_set itself still refuses a gap"
+    );
+
+    // Every entry lists, with a warning.
+    let mut cx = SimpleCtx::new();
+    let mut opened = open(&present[0], &OpenOptions::default(), &mut cx).unwrap();
+    assert_eq!(opened.reader.entries(&mut cx).unwrap().len(), 13);
+    assert!(
+        cx.warnings
+            .iter()
+            .any(|w| w.contains(&format!("{gone_name} is missing"))),
+        "{:?}",
+        cx.warnings
+    );
+
+    // Extracting writes every file outside the gap, then fails as damage, naming the part.
+    let dest = tempfile::tempdir().unwrap();
+    let err = ops::extract(
+        &present[0],
+        dest.path(),
+        &Selection::all(),
+        &OpenOptions::default(),
+        FsOptions::default(),
+        &mut SimpleCtx::new(),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Corrupt, "{err}");
+    assert!(
+        err.message
+            .contains(&format!("volume {number} of h.bhive is missing")),
+        "{err}"
+    );
+    let mut written = 0;
+    for i in 0..12 {
+        let name = format!("f{i:02}.bin");
+        if let Ok(got) = fs::read(dest.path().join("many").join(&name)) {
+            assert_eq!(got, fs::read(input.join(&name)).unwrap(), "{name}");
+            written += 1;
+        }
+    }
+    assert!(written > 0 && written < 12, "{written} of 12 written");
+
+    // Testing finds the same files damaged, and nothing else.
+    let report = ops::test(
+        &present[0],
+        &Selection::all(),
+        &OpenOptions::default(),
+        &mut SimpleCtx::new(),
+    )
+    .unwrap();
+    assert_eq!(report.errors_total, 12 - written, "{:?}", report.errors);
+    assert!(
+        report
+            .errors
+            .iter()
+            .all(|e| e.kind == ErrorKind::Corrupt && e.message.contains("is missing")),
+        "{:?}",
+        report.errors
+    );
+}
+
+#[test]
+fn only_a_bhive_reads_through_a_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = noise_files(dir.path(), 6, 6000);
+    let parts = create(
+        &dir.path().join("z.zip"),
+        &input,
+        &WriteSpec::Zip(ZipWriteOptions::default()),
+        8192,
+    );
+    assert!(parts.len() >= 3);
+    fs::remove_file(&parts[1]).unwrap();
+    for part in [&parts[0], parts.last().unwrap()] {
+        let err = detect_path(part, &Default::default()).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::NotFound);
+        assert!(
+            err.message.contains("volume 2 of z.zip is missing"),
+            "{err}"
+        );
+    }
 }
 
 #[test]

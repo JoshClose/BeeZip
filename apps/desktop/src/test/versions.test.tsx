@@ -202,6 +202,38 @@ describe("the browser on an earlier version", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: /The last edit was cut short/ }));
     expect(useUi.getState().dialog).toEqual({ kind: "info", tab: tab.id });
   });
+
+  // A split .bhive opens with a volume missing between its first and its last (volume.rs).
+  const gone = String.raw`C:\work\backup.bhive.003`;
+  const gapped = () =>
+    info({
+      volumes: [String.raw`C:\work\backup.bhive.001`, String.raw`C:\work\backup.bhive.002`, String.raw`C:\work\backup.bhive.004`],
+      missing_volumes: [gone],
+    });
+
+  it("says when a volume is missing, and the note opens the info", async () => {
+    fake.handlers.set("archive.list", () => ({ entries: [], total: 0, offset: 0, has_more: false }));
+    const tab = openTab(undefined, { info: gapped() });
+    render(<Live id={tab.id} />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Not every volume is here/ }));
+    expect(useUi.getState().dialog).toEqual({ kind: "info", tab: tab.id });
+  });
+
+  it("lists the missing volumes in the info, and what they cost", () => {
+    const tab = openTab(undefined, { info: gapped() });
+    render(<InfoDialog tab={tab} onClose={vi.fn()} />);
+    const row = screen.getByText("Missing volumes").parentElement!;
+    expect(row).toHaveTextContent(gone);
+    expect(row).toHaveTextContent("Files with any of their bytes in these can't be extracted. The rest can.");
+  });
+
+  it("says nothing of missing volumes when none is", async () => {
+    fake.handlers.set("archive.list", () => ({ entries: [], total: 0, offset: 0, has_more: false }));
+    const tab = openTab();
+    render(<Live id={tab.id} />);
+    await screen.findByRole("button", { name: "Test" });
+    expect(screen.queryByText(/Not every volume is here/)).toBeNull();
+  });
 });
 
 describe("the info of a .bhive with versions", () => {

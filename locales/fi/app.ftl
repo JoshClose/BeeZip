@@ -862,6 +862,7 @@ browser-selected = { $count ->
 browser-version-of = Versio { $version }/{ $versions }, vain luku
 browser-version = Versio { $version }, vain luku
 browser-cut-short = Viimeisin muokkaus keskeytyi
+browser-missing-volumes = Kaikki osat eivät ole tallessa
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ei muokattavissa: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -924,6 +925,8 @@ info-yes = Kyllä
 info-no = Ei
 info-sfx = Itsepurkautuva
 info-volumes = Osat
+info-missing-volumes = Puuttuvat osat
+info-missing-volumes-hint = Tiedostoja, joiden tavuista yksikin on niissä, ei voi purkaa. Muut voi.
 info-locked = Lukittu
 info-locked-value = Kyllä, muutoksilta
 info-recovery-record = Palautustietue

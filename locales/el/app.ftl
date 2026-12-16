@@ -865,6 +865,7 @@ browser-selected = Επιλεγμένα: { $count }
 browser-version-of = Έκδοση { $version } από { $versions }, μόνο για ανάγνωση
 browser-version = Έκδοση { $version }, μόνο για ανάγνωση
 browser-cut-short = Η τελευταία επεξεργασία διακόπηκε
+browser-missing-volumes = Δεν υπάρχουν όλοι οι τόμοι
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Δεν είναι δυνατή η επεξεργασία: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -927,6 +928,8 @@ info-yes = Ναι
 info-no = Όχι
 info-sfx = Αυτοεξαγόμενη
 info-volumes = Τόμοι
+info-missing-volumes = Τόμοι που λείπουν
+info-missing-volumes-hint = Τα αρχεία που έχουν έστω και λίγα byte σε αυτούς δεν μπορούν να εξαχθούν. Τα υπόλοιπα μπορούν.
 info-locked = Κλειδωμένη
 info-locked-value = Ναι, έναντι αλλαγών
 info-recovery-record = Εγγραφή αποκατάστασης

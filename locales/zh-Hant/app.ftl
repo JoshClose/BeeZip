@@ -813,6 +813,7 @@ browser-selected = { $count ->
 browser-version-of = 第 { $version } 版，共 { $versions } 版，唯讀
 browser-version = 第 { $version } 版，唯讀
 browser-cut-short = 最後一次編輯已中斷
+browser-missing-volumes = 缺少部分分割檔
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 無法編輯：{ $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -871,6 +872,8 @@ info-yes = 是
 info-no = 否
 info-sfx = 自解壓縮
 info-volumes = 分割檔
+info-missing-volumes = 缺少的分割檔
+info-missing-volumes-hint = 有任何位元組位於這些分割檔中的檔案無法解壓縮，其餘檔案可以。
 info-locked = 已鎖定
 info-locked-value = 是，防止變更
 info-recovery-record = 復原記錄

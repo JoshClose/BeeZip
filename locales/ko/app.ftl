@@ -754,6 +754,7 @@ browser-selected = { $count }개 선택됨
 browser-version-of = 버전 { $version }/{ $versions }, 읽기 전용
 browser-version = 버전 { $version }, 읽기 전용
 browser-cut-short = 마지막 편집이 중간에 중단되었습니다
+browser-missing-volumes = 일부 볼륨이 없습니다
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 편집할 수 없음: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -804,6 +805,8 @@ info-yes = 예
 info-no = 아니요
 info-sfx = 자동 압축 풀림
 info-volumes = 볼륨
+info-missing-volumes = 없는 볼륨
+info-missing-volumes-hint = 이 볼륨에 바이트가 하나라도 들어 있는 파일은 압축을 풀 수 없습니다. 나머지는 풀 수 있습니다.
 info-locked = 잠김
 info-locked-value = 예, 변경할 수 없음
 info-recovery-record = 복구 레코드

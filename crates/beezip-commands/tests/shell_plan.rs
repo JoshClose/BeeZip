@@ -146,6 +146,50 @@ fn a_gap_or_a_missing_path_fails_only_its_step() {
     assert_eq!(steps[0]["kind"], "failed");
 }
 
+/// A `.bhive` reads through a missing part (volume.rs), so its set goes on to its job; the
+/// zip above, with the same gap, fails its step.
+#[test]
+fn a_bhive_with_a_gap_goes_on_to_its_job() {
+    use beezip_core::{CreateOptions, SimpleCtx, WriteSpec, format::bhive::BhiveWriteOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    let mut x = 0x1234_5678u32;
+    let noise: Vec<u8> = (0..60_000)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        })
+        .collect();
+    std::fs::write(src.join("noise.bin"), noise).unwrap();
+    let spec = WriteSpec::Bhive(BhiveWriteOptions {
+        cell_size: Some(4096),
+        threads: 1,
+        ..BhiveWriteOptions::default()
+    });
+    let opts = CreateOptions {
+        volume_size: Some(8192),
+        ..CreateOptions::default()
+    };
+    let parts = beezip_core::ops::create(
+        &dir.path().join("h.bhive"),
+        &[src],
+        &spec,
+        &opts,
+        &mut SimpleCtx::new(),
+    )
+    .unwrap()
+    .volumes;
+    assert!(parts.len() >= 4, "{parts:?}");
+    std::fs::remove_file(&parts[1]).unwrap();
+    let steps = plan("extract-here", &[&parts[2]]).unwrap();
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert_eq!(steps[0]["kind"], "run", "{steps:?}");
+    assert_eq!(steps[0]["args"]["archive"], p(&parts[0]));
+}
+
 /// "Open as folder" and "Close" each go to a job window, a step per archive or folder
 /// (docs/M18.md §4).
 #[test]

@@ -968,6 +968,7 @@ browser-selected = Vybráno: { $count }
 browser-version-of = Verze { $version } z { $versions }, jen pro čtení
 browser-version = Verze { $version }, jen pro čtení
 browser-cut-short = Poslední úprava byla přerušena
+browser-missing-volumes = Nejsou k dispozici všechny svazky
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nejde upravit: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1038,6 +1039,8 @@ info-yes = Ano
 info-no = Ne
 info-sfx = Samorozbalovací
 info-volumes = Svazky
+info-missing-volumes = Chybějící svazky
+info-missing-volumes-hint = Soubory, jejichž bajty jsou alespoň zčásti v nich, nelze extrahovat. Ostatní ano.
 info-locked = Uzamčeno
 info-locked-value = Ano, proti změnám
 info-recovery-record = Záznam pro obnovení

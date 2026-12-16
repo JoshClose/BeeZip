@@ -865,6 +865,7 @@ browser-selected = { $count } öğe seçildi
 browser-version-of = Sürüm { $version } / { $versions }, salt okunur
 browser-version = Sürüm { $version }, salt okunur
 browser-cut-short = Son düzenleme yarıda kesildi
+browser-missing-volumes = Parçaların hepsi burada değil
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Düzenlenemez: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -927,6 +928,8 @@ info-yes = Evet
 info-no = Hayır
 info-sfx = Kendiliğinden ayıklanan
 info-volumes = Parçalar
+info-missing-volumes = Eksik parçalar
+info-missing-volumes-hint = Baytlarından herhangi biri bunlarda olan dosyalar ayıklanamaz. Geri kalanlar ayıklanabilir.
 info-locked = Kilitli
 info-locked-value = Evet, değişikliklere karşı
 info-recovery-record = Kurtarma kaydı

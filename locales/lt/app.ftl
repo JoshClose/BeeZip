@@ -1000,6 +1000,7 @@ browser-selected = Pažymėta: { $count }
 browser-version-of = Versija { $version } iš { $versions }, tik skaitoma
 browser-version = Versija { $version }, tik skaitoma
 browser-cut-short = Paskutinis keitimas buvo nutrauktas
+browser-missing-volumes = Ne visi tomai yra čia
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Negalima redaguoti: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1070,6 +1071,8 @@ info-yes = Taip
 info-no = Ne
 info-sfx = Savaime išsiskleidžiantis
 info-volumes = Tomai
+info-missing-volumes = Trūkstami tomai
+info-missing-volumes-hint = Failų, kurių bent dalis baitų yra juose, išskleisti negalima. Kitus galima.
 info-locked = Užrakintas
 info-locked-value = Taip, nuo pakeitimų
 info-recovery-record = Atkūrimo įrašas

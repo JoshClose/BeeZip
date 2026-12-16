@@ -12,7 +12,7 @@
   <li><strong>Every core works,</strong> making an archive and extracting or testing one.</li>
   <li><strong>One file reads without the rest:</strong> opening a file decodes the cells it is in, not the archive before it.</li>
   <li><strong>What repeats is stored once.</strong> Files are cut into pieces where their content says, and a piece the archive already holds isn't stored again: copies, versions of a file, the same library in ten folders.</li>
-  <li><strong>Damage stays where it is.</strong> Every cell has a checksum, a damaged one costs only the files in it, and each cell is preceded by a record of the files finished so far. A download cut short still gives those files: <code>beezip x a.bhive --recover</code>.</li>
+  <li><strong>Damage stays where it is.</strong> Every cell has a checksum, a damaged one costs only the files in it, and each cell is preceded by a record of the files finished so far. A download cut short still gives those files: <code>beezip x a.bhive --recover</code>. A <a href="#split-archives">split</a> .bhive with a part missing opens too, without the files that had bytes in it.</li>
   <li><strong>Edits copy cells as they are,</strong> so renaming, removing or adding files doesn't compress the archive again.</li>
 </ul>
 <table>
@@ -85,6 +85,7 @@
 
 <h2 id="split-archives">Split archives</h2>
 <p>A split archive opens from any of its parts: <code>a.7z.001</code>, <code>a.zip.001</code>, <code>a.part1.rar</code>, <code>a.rar</code> with <code>a.r00</code>, <code>a.arj</code> with <code>a.a01</code>, and <code>a.ace</code> with <code>a.c00</code>. Spanned zips (<code>a.z01</code>) aren't read. BeeZip writes volumes in every format it writes; split archives can't be changed in place, so <code>convert</code> makes one file of them.</p>
+<p>A split archive with a part missing between its first and its last doesn't open, unless it's a <a href="#bhive">.bhive</a>: one of those opens without the part, lists everything, and extracts every file but the ones with bytes in the missing part, which <code>beezip info</code> names. The first part is always needed, and a missing last part reads as an archive cut short.</p>
 
 <h2 id="notes">What to know about some formats</h2>
 <ul>
