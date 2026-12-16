@@ -221,11 +221,13 @@ function formatsTable() {
   const yes = (b, what) => (b ? `<span class="yes">${what}</span>` : `<span class="no">–</span>`);
   const rows = archiveFormats().map((f) => {
     const edit = f.caps.append && f.caps.delete && f.caps.rename;
+    // Volumes are cut below the format (`-v`), so every format BeeZip writes splits. `caps.volumes`
+    // is something else: volume sets of the format's own, 7z's and RAR's.
     const ext = f.extensions.slice(0, 8).map((e) => `<code>${esc(e)}</code>`).join(" ") + (f.extensions.length > 8 ? " …" : "");
     return `<tr class="${kind(f)}"><th scope="row">${esc(f.name)}</th><td>${ext}</td><td>${yes(true, "Reads")}</td><td>${yes(
       f.caps.create,
       "Writes",
-    )}</td><td>${yes(edit, "Edits")}</td><td>${yes(f.caps.encrypt, "Encrypts")}</td><td>${yes(f.caps.volumes, "Splits")}</td></tr>`;
+    )}</td><td>${yes(edit, "Edits")}</td><td>${yes(f.caps.encrypt, "Encrypts")}</td><td>${yes(f.caps.create, "Splits")}</td></tr>`;
   });
   const codecs = formats.codecs
     .filter((c) => c.extensions.length)

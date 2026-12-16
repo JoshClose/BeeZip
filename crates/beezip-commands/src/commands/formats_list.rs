@@ -48,8 +48,9 @@ pub struct Caps {
     pub encrypt: bool,
     pub encrypt_headers: bool,
     pub solid: bool,
-    /// The format has volume sets of its own (7z's, RAR's). A numbered split (`a.zip.001`)
-    /// works for every format regardless.
+    /// The format has volume sets of its own, each part an archive with its own headers (RAR's,
+    /// ARJ's, ACE's). A numbered split (`a.7z.001`, `a.zip.001`) is a plain cut of the bytes,
+    /// which works for every format regardless.
     pub volumes: bool,
     /// An entry can be read without decoding the ones before it.
     pub random_access: bool,

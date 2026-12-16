@@ -86,7 +86,8 @@ impl ArchiveFormat for SevenZ {
             encrypt: true,
             encrypt_headers: true,
             solid: true,
-            volumes: true,
+            // 7z has no volumes of its own: `a.7z.001` is a plain cut, as for any format.
+            volumes: false,
             // A solid block decodes from its start.
             random_access: false,
         }

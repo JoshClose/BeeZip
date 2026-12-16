@@ -1478,8 +1478,9 @@ export type ByteSize = number | string;
  */
 export type Caps = { list: boolean, extract: boolean, create: boolean, append: boolean, delete: boolean, rename: boolean, encrypt: boolean, encrypt_headers: boolean, solid: boolean,
 /**
- * The format has volume sets of its own (7z's, RAR's). A numbered split (`a.zip.001`)
- * works for every format regardless.
+ * The format has volume sets of its own, each part an archive with its own headers (RAR's,
+ * ARJ's, ACE's). A numbered split (`a.7z.001`, `a.zip.001`) is a plain cut of the bytes,
+ * which works for every format regardless.
  */
 volumes: boolean,
 /**
