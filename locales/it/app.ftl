@@ -870,6 +870,7 @@ browser-selected = { $count ->
 browser-version-of = Versione { $version } di { $versions }, sola lettura
 browser-version = Versione { $version }, sola lettura
 browser-cut-short = L'ultima modifica è stata interrotta
+browser-missing-volumes = Non ci sono tutti i volumi
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Non modificabile: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -932,6 +933,8 @@ info-yes = Sì
 info-no = No
 info-sfx = Autoestraente
 info-volumes = Volumi
+info-missing-volumes = Volumi mancanti
+info-missing-volumes-hint = I file con anche solo una parte dei loro byte in questi volumi non si possono estrarre. Gli altri sì.
 info-locked = Bloccato
 info-locked-value = Sì, contro le modifiche
 info-recovery-record = Record di ripristino

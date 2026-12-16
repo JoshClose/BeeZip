@@ -678,6 +678,12 @@ solid: boolean, sfx: boolean, comment: string | null,
  */
 volumes: Array<string>,
 /**
+ * The parts missing between a split `.bhive`'s first and its last: it opens without them,
+ * and the files with any of their bytes in them can't be read. Any other split archive
+ * with a part missing doesn't open. Absent when none is.
+ */
+missing_volumes?: Array<string>,
+/**
  * 7z: blocks holding more than one file (reading a file decodes its block from the start).
  */
 solid_blocks: number | null,
@@ -1970,7 +1976,13 @@ extension_agrees: boolean,
  * The parts of a volume set (`a.7z.001`…, `a.part1.rar`…), first part first; just the
  * file otherwise. Any part detects as the whole set.
  */
-volumes: Array<string>, };
+volumes: Array<string>,
+/**
+ * The parts missing between a split `.bhive`'s first and its last: it opens without them,
+ * and the files with any of their bytes in them can't be read. Any other split archive
+ * with a part missing doesn't open. Absent when none is.
+ */
+missing_volumes?: Array<string>, };
 
 /**
  * Close a folder an archive is open as (`folder.open`): its background process stops and the

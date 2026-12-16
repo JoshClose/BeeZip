@@ -439,6 +439,11 @@ export function Browser({ tab }: { tab: Tab }) {
             <TriangleAlert className="size-3.5" /> {t("browser-cut-short")}
           </button>
         )}
+        {tab.info?.missing_volumes && (
+          <button className="flex shrink-0 items-center gap-1 text-danger hover:underline" onClick={() => show({ kind: "info", tab: tab.id })}>
+            <TriangleAlert className="size-3.5" /> {t("browser-missing-volumes")}
+          </button>
+        )}
         {tab.info?.not_editable && (
           <span className="min-w-0 truncate" title={tab.info.not_editable}>
             {t("browser-not-editable", { reason: tab.info.not_editable })}

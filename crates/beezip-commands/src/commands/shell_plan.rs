@@ -152,7 +152,8 @@ struct Archive {
 }
 
 /// The selected archives, a volume set once, in the order selected. A path that has gone, or a
-/// set with a gap, is a failed step.
+/// set with a gap, is a failed step; but a `.bhive` is read through a gap (volume.rs), so a set
+/// with one is detected, and goes on if it is one.
 fn archives(paths: &[PathBuf]) -> Vec<Result<Archive, Step>> {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut out = Vec::new();
@@ -161,7 +162,13 @@ fn archives(paths: &[PathBuf]) -> Vec<Result<Archive, Step>> {
             out.push(Err(gone(path)));
             continue;
         }
-        let archive = match beezip_core::volume::find_set(path) {
+        let found = beezip_core::volume::find_set_with_gaps(path).and_then(|set| match set {
+            Some(s) if !s.missing.is_empty() => {
+                beezip_core::detect_path(path, &Default::default()).map(|_| Some(s))
+            }
+            set => Ok(set),
+        });
+        let archive = match found {
             Ok(Some(set)) => Archive {
                 first: set.parts.first().cloned().unwrap_or_else(|| path.clone()),
                 name: set.name,

@@ -26,7 +26,7 @@ use crate::{
         rar::signature as rar_signature, sevenz::start_header as sevenz_start_header, zip::is_sfx,
     },
     io::read_prefix,
-    volume::{SetKind, VolumeReader, find_set},
+    volume::{SetKind, VolumeReader, find_set_with_gaps, missing_part},
 };
 
 /// How sure a sniffer is. `Guess` is an extension match only.
@@ -114,6 +114,10 @@ pub struct Detection {
     pub volumes: Vec<PathBuf>,
     /// `volumes` is a numbered set (`a.7z.001`…), detected and read as one joined file.
     pub joined: bool,
+    /// The parts missing between a numbered set's first and its last. Only a `.bhive` is
+    /// detected with any: reading them is damage to its cells there, which their checksums
+    /// catch, and the rest of the archive reads (volume.rs). Any other format is `NotFound`.
+    pub missing: Vec<PathBuf>,
     /// Where the archive starts inside an SFX, when its reader must be shown it from there
     /// (7z); 0 otherwise. zip and UnRAR find the archive themselves.
     pub offset: u64,
@@ -168,16 +172,28 @@ impl fmt::Display for Detection {
 /// Detects a file on disk. Any part of a numbered volume set (`a.7z.002`) is detected as the
 /// joined set: the head of part 1, the tail of the last part, and the name without `.001`
 /// (docs/M3.md §3.5). A set of anything else is the one-entry stream view of the joined file.
+/// A set with a part missing between its first and its last is a `.bhive` read through the
+/// gap, or `NotFound`, naming the first missing part.
 pub fn detect_path(path: &Path, limits: &Limits) -> Result<Detection> {
-    match find_set(path)? {
+    match find_set_with_gaps(path)? {
         Some(set) if set.kind == SetKind::Numbered => {
-            let reader = VolumeReader::open(&set.parts)?;
+            let reader = VolumeReader::with_gaps(&set.parts, &set.missing)?;
             let len = reader.len();
-            let tail = read_tail(&mut reader.reopen(), len)
+            // The tail stops short of a missing part, which a small last part may leave in it.
+            let tail = read_tail_from(&mut reader.reopen(), len, reader.after_holes())
                 .map_err(|e| Error::io(format!("reading {}", path.display()), &e))?;
             let name = set.name.to_lowercase();
             let open = || -> io::Result<Box<dyn Read + Send>> { Ok(Box::new(reader.reopen())) };
-            let mut det = detect_with(&open, &tail, Some(len), Some(name), None, limits)?;
+            let detected = detect_with(&open, &tail, Some(len), Some(name), None, limits);
+            if let Some(first) = set.missing.first() {
+                let bhive = detected
+                    .as_ref()
+                    .is_ok_and(|d| d.layers.len() == 1 && d.format() == Some(FormatId::Bhive));
+                if !bhive {
+                    return Err(missing_part(first));
+                }
+            }
+            let mut det = detected?;
             if det.format().is_none() {
                 det.layers.push(Layer {
                     kind: LayerKind::Format(FormatId::Stream),
@@ -186,6 +202,7 @@ pub fn detect_path(path: &Path, limits: &Limits) -> Result<Detection> {
             }
             det.volumes = set.parts;
             det.joined = true;
+            det.missing = set.missing;
             Ok(det)
         }
         // RAR, ARJ and ACE name their own volumes, and their readers open them one by one:
@@ -325,7 +342,12 @@ fn nsis_in(start: &[u8], at: u64) -> Option<(u64, Confidence)> {
 }
 
 fn read_tail<R: Read + Seek>(file: &mut R, len: u64) -> io::Result<Vec<u8>> {
-    let want = len.min(TAIL_LEN as u64);
+    read_tail_from(file, len, 0)
+}
+
+/// The last [`TAIL_LEN`] bytes, or fewer, none of them before `from`.
+fn read_tail_from<R: Read + Seek>(file: &mut R, len: u64, from: u64) -> io::Result<Vec<u8>> {
+    let want = len.min(TAIL_LEN as u64).min(len.saturating_sub(from));
     file.seek(SeekFrom::Start(len - want))?;
     let mut tail = Vec::new();
     file.take(want).read_to_end(&mut tail)?;

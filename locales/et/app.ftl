@@ -865,6 +865,7 @@ browser-selected = Valitud: { $count }
 browser-version-of = Versioon { $version } (kokku { $versions }), kirjutuskaitstud
 browser-version = Versioon { $version }, kirjutuskaitstud
 browser-cut-short = Viimane muudatus katkes
+browser-missing-volumes = Kõik köited pole siin
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ei saa redigeerida: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -927,6 +928,8 @@ info-yes = Jah
 info-no = Ei
 info-sfx = Iselahtipakkiv
 info-volumes = Köited
+info-missing-volumes = Puuduvad köited
+info-missing-volumes-hint = Faile, mille baite on neis kas või osaliselt, ei saa ekstraktida. Ülejäänuid saab.
 info-locked = Lukustatud
 info-locked-value = Jah, muudatuste eest
 info-recovery-record = Taastekirje

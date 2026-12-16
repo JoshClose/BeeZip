@@ -750,6 +750,7 @@ browser-selected = { $count } 個の項目を選択
 browser-version-of = バージョン { $version } / { $versions } (読み取り専用)
 browser-version = バージョン { $version } (読み取り専用)
 browser-cut-short = 最後の編集は途中で中断されました
+browser-missing-volumes = 一部のボリュームがありません
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 編集できません: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -800,6 +801,8 @@ info-yes = はい
 info-no = いいえ
 info-sfx = 自己解凍形式
 info-volumes = ボリューム
+info-missing-volumes = 見つからないボリューム
+info-missing-volumes-hint = これらにバイトが一部でも含まれるファイルは展開できません。それ以外は展開できます。
 info-locked = ロック
 info-locked-value = はい (変更不可)
 info-recovery-record = リカバリ レコード

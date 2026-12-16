@@ -948,6 +948,7 @@ browser-selected = { $count ->
 browser-version-of = Versiunea { $version } din { $versions }, doar în citire
 browser-version = Versiunea { $version }, doar în citire
 browser-cut-short = Ultima editare a fost întreruptă
+browser-missing-volumes = Nu sunt prezente toate volumele
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nu poate fi editată: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1014,6 +1015,8 @@ info-yes = Da
 info-no = Nu
 info-sfx = Autoextractibilă
 info-volumes = Volume
+info-missing-volumes = Volume lipsă
+info-missing-volumes-hint = Fișierele care au fie și doar câțiva octeți în ele nu pot fi extrase. Restul pot.
 info-locked = Blocată
 info-locked-value = Da, împotriva modificărilor
 info-recovery-record = Înregistrare de recuperare

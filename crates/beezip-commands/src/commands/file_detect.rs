@@ -52,6 +52,12 @@ pub struct FileDetectOutput {
     /// The parts of a volume set (`a.7z.001`…, `a.part1.rar`…), first part first; just the
     /// file otherwise. Any part detects as the whole set.
     pub volumes: Vec<PathBuf>,
+    /// The parts missing between a split `.bhive`'s first and its last: it opens without them,
+    /// and the files with any of their bytes in them can't be read. Any other split archive
+    /// with a part missing doesn't open. Absent when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub missing_volumes: Option<Vec<PathBuf>>,
 }
 
 pub struct FileDetect;
@@ -94,6 +100,7 @@ impl Command for FileDetect {
             label: det.label.clone(),
             extension_agrees: det.extension_agrees,
             volumes: as_given(&input.path, &det.volumes),
+            missing_volumes: (!det.missing.is_empty()).then(|| as_given(&input.path, &det.missing)),
             path: input.path,
         })
     }
@@ -125,10 +132,13 @@ impl Command for FileDetect {
         } else {
             " (the extension says otherwise)"
         };
-        let parts = if out.volumes.len() > 1 {
-            format!(", {} volumes", out.volumes.len())
-        } else {
-            String::new()
+        let parts = match out.missing_volumes.as_ref().map_or(0, Vec::len) {
+            0 if out.volumes.len() > 1 => format!(", {} volumes", out.volumes.len()),
+            0 => String::new(),
+            missing => format!(
+                ", {} volumes, {missing} missing",
+                out.volumes.len() + missing
+            ),
         };
         Some(format!("{path}: {what}{parts}{note}"))
     }

@@ -216,6 +216,18 @@ impl Source {
         codecs: Vec<CodecId>,
         opts: &OpenOptions,
     ) -> Result<Self> {
+        Self::with_gaps(volumes, &[], joined, codecs, opts)
+    }
+
+    /// As [`with_volumes`](Self::with_volumes), with the `missing` parts between a joined
+    /// set's `volumes` read as holes ([`VolumeReader::with_gaps`]).
+    pub fn with_gaps(
+        volumes: &[PathBuf],
+        missing: &[PathBuf],
+        joined: bool,
+        codecs: Vec<CodecId>,
+        opts: &OpenOptions,
+    ) -> Result<Self> {
         let path = volumes
             .first()
             .cloned()
@@ -223,7 +235,7 @@ impl Source {
         let meta = std::fs::metadata(&path)
             .map_err(|e| Error::io(format!("opening {}", path.display()), &e))?;
         let (size, set) = if joined {
-            let set = VolumeReader::open(volumes)?;
+            let set = VolumeReader::with_gaps(volumes, missing)?;
             (set.len(), Some(std::sync::Arc::new(set)))
         } else {
             (meta.len(), None)
@@ -355,6 +367,24 @@ fn external(source: Source, kind: External, cx: &mut dyn Ctx) -> Result<Box<dyn 
     }
 }
 
+/// What a set read through a gap is told: which parts are missing, and what that costs.
+pub fn missing_note(missing: &[PathBuf]) -> String {
+    let names: Vec<String> = missing
+        .iter()
+        .map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .collect();
+    let (list, verb, them) = match names.as_slice() {
+        [one] => (one.clone(), "is", "it"),
+        [rest @ .., last] => (format!("{} and {last}", rest.join(", ")), "are", "them"),
+        [] => (String::new(), "is", "it"),
+    };
+    format!("{list} {verb} missing: the files with any of their bytes in {them} can't be read")
+}
+
 /// Detects `path` and opens it. Any part of a volume set opens the whole set.
 pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened> {
     let detection = detect_path(path, &opts.limits)?;
@@ -364,7 +394,16 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
             "only a .bhive has earlier versions to open",
         ));
     }
-    let mut source = Source::with_volumes(&detection.volumes, detection.joined, codecs, opts)?;
+    let mut source = Source::with_gaps(
+        &detection.volumes,
+        &detection.missing,
+        detection.joined,
+        codecs,
+        opts,
+    )?;
+    if !detection.missing.is_empty() {
+        cx.warn(missing_note(&detection.missing));
+    }
     if matches!(format, FormatId::SevenZ | FormatId::Cab | FormatId::Lzh) {
         // The archive inside an SFX, seen from its start.
         source.offset = detection.offset;
@@ -372,7 +411,8 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
     let input = source.counter.clone();
     let size = source.size;
     let parts = source.volumes.len();
-    let joined = source.joined;
+    // A set read through a gap says which part is missing itself, not that the last may be.
+    let hint = source.joined && detection.missing.is_empty();
     let opened = (|| -> Result<Box<dyn ArchiveReader>> {
         Ok(match format {
             FormatId::Bhive => Box::new(BhiveReader::open(source, cx)?),
@@ -399,7 +439,7 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
             FormatId::External(kind) => external(source, kind, cx)?,
         })
     })();
-    let reader = opened.map_err(|e| if joined { truncated_hint(e, parts) } else { e })?;
+    let reader = opened.map_err(|e| if hint { truncated_hint(e, parts) } else { e })?;
     Ok(Opened {
         detection,
         reader,

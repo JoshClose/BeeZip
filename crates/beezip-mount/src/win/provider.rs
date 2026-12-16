@@ -1015,7 +1015,8 @@ fn budget_limit(folder: &Path) -> u64 {
 pub(crate) fn run(serve: Serve, ready: impl FnOnce(&State)) -> Result<State> {
     let prj = prj::load_or_err()?;
     let archive = std::path::absolute(&serve.archive).unwrap_or(serve.archive.clone());
-    let parts = match beezip_core::volume::find_set(&archive)? {
+    // The parts there are: a `.bhive` opens with one missing between them (volume.rs).
+    let parts = match beezip_core::volume::find_set_with_gaps(&archive)? {
         Some(set) => set.parts,
         None => vec![archive.clone()],
     };

@@ -91,6 +91,16 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
               </ul>
             </Row>
           )}
+          {info.missing_volumes && (
+            <Row label={t("info-missing-volumes")}>
+              <ul className="text-danger">
+                {info.missing_volumes.map((v) => (
+                  <li key={v}>{v}</li>
+                ))}
+              </ul>
+              <p className="text-muted">{t("info-missing-volumes-hint")}</p>
+            </Row>
+          )}
           {info.locked && <Row label={t("info-locked")}>{t("info-locked-value")}</Row>}
           {info.recovery_record && <Row label={t("info-recovery-record")}>{t("info-yes")}</Row>}
           {info.format === "bhive" && (

@@ -772,6 +772,7 @@ browser-selected = เลือก { $count } รายการ
 browser-version-of = เวอร์ชัน { $version } จาก { $versions } (อ่านอย่างเดียว)
 browser-version = เวอร์ชัน { $version } (อ่านอย่างเดียว)
 browser-cut-short = การแก้ไขล่าสุดถูกขัดจังหวะ
+browser-missing-volumes = มีส่วนที่หายไป
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = แก้ไขไม่ได้: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -822,6 +823,8 @@ info-yes = ใช่
 info-no = ไม่
 info-sfx = แยกตัวเองได้
 info-volumes = ส่วน
+info-missing-volumes = ส่วนที่หายไป
+info-missing-volumes-hint = ไฟล์ที่มีไบต์อยู่ในส่วนเหล่านี้แม้เพียงบางส่วนจะแยกออกมาไม่ได้ ไฟล์อื่นแยกได้
 info-locked = ล็อก
 info-locked-value = ใช่ ป้องกันการเปลี่ยนแปลง
 info-recovery-record = ระเบียนการกู้คืน

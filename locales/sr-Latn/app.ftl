@@ -938,6 +938,7 @@ browser-selected = Izabrano: { $count }
 browser-version-of = Verzija { $version } od { $versions }, samo za čitanje
 browser-version = Verzija { $version }, samo za čitanje
 browser-cut-short = Poslednja izmena je prekinuta
+browser-missing-volumes = Nisu svi volumeni tu
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ne može da se uređuje: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1004,6 +1005,8 @@ info-yes = Da
 info-no = Ne
 info-sfx = Samoraspakujuća
 info-volumes = Volumeni
+info-missing-volumes = Volumeni koji nedostaju
+info-missing-volumes-hint = Datoteke čiji je bar jedan bajt u njima ne mogu da se izdvoje. Ostale mogu.
 info-locked = Zaključana
 info-locked-value = Da, zaštićena od izmena
 info-recovery-record = Zapis za oporavak

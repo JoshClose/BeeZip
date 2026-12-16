@@ -870,6 +870,7 @@ browser-selected = { $count } kijelölve
 browser-version-of = Verzió: { $version } / { $versions }, csak olvasható
 browser-version = Verzió: { $version }, csak olvasható
 browser-cut-short = Az utolsó szerkesztés megszakadt
+browser-missing-volumes = Nincs meg az összes kötet
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nem szerkeszthető: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -932,6 +933,8 @@ info-yes = Igen
 info-no = Nem
 info-sfx = Önkicsomagoló
 info-volumes = Kötetek
+info-missing-volumes = Hiányzó kötetek
+info-missing-volumes-hint = Azok a fájlok, amelyeknek akár egy bájtja is ezekben van, nem bonthatók ki. A többi igen.
 info-locked = Zárolt
 info-locked-value = Igen, módosítások ellen
 info-recovery-record = Helyreállítási rekord

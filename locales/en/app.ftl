@@ -795,6 +795,7 @@ browser-selected = { $count } selected
 browser-version-of = Version { $version } of { $versions }, read-only
 browser-version = Version { $version }, read-only
 browser-cut-short = The last edit was cut short
+browser-missing-volumes = Not every volume is here
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Can't be edited: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -857,6 +858,8 @@ info-yes = Yes
 info-no = No
 info-sfx = Self-extracting
 info-volumes = Volumes
+info-missing-volumes = Missing volumes
+info-missing-volumes-hint = Files with any of their bytes in these can't be extracted. The rest can.
 info-locked = Locked
 info-locked-value = Yes, against changes
 info-recovery-record = Recovery record

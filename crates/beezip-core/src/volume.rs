@@ -5,6 +5,10 @@
 //!   [`VolumeReader`], so any format reads them. Opening any part opens the set from part 1,
 //!   and the set ends at the first missing number. A gap before a part that exists is
 //!   `NotFound`; a missing last part can't be seen by name, so the archive reads as truncated.
+//! - **A gap** is read through by [`find_set_with_gaps`] and [`VolumeReader::with_gaps`]: every
+//!   part but the last has the first's size, so a missing one is a hole of that size, and
+//!   reading it is `Corrupt`, naming the part. Only a `.bhive` is opened that way (detect.rs):
+//!   its cells' checksums make the hole damage to the cells in it, and the rest reads.
 //! - **RAR sets** (`a.part1.rar`…, or `a.rar`, `a.r00`, `a.r01`…) are separate archives that
 //!   UnRAR opens one after another itself. BeeZip only names them, to find the first part and
 //!   to report the set.
@@ -83,10 +87,14 @@ const LETTERED: [Lettered; 3] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VolumeSet {
     pub kind: SetKind,
+    /// The parts there are.
     pub parts: Vec<PathBuf>,
     /// The joined file's name for a numbered set (`a.7z` for `a.7z.001`); the first part's for
     /// a RAR set.
     pub name: String,
+    /// The parts of a numbered set missing between its first and its last, from
+    /// [`find_set_with_gaps`]; [`find_set`] gives none.
+    pub missing: Vec<PathBuf>,
 }
 
 /// `(base, number, digits)` for `base.NNN` with at least three digits.
@@ -156,23 +164,51 @@ fn file_name(path: &Path) -> Option<String> {
 }
 
 /// The set `path` belongs to, if its name is a volume's. A single `name.001` is a set of one;
-/// `name.rar` is a set only if `name.r00` exists.
+/// `name.rar` is a set only if `name.r00` exists. A gap before a part that exists is
+/// `NotFound`, naming the first missing part.
 pub fn find_set(path: &Path) -> Result<Option<VolumeSet>> {
+    let set = find_set_with_gaps(path)?;
+    if let Some(set) = &set
+        && let Some(first) = set.missing.first()
+    {
+        return Err(missing_part(first));
+    }
+    Ok(set)
+}
+
+/// As [`find_set`], but a numbered set with parts missing between its first and its last is
+/// found, with them in [`VolumeSet::missing`]. Part 1 missing is still `NotFound`, as is a gap
+/// whose later parts are numbered with another number of digits.
+pub fn find_set_with_gaps(path: &Path) -> Result<Option<VolumeSet>> {
     let Some(name) = file_name(path) else {
         return Ok(None);
     };
     let dir = path.parent().unwrap_or(Path::new(""));
     if let Some((base, number, digits)) = numbered_name(&name) {
         let part = |n: u64| dir.join(format!("{base}.{n:0digits$}"));
-        let parts = consecutive(|n| Some(part(n + 1)));
+        let mut parts = consecutive(|n| Some(part(n + 1)));
         let found = parts.len() as u64;
+        let mut gaps = Vec::new();
         if found < number || later_part_exists(dir, base, found + 1) {
-            return Err(missing(found + 1, base));
+            // Part 1 has to be there: it holds the format's header.
+            let last = last_part(dir, base, digits);
+            if found == 0 || last.is_none_or(|last| last <= found + 1 || last < number) {
+                return Err(missing(found + 1, base));
+            }
+            for n in found + 1..=last.unwrap_or(found) {
+                let p = part(n);
+                if p.is_file() {
+                    parts.push(p);
+                } else {
+                    gaps.push(p);
+                }
+            }
         }
         return Ok(Some(VolumeSet {
             kind: SetKind::Numbered,
             parts,
             name: base.to_owned(),
+            missing: gaps,
         }));
     }
     if let Some((stem, number, digits)) = rar_part_name(&name) {
@@ -186,6 +222,7 @@ pub fn find_set(path: &Path) -> Result<Option<VolumeSet>> {
             kind: SetKind::RarParts,
             parts,
             name,
+            missing: Vec::new(),
         }));
     }
     if let Some((l, stem, index)) = lettered_name(&name) {
@@ -201,6 +238,7 @@ pub fn find_set(path: &Path) -> Result<Option<VolumeSet>> {
             kind: l.kind,
             parts,
             name: first,
+            missing: Vec::new(),
         }));
     }
     Ok(None)
@@ -237,11 +275,52 @@ fn later_part_exists(dir: &Path, base: &str, from: u64) -> bool {
     })
 }
 
+/// The highest number of a part of `base` in `dir` written with `digits` digits.
+fn last_part(dir: &Path, base: &str, digits: usize) -> Option<u64> {
+    let read = fs::read_dir(if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    })
+    .ok()?;
+    let fold = |s: &str| {
+        if cfg!(windows) {
+            s.to_lowercase()
+        } else {
+            s.to_owned()
+        }
+    };
+    let base = fold(base);
+    read.flatten()
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| {
+            let name = fold(&e.file_name().to_string_lossy());
+            numbered_name(&name).and_then(|(b, n, d)| (b == base && d == digits).then_some(n))
+        })
+        .max()
+}
+
 fn missing(n: u64, base: &str) -> Error {
     Error::new(
         ErrorKind::NotFound,
         format!("volume {n} of {base} is missing"),
     )
+}
+
+/// [`missing`] for a part's path.
+pub(crate) fn missing_part(path: &Path) -> Error {
+    let name = file_name(path).unwrap_or_default();
+    match numbered_name(&name) {
+        Some((base, n, _)) => missing(n, base),
+        None => Error::new(ErrorKind::NotFound, format!("{name} is missing")),
+    }
+}
+
+/// What reading a missing part of a set is: damage, to the reader, where the part would be.
+fn hole(path: &Path) -> io::Error {
+    let mut e = missing_part(path);
+    e.kind = ErrorKind::Corrupt;
+    e.into_io()
 }
 
 /// The context a corrupt volume set's error gets: its last part may be missing.
@@ -257,10 +336,14 @@ pub fn truncated_hint(err: Error, parts: usize) -> Error {
 }
 
 /// The parts of a numbered set read as one file. Parts stay closed until they are read, and
-/// one that changed size since the set was opened is an `Io` error.
+/// one that changed size since the set was opened is an `Io` error. A missing part
+/// ([`with_gaps`](Self::with_gaps)) reads as `Corrupt`.
 #[derive(Debug)]
 pub struct VolumeReader {
+    /// Every part, a missing one included.
     parts: Arc<[PathBuf]>,
+    /// Which parts are missing.
+    holes: Arc<[bool]>,
     sizes: Arc<[u64]>,
     /// Where each part starts in the joined file.
     starts: Arc<[u64]>,
@@ -273,14 +356,49 @@ pub struct VolumeReader {
 impl VolumeReader {
     /// Opens `parts`, taking their sizes now.
     pub fn open(parts: &[PathBuf]) -> Result<Self> {
-        let sizes: Vec<u64> = parts
+        Self::with_gaps(parts, &[])
+    }
+
+    /// Opens a numbered set's `parts` with the `missing` ones between them, which
+    /// [`find_set_with_gaps`] gives. Every part but the last is as long as the first, so a
+    /// missing one is a hole that long; parts of other lengths are `NotFound`, naming the
+    /// first missing part, since its place can't be known.
+    pub fn with_gaps(parts: &[PathBuf], missing: &[PathBuf]) -> Result<Self> {
+        let size = |p: &PathBuf| {
+            fs::metadata(p)
+                .map(|m| m.len())
+                .map_err(|e| Error::io(format!("opening {}", p.display()), &e))
+        };
+        let mut all: Vec<(PathBuf, Option<u64>)> = parts
             .iter()
-            .map(|p| {
-                fs::metadata(p)
-                    .map(|m| m.len())
-                    .map_err(|e| Error::io(format!("opening {}", p.display()), &e))
-            })
+            .map(|p| Ok((p.clone(), Some(size(p)?))))
             .collect::<Result<_>>()?;
+        if let Some(first) = missing.first() {
+            let number = |p: &Path| {
+                file_name(p)
+                    .and_then(|n| numbered_name(&n).map(|(_, n, _)| n))
+                    .unwrap_or(u64::MAX)
+            };
+            all.extend(missing.iter().map(|p| (p.clone(), None)));
+            all.sort_by_key(|(p, _)| number(p));
+            let full = match all.first() {
+                Some((_, Some(s))) if *s > 0 => *s,
+                _ => return Err(missing_part(first)),
+            };
+            let last = all.len() - 1;
+            if all[last].1.is_none()
+                || all[..last]
+                    .iter()
+                    .any(|(_, s)| s.is_some_and(|s| s != full))
+            {
+                return Err(missing_part(first));
+            }
+            for (_, s) in &mut all {
+                s.get_or_insert(full);
+            }
+        }
+        let holes: Vec<bool> = all.iter().map(|(p, _)| missing.contains(p)).collect();
+        let sizes: Vec<u64> = all.iter().map(|(_, s)| s.unwrap_or(0)).collect();
         let mut starts = Vec::with_capacity(sizes.len());
         let mut total = 0u64;
         for s in &sizes {
@@ -288,7 +406,8 @@ impl VolumeReader {
             total += s;
         }
         Ok(Self {
-            parts: parts.into(),
+            parts: all.into_iter().map(|(p, _)| p).collect(),
+            holes: holes.into(),
             sizes: sizes.into(),
             starts: starts.into(),
             total,
@@ -306,6 +425,16 @@ impl VolumeReader {
         self.total == 0
     }
 
+    /// Where the last missing part ends in the joined file: 0 without one. What comes after
+    /// it can all be read.
+    pub fn after_holes(&self) -> u64 {
+        (0..self.holes.len())
+            .rev()
+            .find(|&i| self.holes[i])
+            .map_or(0, |i| self.starts[i] + self.sizes[i])
+    }
+
+    /// Every part, a missing one included.
     pub fn parts(&self) -> &[PathBuf] {
         &self.parts
     }
@@ -314,6 +443,7 @@ impl VolumeReader {
     pub fn reopen(&self) -> Self {
         Self {
             parts: self.parts.clone(),
+            holes: self.holes.clone(),
             sizes: self.sizes.clone(),
             starts: self.starts.clone(),
             total: self.total,
@@ -333,6 +463,9 @@ impl VolumeReader {
 
     fn open_part(&self, i: usize) -> io::Result<File> {
         let path = &self.parts[i];
+        if self.holes[i] {
+            return Err(hole(path));
+        }
         let file = File::open(path)?;
         let now = file.metadata()?.len();
         if now != self.sizes[i] {
@@ -683,6 +816,60 @@ mod tests {
         touch(d.path(), &["c.002"]);
         let err = find_set(&d.path().join("c.002")).unwrap_err();
         assert!(err.message.contains("volume 1 of c"), "{}", err.message);
+    }
+
+    #[test]
+    fn gaps() {
+        let d = tempfile::tempdir().unwrap();
+        for (n, body) in [(1, "aaaa"), (2, "bbbb"), (4, "dddd"), (6, "ff")] {
+            fs::write(d.path().join(format!("g.bin.{n:03}")), body).unwrap();
+        }
+        let set = find_set_with_gaps(&d.path().join("g.bin.004"))
+            .unwrap()
+            .unwrap();
+        let names =
+            |ps: &[PathBuf]| -> Vec<String> { ps.iter().map(|p| file_name(p).unwrap()).collect() };
+        assert_eq!(
+            names(&set.parts),
+            ["g.bin.001", "g.bin.002", "g.bin.004", "g.bin.006"]
+        );
+        assert_eq!(names(&set.missing), ["g.bin.003", "g.bin.005"]);
+        assert!(find_set(&d.path().join("g.bin.001")).is_err());
+
+        // The holes are as long as the first part, and reading one is damage, naming it.
+        let mut r = VolumeReader::with_gaps(&set.parts, &set.missing).unwrap();
+        assert_eq!(r.len(), 4 * 5 + 2);
+        let mut buf = [0u8; 8];
+        r.read_exact(&mut buf).unwrap();
+        assert_eq!(&buf, b"aaaabbbb");
+        let err = Error::from(r.read_exact(&mut buf).unwrap_err());
+        assert_eq!(err.kind, ErrorKind::Corrupt);
+        assert!(
+            err.message.contains("volume 3 of g.bin is missing"),
+            "{}",
+            err.message
+        );
+        r.seek(SeekFrom::Start(12)).unwrap();
+        r.read_exact(&mut buf[..4]).unwrap();
+        assert_eq!(&buf[..4], b"dddd");
+        r.seek(SeekFrom::Start(20)).unwrap();
+        let mut tail = Vec::new();
+        r.read_to_end(&mut tail).unwrap();
+        assert_eq!(tail, b"ff");
+
+        // A part of another length leaves a hole's place unknown.
+        fs::write(d.path().join("g.bin.002"), "bb").unwrap();
+        let set = find_set_with_gaps(&d.path().join("g.bin.001"))
+            .unwrap()
+            .unwrap();
+        let err = VolumeReader::with_gaps(&set.parts, &set.missing).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::NotFound);
+        assert!(err.message.contains("volume 3 of g.bin"), "{}", err.message);
+
+        // Without part 1 there is nothing to read.
+        fs::remove_file(d.path().join("g.bin.001")).unwrap();
+        let err = find_set_with_gaps(&d.path().join("g.bin.002")).unwrap_err();
+        assert!(err.message.contains("volume 1 of g.bin"), "{}", err.message);
     }
 
     #[test]

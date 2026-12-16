@@ -954,6 +954,7 @@ browser-selected = { $count ->
 browser-version-of = Versija { $version } no { $versions }, tikai lasāma
 browser-version = Versija { $version }, tikai lasāma
 browser-cut-short = Pēdējā rediģēšana tika pārtraukta
+browser-missing-volumes = Ne visi sējumi ir pieejami
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nevar rediģēt: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1020,6 +1021,8 @@ info-yes = Jā
 info-no = Nē
 info-sfx = Pašizvelkošs
 info-volumes = Sējumi
+info-missing-volumes = Trūkstošie sējumi
+info-missing-volumes-hint = Failus, kuru baiti kaut daļēji ir tajos, nevar izvilkt. Pārējos var.
 info-locked = Bloķēts
 info-locked-value = Jā, pret izmaiņām
 info-recovery-record = Atkopšanas ieraksts
