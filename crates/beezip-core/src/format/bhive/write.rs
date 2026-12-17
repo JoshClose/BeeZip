@@ -429,7 +429,8 @@ impl BhiveWriter {
             (Some(amount), Some(back)) => Some((amount, back)),
             (Some(_), None) => {
                 return Err(Error::invalid_args(
-                    "recovery data is written only to a .bhive in one file: not to volumes, or                      to a stream",
+                    "recovery data is written only to a .bhive in one file: not to volumes, or to a \
+                     stream",
                 ));
             }
             (None, _) => None,
