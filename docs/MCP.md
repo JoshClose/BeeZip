@@ -104,6 +104,7 @@ They read disk images and installers themselves too: the virtual disks VHD, VHDX
   - On MCP 2026-07-28 the question comes back as an `input_required` result, and the job waits for the client's retry. If no retry arrives within 10 minutes, the job is cancelled.
   - Declining the question cancels the job.
 - **Passwords are never asked for over MCP.** The spec forbids asking for secrets in elicitation forms. An encrypted archive fails with `PasswordRequired` (with `details.param = "password"`). The assistant asks the user and calls again with `password`. That means the password passes through the assistant's context, so only give it one you are willing to share there.
+- **What's left of a `.bhive`.** One whose index is missing (its last volume, or a download cut short) fails with `Corrupt` and `details.param = "recover"`. Called again with `recover`, it lists and extracts the files in what is there. A split one with another part missing or cut short opens without that, with a warning naming the part.
 
 ## Encrypted and signed `.bhive`
 

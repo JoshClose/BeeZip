@@ -826,6 +826,8 @@ browser-up-title = Yksi kansio ylöspäin (askelpalautin)
 browser-listing-cancelled = Luettelointi peruutettiin.
 browser-couldnt-open = Arkistoa { $name } ei voitu avata
 browser-list-again = Luettele uudelleen
+browser-open-left = Avaa se, mitä on jäljellä
+browser-open-left-hint = Tämän arkiston loppu puuttuu. BeeZip voi silti näyttää ja purkaa tiedostot siitä, mitä on tallessa.
 browser-opening = Avataan arkistoa { $name }…
 browser-extract-title = Pura (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -863,6 +865,8 @@ browser-version-of = Versio { $version }/{ $versions }, vain luku
 browser-version = Versio { $version }, vain luku
 browser-cut-short = Viimeisin muokkaus keskeytyi
 browser-missing-volumes = Kaikki osat eivät ole tallessa
+browser-short-volumes = Kaikki osat eivät ole ehjiä
+browser-incomplete = Vajaa: näytetään se, mitä on jäljellä
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ei muokattavissa: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -927,6 +931,8 @@ info-sfx = Itsepurkautuva
 info-volumes = Osat
 info-missing-volumes = Puuttuvat osat
 info-missing-volumes-hint = Tiedostoja, joiden tavuista yksikin on niissä, ei voi purkaa. Muut voi.
+info-short-volumes = Katkenneet osat
+info-short-volumes-hint = Tiedostoja, joiden tavuista yksikin on näiden osien lopun jälkeen, ei voi purkaa. Muut voi.
 info-locked = Lukittu
 info-locked-value = Kyllä, muutoksilta
 info-recovery-record = Palautustietue

@@ -12,7 +12,13 @@ use std::{
 use beezip_core::{
     CodecId, CreateOptions, EncodeOpts, ErrorKind, FormatId, FsOptions, OpenOptions,
     OverwritePolicy, Selection, SimpleCtx, WriteSpec, detect_path,
-    format::{bhive::BhiveWriteOptions, zip::ZipWriteOptions},
+    format::{
+        bhive::{
+            BhiveWriteOptions, OPENS_WITH_RECOVER,
+            crypt::{Labelled, Protection, Recipient, Strength},
+        },
+        zip::ZipWriteOptions,
+    },
     open, ops,
     volume::{VolumeReader, VolumeWriter, find_set, part_path},
 };
@@ -339,7 +345,8 @@ fn a_bhive_reads_through_a_missing_part() {
         let det = detect_path(part, &Default::default()).unwrap();
         assert_eq!(det.format(), Some(FormatId::Bhive));
         assert_eq!(det.volumes, present);
-        assert_eq!(det.missing, vec![gone.clone()]);
+        assert_eq!(det.gaps.missing, vec![gone.clone()]);
+        assert!(det.gaps.short.is_empty() && det.gaps.head.is_empty());
     }
     assert_eq!(
         find_set(&present[0]).unwrap_err().kind,
@@ -402,6 +409,248 @@ fn a_bhive_reads_through_a_missing_part() {
             .all(|e| e.kind == ErrorKind::Corrupt && e.message.contains("is missing")),
         "{:?}",
         report.errors
+    );
+}
+
+/// A `.bhive` of [`noise_files`] in parts of 8 KiB, cells of 4 KiB: a part holds about two.
+fn small_cells(dir: &Path, spec: Option<BhiveWriteOptions>) -> (PathBuf, Vec<PathBuf>) {
+    let input = noise_files(dir, 12, 6000);
+    let spec = WriteSpec::Bhive(BhiveWriteOptions {
+        cell_size: Some(4096),
+        threads: 1,
+        ..spec.unwrap_or_default()
+    });
+    let parts = create(&dir.join("h.bhive"), &input, &spec, 8192);
+    assert!(parts.len() >= 6, "{} parts", parts.len());
+    (input, parts)
+}
+
+/// Extracts the archive `part` opens with `opts`: its result, and the numbers of the files of
+/// [`noise_files`] written, each checked byte for byte.
+fn extract_some(
+    part: &Path,
+    opts: &OpenOptions,
+    input: &Path,
+) -> (beezip_core::Result<()>, Vec<usize>) {
+    let dest = tempfile::tempdir().unwrap();
+    let result = ops::extract(
+        part,
+        dest.path(),
+        &Selection::all(),
+        opts,
+        FsOptions::default(),
+        &mut SimpleCtx::new(),
+    )
+    .map(|_| ());
+    let mut written = Vec::new();
+    for i in 0..12 {
+        let name = format!("f{i:02}.bin");
+        if let Ok(got) = fs::read(dest.path().join("many").join(&name)) {
+            assert_eq!(got, fs::read(input.join(&name)).unwrap(), "{name}");
+            written.push(i);
+        }
+    }
+    (result, written)
+}
+
+#[test]
+fn a_bhive_reads_past_a_part_cut_short() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, parts) = small_cells(dir.path(), None);
+    let n = parts.len() / 2;
+    let cut = parts[n].clone();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&cut)
+        .unwrap()
+        .set_len(3000)
+        .unwrap();
+    let det = detect_path(&parts[0], &Default::default()).unwrap();
+    assert_eq!(det.format(), Some(FormatId::Bhive));
+    assert_eq!(det.volumes, parts);
+    assert_eq!(det.gaps.short, vec![cut.clone()]);
+    assert!(det.gaps.missing.is_empty());
+
+    let mut cx = SimpleCtx::new();
+    let mut opened = open(&parts[0], &OpenOptions::default(), &mut cx).unwrap();
+    assert_eq!(opened.reader.entries(&mut cx).unwrap().len(), 13);
+    let name = cut.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        cx.warnings
+            .iter()
+            .any(|w| w.contains(&format!("{name} is cut short"))),
+        "{:?}",
+        cx.warnings
+    );
+    let (result, written) = extract_some(&parts[0], &OpenOptions::default(), &input);
+    let err = result.unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Corrupt, "{err}");
+    assert!(
+        err.message
+            .contains(&format!("volume {} of h.bhive is cut short", n + 1)),
+        "{err}"
+    );
+    assert!(!written.is_empty() && written.len() < 12, "{written:?}");
+}
+
+#[test]
+fn a_bhive_reads_without_its_first_part_unless_encrypted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, parts) = small_cells(dir.path(), None);
+    fs::remove_file(&parts[0]).unwrap();
+    let det = detect_path(&parts[2], &Default::default()).unwrap();
+    assert_eq!(det.format(), Some(FormatId::Bhive));
+    assert_eq!(det.gaps.missing, vec![parts[0].clone()]);
+    // The header, which is the same for every plain .bhive (docs/bhive.md §3.1).
+    assert_eq!(det.gaps.head.len(), 16);
+
+    let mut cx = SimpleCtx::new();
+    let mut opened = open(&parts[1], &OpenOptions::default(), &mut cx).unwrap();
+    assert_eq!(opened.reader.entries(&mut cx).unwrap().len(), 13);
+    let (result, written) = extract_some(&parts[1], &OpenOptions::default(), &input);
+    let err = result.unwrap_err();
+    assert!(
+        err.message.contains("volume 1 of h.bhive is missing"),
+        "{err}"
+    );
+    assert!(!written.is_empty() && written.len() < 12, "{written:?}");
+    assert!(!written.contains(&0), "{written:?}");
+
+    // An encrypted one's key block is in part 1.
+    let sealed = tempfile::tempdir().unwrap();
+    let (_, parts) = small_cells(
+        sealed.path(),
+        Some(BhiveWriteOptions {
+            protection: Some(Protection::New(vec![Labelled {
+                recipient: Recipient::password(
+                    "honey",
+                    Strength::Cost {
+                        memory_kib: 64,
+                        passes: 1,
+                        lanes: 1,
+                    },
+                ),
+                label: None,
+            }])),
+            ..BhiveWriteOptions::default()
+        }),
+    );
+    fs::remove_file(&parts[0]).unwrap();
+    let err = detect_path(&parts[1], &Default::default()).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotFound);
+    assert!(
+        err.message.contains("volume 1 of h.bhive is missing") && err.message.contains("key block"),
+        "{err}"
+    );
+}
+
+#[test]
+fn recovering_a_bhive_without_its_last_part_goes_on_past_a_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, parts) = small_cells(dir.path(), None);
+    let gone = parts[parts.len() / 2].clone();
+    fs::remove_file(&gone).unwrap();
+    fs::remove_file(parts.last().unwrap()).unwrap();
+
+    // Without the index it doesn't open, and says what does.
+    let err = open(&parts[0], &OpenOptions::default(), &mut SimpleCtx::new())
+        .err()
+        .unwrap();
+    assert_eq!(err.kind, ErrorKind::Corrupt);
+    assert!(err.message.contains(OPENS_WITH_RECOVER), "{err}");
+
+    // Recovering, the records after the gap list what they hold too.
+    let recover = OpenOptions {
+        recover: true,
+        ..OpenOptions::default()
+    };
+    let mut cx = SimpleCtx::new();
+    let mut opened = open(&parts[0], &recover, &mut cx).unwrap();
+    assert!(opened.reader.entries(&mut cx).unwrap().len() > 1);
+    assert!(
+        cx.warnings
+            .iter()
+            .any(|w| w.contains("where bytes are missing")),
+        "{:?}",
+        cx.warnings
+    );
+    let (result, written) = extract_some(&parts[0], &recover, &input);
+    let err = result.unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Corrupt, "{err}");
+    // A file was lost in the gap, and one after it written.
+    let lost = (0..12).find(|i| !written.contains(i)).unwrap();
+    assert!(written.iter().any(|&w| w > lost), "{written:?}");
+}
+
+#[test]
+fn sets_of_parts_of_several_sizes_read_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = noise_files(dir.path(), 6, 6000);
+    for (name, spec) in [
+        ("w.zip", WriteSpec::Zip(ZipWriteOptions::default())),
+        (
+            "w.bhive",
+            WriteSpec::Bhive(BhiveWriteOptions {
+                cell_size: Some(4096),
+                threads: 1,
+                ..BhiveWriteOptions::default()
+            }),
+        ),
+    ] {
+        let whole = dir.path().join(name);
+        ops::create(
+            &whole,
+            std::slice::from_ref(&input),
+            &spec,
+            &CreateOptions::default(),
+            &mut SimpleCtx::new(),
+        )
+        .unwrap();
+        // As 7-Zip writes them with `-v3000b -v30000b`, and the other way round: a part before
+        // the last shorter than another, and the last shorter still, as if cut short.
+        let len = fs::metadata(&whole).unwrap().len() as usize;
+        assert!(len > 36_000, "{len}");
+        for (set, sizes) in [("a", [3000, 30_000, 0]), ("b", [30_000, 3000, 0])] {
+            let parts = split(
+                dir.path(),
+                &format!("{set}.{name}"),
+                &fs::read(&whole).unwrap(),
+                &sizes,
+            );
+            let det = detect_path(&parts[1], &Default::default()).unwrap();
+            assert!(det.gaps.is_empty(), "{name} {set}");
+            let (result, written) = extract_some(&parts[0], &OpenOptions::default(), &input);
+            result.unwrap();
+            assert_eq!(written, [0, 1, 2, 3, 4, 5], "{name} {set}");
+        }
+    }
+}
+
+#[test]
+fn a_zip_with_a_part_cut_short_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = noise_files(dir.path(), 6, 6000);
+    let parts = create(
+        &dir.path().join("z.zip"),
+        &input,
+        &WriteSpec::Zip(ZipWriteOptions::default()),
+        8192,
+    );
+    assert!(parts.len() >= 3);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&parts[1])
+        .unwrap()
+        .set_len(100)
+        .unwrap();
+    let err = open(&parts[0], &OpenOptions::default(), &mut SimpleCtx::new())
+        .err()
+        .unwrap();
+    assert_eq!(err.kind, ErrorKind::Corrupt, "{err}");
+    assert!(
+        err.message
+            .contains("z.zip.002 is shorter than the volumes before the last: was it cut short?"),
+        "{err}"
     );
 }
 

@@ -100,6 +100,12 @@ export function withoutHint(err: unknown): unknown {
   return { ...e, message, text: typeof before === "object" ? before : undefined };
 }
 
+/** A .bhive that doesn't open as it is, but lists what is left of it opened with `recover`
+ * (`details.param`): its index is missing or damaged, as when a download was cut short. */
+export function opensWithRecover(err: unknown): boolean {
+  return detailsOf(err)?.param === "recover";
+}
+
 /** An error that says the archive's bytes are damaged: a checksum that fails, or a read that
  * fails (a sector that won't read is damage, docs/M17.md decision 8). */
 export function isDamage(err: unknown): boolean {

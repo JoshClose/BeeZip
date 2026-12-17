@@ -1,6 +1,6 @@
 // Files dropped on the window (docs/M3.md §5.4, docs/M5.md §8.2): where they land decides what
 // happens to them.
-import { activeTab, archiveArgs, type Tab, useArchives, versionArgs } from "./archives";
+import { activeTab, archiveArgs, type Tab, useArchives, viewArgs } from "./archives";
 import { editBlocked } from "./edit";
 import { run } from "./engine";
 import { showError } from "./format";
@@ -25,7 +25,7 @@ export function dropZone(x: number, y: number): DropZone {
 
 /** The archive's info, to know whether it can be edited: the tab's, or read now. */
 async function infoOf(tab: Tab) {
-  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id });
+  return tab.info ?? useJobs.getState().track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...viewArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id });
 }
 
 /** Dropped paths. On the entries of an archive that can be edited: the add dialog, into the

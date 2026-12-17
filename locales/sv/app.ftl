@@ -833,6 +833,8 @@ browser-up-title = Upp en mapp (Backsteg)
 browser-listing-cancelled = Listningen avbröts.
 browser-couldnt-open = Det gick inte att öppna { $name }
 browser-list-again = Lista igen
+browser-open-left = Öppna det som finns kvar
+browser-open-left-hint = Slutet av det här arkivet saknas. BeeZip kan ändå lista och extrahera filerna i det som finns.
 browser-opening = Öppnar { $name }…
 browser-extract-title = Extrahera (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -870,6 +872,8 @@ browser-version-of = Version { $version } av { $versions }, skrivskyddad
 browser-version = Version { $version }, skrivskyddad
 browser-cut-short = Den senaste redigeringen avbröts
 browser-missing-volumes = Alla volymer finns inte här
+browser-short-volumes = Alla volymer är inte hela
+browser-incomplete = Ofullständigt: visar det som finns kvar
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Kan inte redigeras: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -934,6 +938,8 @@ info-sfx = Självextraherande
 info-volumes = Volymer
 info-missing-volumes = Saknade volymer
 info-missing-volumes-hint = Filer med någon av sina byte i dessa kan inte extraheras. Resten kan.
+info-short-volumes = Avkortade volymer
+info-short-volumes-hint = Filer med någon av sina byte efter slutet av dessa kan inte extraheras. Resten kan.
 info-locked = Låst
 info-locked-value = Ja, mot ändringar
 info-recovery-record = Återställningsinformation

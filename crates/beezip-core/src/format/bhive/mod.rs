@@ -34,6 +34,10 @@ mod tests;
 mod write;
 
 pub use coder::Level;
+
+/// What the error of an archive that opens with `recover` ([`crate::OpenOptions::recover`])
+/// says: opened so, it lists what is left of it (docs/bhive.md §8).
+pub const OPENS_WITH_RECOVER: &str = "Opened with `recover`, it lists what is left of it";
 pub use history::{CompactOptions, CompactReport, History, RepairReport, Version, compact, repair};
 pub use read::BhiveReader;
 pub use write::{BhiveWriteOptions, BhiveWriter};

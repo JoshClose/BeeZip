@@ -682,8 +682,9 @@ fn recovery_reaches_the_cells_of_a_cut_short_file() {
         assert!(r.cut_short().is_some(), "{name}");
         let mut input = r.source.input().unwrap();
         let sealed = r.crypt.unlocked.as_deref().map(|u| (u, r.key_block_len));
-        let (cells, items, ids) =
-            super::read::recover(&mut input, &r.source.limits, sealed, &mut cx).unwrap();
+        let found = super::read::recover(&mut input, &r.source.limits, sealed, &mut cx).unwrap();
+        let (cells, items, ids) = (found.cells, found.items, found.ids);
+        assert!(found.lost.is_empty(), "{name}");
         assert_eq!(cells.len(), r.cells.len() + more, "{name}");
         assert_eq!(cells[..r.cells.len()], r.cells[..], "{name}");
         assert_eq!(ids[..r.crypt.ids.len()], r.crypt.ids[..], "{name}");

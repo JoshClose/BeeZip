@@ -176,8 +176,19 @@ impl From<beezip_core::ErrorKind> for ErrorCode {
 impl From<beezip_core::Error> for CmdError {
     fn from(e: beezip_core::Error) -> Self {
         let code = ErrorCode::from(e.kind);
-        let details = (code == ErrorCode::PasswordRequired)
-            .then(|| serde_json::json!({ "param": "password" }));
+        // The argument that gets past the error: a password, or `recover` for a .bhive whose
+        // index is missing or damaged, which then lists what is left of it.
+        let param = match code {
+            ErrorCode::PasswordRequired => Some("password"),
+            ErrorCode::Corrupt
+                if e.message
+                    .contains(beezip_core::format::bhive::OPENS_WITH_RECOVER) =>
+            {
+                Some("recover")
+            }
+            _ => None,
+        };
+        let details = param.map(|p| serde_json::json!({ "param": p }));
         Self {
             code,
             message: e.message,
@@ -237,5 +248,15 @@ mod tests {
         let e: CmdError =
             beezip_core::Error::new(beezip_core::ErrorKind::PasswordRequired, "x").into();
         assert_eq!(e.details.unwrap()["param"], "password");
+        // A .bhive whose index is gone opens with `recover`, and the error says so.
+        let gone = format!(
+            "bhive: the file doesn't end with a .bhive footer: the archive is incomplete or \
+             damaged. {}.",
+            beezip_core::format::bhive::OPENS_WITH_RECOVER
+        );
+        let e: CmdError = beezip_core::Error::corrupt(gone).into();
+        assert_eq!(e.details.unwrap()["param"], "recover");
+        let e: CmdError = beezip_core::Error::corrupt("bhive: cell 3 fails its checksum").into();
+        assert!(e.details.is_none());
     }
 }

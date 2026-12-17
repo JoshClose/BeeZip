@@ -678,11 +678,16 @@ solid: boolean, sfx: boolean, comment: string | null,
  */
 volumes: Array<string>,
 /**
- * The parts missing between a split `.bhive`'s first and its last: it opens without them,
- * and the files with any of their bytes in them can't be read. Any other split archive
- * with a part missing doesn't open. Absent when none is.
+ * The parts missing before a split `.bhive`'s last, part 1 included: it opens without
+ * them, and the files with any of their bytes in them can't be read. Any other split
+ * archive with a part missing doesn't open. Absent when none is.
  */
 missing_volumes?: Array<string>,
+/**
+ * The parts of a split `.bhive` shorter than the others, so cut short: it opens, and the
+ * files with any of their bytes past their ends can't be read. Absent when none is.
+ */
+short_volumes?: Array<string>,
 /**
  * 7z: blocks holding more than one file (reading a file decodes its block from the start).
  */
@@ -1978,11 +1983,16 @@ extension_agrees: boolean,
  */
 volumes: Array<string>,
 /**
- * The parts missing between a split `.bhive`'s first and its last: it opens without them,
- * and the files with any of their bytes in them can't be read. Any other split archive
- * with a part missing doesn't open. Absent when none is.
+ * The parts missing before a split `.bhive`'s last, part 1 included: it opens without
+ * them, and the files with any of their bytes in them can't be read. Any other split
+ * archive with a part missing doesn't open. Absent when none is.
  */
-missing_volumes?: Array<string>, };
+missing_volumes?: Array<string>,
+/**
+ * The parts of a split `.bhive` shorter than the others, so cut short: it opens, and the
+ * files with any of their bytes past their ends can't be read. Absent when none is.
+ */
+short_volumes?: Array<string>, };
 
 /**
  * Close a folder an archive is open as (`folder.open`): its background process stops and the

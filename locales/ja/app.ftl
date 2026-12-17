@@ -723,6 +723,8 @@ browser-up-title = 1 つ上のフォルダー (Backspace)
 browser-listing-cancelled = 一覧の取得はキャンセルされました。
 browser-couldnt-open = { $name } を開けませんでした
 browser-list-again = もう一度一覧を取得
+browser-open-left = 残っている部分を開く
+browser-open-left-hint = このアーカイブの末尾がありません。BeeZip は残っている部分のファイルを一覧表示して展開できます。
 browser-opening = { $name } を開いています…
 browser-extract-title = 展開 (Ctrl+E)
 browser-extract-selected = { $count } 個の項目を展開
@@ -751,6 +753,8 @@ browser-version-of = バージョン { $version } / { $versions } (読み取り�
 browser-version = バージョン { $version } (読み取り専用)
 browser-cut-short = 最後の編集は途中で中断されました
 browser-missing-volumes = 一部のボリュームがありません
+browser-short-volumes = 一部のボリュームが途中で切れています
+browser-incomplete = 不完全: 残っている部分を表示しています
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 編集できません: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -803,6 +807,8 @@ info-sfx = 自己解凍形式
 info-volumes = ボリューム
 info-missing-volumes = 見つからないボリューム
 info-missing-volumes-hint = これらにバイトが一部でも含まれるファイルは展開できません。それ以外は展開できます。
+info-short-volumes = 途中で切れたボリューム
+info-short-volumes-hint = これらの末尾より後にバイトが一部でも含まれるファイルは展開できません。それ以外は展開できます。
 info-locked = ロック
 info-locked-value = はい (変更不可)
 info-recovery-record = リカバリ レコード

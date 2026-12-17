@@ -82,12 +82,17 @@ pub struct ArchiveInfoOutput {
     /// The files the archive is split across, first part first; just the archive when it
     /// isn't split.
     pub volumes: Vec<PathBuf>,
-    /// The parts missing between a split `.bhive`'s first and its last: it opens without them,
-    /// and the files with any of their bytes in them can't be read. Any other split archive
-    /// with a part missing doesn't open. Absent when none is.
+    /// The parts missing before a split `.bhive`'s last, part 1 included: it opens without
+    /// them, and the files with any of their bytes in them can't be read. Any other split
+    /// archive with a part missing doesn't open. Absent when none is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub missing_volumes: Option<Vec<PathBuf>>,
+    /// The parts of a split `.bhive` shorter than the others, so cut short: it opens, and the
+    /// files with any of their bytes past their ends can't be read. Absent when none is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub short_volumes: Option<Vec<PathBuf>>,
     /// 7z: blocks holding more than one file (reading a file decodes its block from the start).
     pub solid_blocks: Option<u64>,
     /// The entry names are encrypted too, so listing needs the password.
@@ -249,8 +254,10 @@ impl Command for ArchiveInfo {
                     solid: info.solid,
                     sfx: info.sfx,
                     volumes: as_given(&input.archive, &opened.detection.volumes),
-                    missing_volumes: (!opened.detection.missing.is_empty())
-                        .then(|| as_given(&input.archive, &opened.detection.missing)),
+                    missing_volumes: (!opened.detection.gaps.missing.is_empty())
+                        .then(|| as_given(&input.archive, &opened.detection.gaps.missing)),
+                    short_volumes: (!opened.detection.gaps.short.is_empty())
+                        .then(|| as_given(&input.archive, &opened.detection.gaps.short)),
                     solid_blocks: info.solid_blocks,
                     encrypted_headers: info.encrypted_headers,
                     locked: info.locked,
@@ -343,6 +350,15 @@ impl Command for ArchiveInfo {
                 missing.len()
             ));
             for v in missing {
+                s.push_str(&format!("\n    {}", v.display()));
+            }
+        }
+        if let Some(short) = &out.short_volumes {
+            s.push_str(&format!(
+                "\n  {} cut short, so the files with bytes past their ends can't be read:",
+                short.len()
+            ));
+            for v in short {
                 s.push_str(&format!("\n    {}", v.display()));
             }
         }

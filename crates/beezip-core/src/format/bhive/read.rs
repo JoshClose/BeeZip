@@ -239,202 +239,296 @@ fn read_sealed_index(
 }
 
 /// What the records before the cells still list (docs/bhive.md §8): the cells that are whole,
-/// in order from the start of the file, and the entries completed in them.
+/// in order from the start of the file, and the entries completed in them; and how many cells
+/// were lost where a volume set's bytes are missing.
+///
+/// The walk ends where a record fails its checks; but when bytes are missing ahead of it (a
+/// part of a split set missing or cut short, volume.rs), it goes on at the first cell block
+/// past them whose record checks out and is numbered after the last taken. The cells numbered
+/// in between are lost: each is kept as a cell where the bytes are missing, so that the files
+/// with bytes in it fail, naming the part, and the rest are listed.
 pub(super) fn recover(
     input: &mut Input,
     limits: &Limits,
     sealed: Option<(&Unlocked, u64)>,
     cx: &mut dyn Ctx,
-) -> Result<(Vec<Cell>, Items, Vec<[u8; 32]>)> {
-    if let Some((unlocked, key_block_len)) = sealed {
-        return recover_sealed(input, limits, unlocked, key_block_len, cx);
-    }
+) -> Result<Recovered> {
     let len = input.len();
-    let mut cells: Vec<Cell> = Vec::new();
-    let mut items = Items::default();
-    let mut pos = HEADER_LEN as u64;
-    // A step that fails ends the scan: what was taken before it stands.
-    let mut step = |pos: u64, cells: &mut Vec<Cell>, items: &mut Items| -> Result<Option<u64>> {
-        if pos.checked_add(4).is_none_or(|end| end > len) {
-            return Ok(None);
-        }
-        let tag = read_at(input, pos, 4)?;
-        if tag == parity::block::TAG {
-            // A recovery block whose head checks out is stepped over (docs/bhive.md §8).
-            if pos + parity::block::HEAD_LEN as u64 > len {
-                return Ok(None);
-            }
-            let head = read_at(input, pos, parity::block::HEAD_LEN)?;
-            return Ok(parity::block_at(&head, pos)
-                .and_then(|n| pos.checked_add(n))
-                .filter(|&end| end <= len));
-        }
-        if tag == INDEX_TAG {
-            // An index block in the middle: the file was added to in place.
-            if pos + (INDEX_HEAD_LEN + FOOTER_LEN) as u64 > len {
-                return Ok(None);
-            }
-            let head = IndexHead::parse(&read_at(input, pos, INDEX_HEAD_LEN)?)?;
-            let end = pos
-                .checked_add((INDEX_HEAD_LEN + FOOTER_LEN) as u64)
-                .and_then(|n| n.checked_add(head.stored));
-            return Ok(end.filter(|&end| end <= len));
-        }
-        if tag != CELL_TAG || pos + RECORD_LEN as u64 > len {
-            return Ok(None);
-        }
-        let mut head = [0u8; RECORD_LEN];
-        head.copy_from_slice(&read_at(input, pos, RECORD_LEN)?);
-        let (record, sum) = Record::parse(&head)?;
-        if record.number as usize != cells.len() {
-            return Err(bad("a record out of order"));
-        }
-        let journal_at = pos + RECORD_LEN as u64;
-        let cell = record.cell(journal_at + u64::from(record.journal_stored));
-        cell.check()?;
-        if cell.end() > len {
-            return Ok(None);
-        }
-        memory_limit(
-            "a journal",
-            u64::from(record.journal_raw.max(record.journal_stored)),
-            limits,
-        )?;
-        let stored = read_at(input, journal_at, record.journal_stored as usize)?;
-        if !sums(layout::record_checksum(&head, &stored), sum) {
-            return Err(bad("a record fails its checksum"));
-        }
-        let raw = if record.journal_zstd {
-            coder::unzstd(&stored, record.journal_raw as usize, "a journal")?
-        } else {
-            stored
-        };
-        cells.push(cell);
-        let (had_items, had_extents) = (items.items.len(), items.extents.len());
-        if let Err(e) = layout::parse_journal(&raw, record.journal_items, cells, items) {
-            cells.pop();
-            items.items.truncate(had_items);
-            items.extents.truncate(had_extents);
-            return Err(e);
-        }
-        Ok(Some(cell.end()))
+    let holes = input.holes();
+    let mut found = Recovered::default();
+    let (mut pos, tag) = match sealed {
+        Some((_, key_block_len)) => (HEADER_LEN as u64 + key_block_len, SEALED_CELL_TAG),
+        None => (HEADER_LEN as u64, CELL_TAG),
     };
     loop {
         cx.check()?;
-        match step(pos, &mut cells, &mut items) {
-            Ok(Some(next)) => pos = next,
-            Ok(None) => break,
-            Err(e) if e.kind == ErrorKind::Corrupt => break,
+        let stopped = match recover_step(input, limits, sealed, len, pos, None, &mut found) {
+            Ok(Some(next)) => {
+                pos = next;
+                false
+            }
+            Ok(None) => true,
+            Err(e) if e.kind == ErrorKind::Corrupt => true,
             Err(e) => return Err(e),
+        };
+        if stopped {
+            let past = past_holes(input, &holes, pos, tag, cx, |input, at, lost_at| {
+                // Every block holds a record, so no more cells than this were lost.
+                let most = (at - pos) / RECORD_LEN as u64 + 1;
+                recover_step(
+                    input,
+                    limits,
+                    sealed,
+                    len,
+                    at,
+                    Some((lost_at, most)),
+                    &mut found,
+                )
+            })?;
+            match past {
+                Some(next) => pos = next,
+                None => break,
+            }
         }
-        limits.check_entries(items.items.len() as u64)?;
+        limits.check_entries(found.items.items.len() as u64)?;
     }
-    Ok((cells, items, Vec::new()))
+    fit_lost(&mut found);
+    Ok(found)
 }
 
-/// [`recover`] for an encrypted archive (docs/bhive.md §12.10): from the end of the key block,
-/// each `BHCE` block's record opened with its nonce and offset, which gives the cell's id,
-/// record head and journal; a `BHIE` block skipped by its sealed length.
-fn recover_sealed(
+/// [`recover`]'s findings.
+#[derive(Debug, Default)]
+pub(super) struct Recovered {
+    pub cells: Vec<Cell>,
+    pub items: Items,
+    /// An encrypted archive's cell ids, by number; empty for a plain one.
+    pub ids: Vec<[u8; 32]>,
+    /// The cells lost where bytes are missing, by number.
+    pub lost: Vec<usize>,
+}
+
+/// The block at `pos` for [`recover`]: a cell block taken, with its journal's entries, or a
+/// recovery block or an index block stepped over. Gives where the next block starts; `None`
+/// at the end of what can be read. With `lost` (where the missing bytes start, and the most
+/// cells that can be in them), the cell may be numbered after the next, and the cells before
+/// it are lost there. Nothing changes unless the block is taken. An encrypted archive's cell
+/// blocks (docs/bhive.md §12.10) have their record opened with its nonce and offset, which
+/// gives the cell's id, record head and journal; its index blocks are stepped over by their
+/// sealed length.
+fn recover_step(
     input: &mut Input,
     limits: &Limits,
-    unlocked: &Unlocked,
-    key_block_len: u64,
-    cx: &mut dyn Ctx,
-) -> Result<(Vec<Cell>, Items, Vec<[u8; 32]>)> {
-    let len = input.len();
-    let mut cells: Vec<Cell> = Vec::new();
-    let mut ids = Vec::new();
-    let mut items = Items::default();
-    let mut pos = HEADER_LEN as u64 + key_block_len;
-    let mut step = |pos: u64,
-                    cells: &mut Vec<Cell>,
-                    ids: &mut Vec<[u8; 32]>,
-                    items: &mut Items|
-     -> Result<Option<u64>> {
-        if pos.checked_add(4).is_none_or(|end| end > len) {
-            return Ok(None);
-        }
-        let tag = read_at(input, pos, 4)?;
-        if tag == parity::block::TAG {
-            // A recovery block whose head checks out is stepped over (docs/bhive.md §8).
-            if pos + parity::block::HEAD_LEN as u64 > len {
-                return Ok(None);
-            }
-            let head = read_at(input, pos, parity::block::HEAD_LEN)?;
-            return Ok(parity::block_at(&head, pos)
-                .and_then(|n| pos.checked_add(n))
-                .filter(|&end| end <= len));
-        }
-        if tag == SEALED_INDEX_TAG {
-            // An index block in the middle: the file was added to in place.
-            if pos + (SEALED_INDEX_HEAD_LEN + FOOTER_LEN) as u64 > len {
-                return Ok(None);
-            }
-            let head = read_at(input, pos, SEALED_INDEX_HEAD_LEN)?;
-            let end = pos
-                .checked_add((SEALED_INDEX_HEAD_LEN + FOOTER_LEN) as u64)
-                .and_then(|n| n.checked_add(u64_of(&head[8..16])));
-            return Ok(end.filter(|&end| end <= len));
-        }
-        if tag != SEALED_CELL_TAG || pos + SEALED_CELL_HEAD_LEN as u64 > len {
-            return Ok(None);
-        }
-        let head = read_at(input, pos, SEALED_CELL_HEAD_LEN)?;
-        let r = u64::from(u32::from_le_bytes([head[4], head[5], head[6], head[7]]));
-        let c = u64::from(u32::from_le_bytes([head[8], head[9], head[10], head[11]]));
-        let cell_at = pos + SEALED_CELL_HEAD_LEN as u64 + r;
-        if cell_at.checked_add(c).is_none_or(|end| end > len) {
-            return Ok(None);
-        }
-        memory_limit("a journal", r, limits)?;
-        let block = read_at(input, pos, SEALED_CELL_HEAD_LEN + r as usize)?;
-        let (id, record_head, stored) = unlocked.open_record(pos, &block)?;
-        if record_head[..4] != CELL_TAG {
-            return Err(bad("a sealed record without its record head"));
-        }
-        let (record, sum) = Record::parse(&record_head)?;
-        if record.number as usize != cells.len() {
-            return Err(bad("a record out of order"));
-        }
-        if record.journal_stored as usize != stored.len() {
-            return Err(bad(
-                "a sealed record's journal isn't the length its head says",
-            ));
-        }
-        let cell = record.cell(cell_at);
-        cell.check()?;
-        memory_limit("a journal", u64::from(record.journal_raw), limits)?;
-        if !sums(layout::record_checksum(&record_head, &stored), sum) {
-            return Err(bad("a record fails its checksum"));
-        }
-        let raw = if record.journal_zstd {
-            coder::unzstd(&stored, record.journal_raw as usize, "a journal")?
-        } else {
-            stored
-        };
-        cells.push(cell);
-        let (had_items, had_extents) = (items.items.len(), items.extents.len());
-        if let Err(e) = layout::parse_journal(&raw, record.journal_items, cells, items) {
-            cells.pop();
-            items.items.truncate(had_items);
-            items.extents.truncate(had_extents);
-            return Err(e);
-        }
-        ids.push(id);
-        Ok(Some(cell_at + c))
-    };
-    loop {
-        cx.check()?;
-        match step(pos, &mut cells, &mut ids, &mut items) {
-            Ok(Some(next)) => pos = next,
-            Ok(None) => break,
-            Err(e) if e.kind == ErrorKind::Corrupt => break,
-            Err(e) => return Err(e),
-        }
-        limits.check_entries(items.items.len() as u64)?;
+    sealed: Option<(&Unlocked, u64)>,
+    len: u64,
+    pos: u64,
+    lost: Option<(u64, u64)>,
+    found: &mut Recovered,
+) -> Result<Option<u64>> {
+    if pos.checked_add(4).is_none_or(|end| end > len) {
+        return Ok(None);
     }
-    Ok((cells, items, ids))
+    let tag = read_at(input, pos, 4)?;
+    if tag == parity::block::TAG {
+        // A recovery block whose head checks out is stepped over (docs/bhive.md §8).
+        if pos + parity::block::HEAD_LEN as u64 > len {
+            return Ok(None);
+        }
+        let head = read_at(input, pos, parity::block::HEAD_LEN)?;
+        return Ok(parity::block_at(&head, pos)
+            .and_then(|n| pos.checked_add(n))
+            .filter(|&end| end <= len));
+    }
+    // An index block in the middle: the file was added to in place.
+    let (index_tag, index_head) = match sealed {
+        Some(_) => (SEALED_INDEX_TAG, SEALED_INDEX_HEAD_LEN),
+        None => (INDEX_TAG, INDEX_HEAD_LEN),
+    };
+    if tag == index_tag {
+        if pos + (index_head + FOOTER_LEN) as u64 > len {
+            return Ok(None);
+        }
+        let head = read_at(input, pos, index_head)?;
+        let stored = match sealed {
+            Some(_) => u64_of(&head[8..16]),
+            None => IndexHead::parse(&head)?.stored,
+        };
+        let end = pos
+            .checked_add((index_head + FOOTER_LEN) as u64)
+            .and_then(|n| n.checked_add(stored));
+        return Ok(end.filter(|&end| end <= len));
+    }
+    let (record_head, journal, cell, id, end) = match sealed {
+        None => {
+            if tag != CELL_TAG || pos + RECORD_LEN as u64 > len {
+                return Ok(None);
+            }
+            let mut head = [0u8; RECORD_LEN];
+            head.copy_from_slice(&read_at(input, pos, RECORD_LEN)?);
+            let (record, _) = Record::parse(&head)?;
+            let journal_at = pos + RECORD_LEN as u64;
+            let cell = record.cell(journal_at + u64::from(record.journal_stored));
+            cell.check()?;
+            if cell.end() > len {
+                return Ok(None);
+            }
+            memory_limit(
+                "a journal",
+                u64::from(record.journal_raw.max(record.journal_stored)),
+                limits,
+            )?;
+            let journal = read_at(input, journal_at, record.journal_stored as usize)?;
+            (head.to_vec(), journal, cell, None, cell.end())
+        }
+        Some((unlocked, _)) => {
+            if tag != SEALED_CELL_TAG || pos + SEALED_CELL_HEAD_LEN as u64 > len {
+                return Ok(None);
+            }
+            let head = read_at(input, pos, SEALED_CELL_HEAD_LEN)?;
+            let r = u64::from(u32::from_le_bytes([head[4], head[5], head[6], head[7]]));
+            let c = u64::from(u32::from_le_bytes([head[8], head[9], head[10], head[11]]));
+            let cell_at = pos + SEALED_CELL_HEAD_LEN as u64 + r;
+            if cell_at.checked_add(c).is_none_or(|end| end > len) {
+                return Ok(None);
+            }
+            memory_limit("a journal", r, limits)?;
+            let block = read_at(input, pos, SEALED_CELL_HEAD_LEN + r as usize)?;
+            let (id, record_head, journal) = unlocked.open_record(pos, &block)?;
+            if record_head[..4] != CELL_TAG {
+                return Err(bad("a sealed record without its record head"));
+            }
+            let (record, _) = Record::parse(&record_head)?;
+            if record.journal_stored as usize != journal.len() {
+                return Err(bad(
+                    "a sealed record's journal isn't the length its head says",
+                ));
+            }
+            let cell = record.cell(cell_at);
+            cell.check()?;
+            memory_limit("a journal", u64::from(record.journal_raw), limits)?;
+            (record_head.to_vec(), journal, cell, Some(id), cell_at + c)
+        }
+    };
+    let mut head = [0u8; RECORD_LEN];
+    head.copy_from_slice(&record_head);
+    let (record, sum) = Record::parse(&head)?;
+    let number = record.number as usize;
+    let next = found.cells.len();
+    let in_order = match lost {
+        None => number == next,
+        Some((_, most)) => number >= next && (number - next) as u64 <= most,
+    };
+    if !in_order {
+        return Err(bad("a record out of order"));
+    }
+    if !sums(layout::record_checksum(&head, &journal), sum) {
+        return Err(bad("a record fails its checksum"));
+    }
+    let raw = if record.journal_zstd {
+        coder::unzstd(&journal, record.journal_raw as usize, "a journal")?
+    } else {
+        journal
+    };
+    let (had_cells, had_lost) = (found.cells.len(), found.lost.len());
+    let (had_items, had_extents) = (found.items.items.len(), found.items.extents.len());
+    if let Some((at, _)) = lost {
+        while found.cells.len() < number {
+            found.lost.push(found.cells.len());
+            found.cells.push(lost_cell(at));
+            if sealed.is_some() {
+                found.ids.push([0; 32]);
+            }
+        }
+    }
+    found.cells.push(cell);
+    if let Err(e) =
+        layout::parse_journal(&raw, record.journal_items, &found.cells, &mut found.items)
+    {
+        found.cells.truncate(had_cells);
+        found.lost.truncate(had_lost);
+        found.ids.truncate(had_cells.min(found.ids.len()));
+        found.items.items.truncate(had_items);
+        found.items.extents.truncate(had_extents);
+        return Err(e);
+    }
+    if let Some(id) = id {
+        found.ids.push(id);
+    }
+    Ok(Some(end))
+}
+
+/// A cell lost where a volume set's bytes are missing, at `at`, in them: reading it fails there,
+/// naming the part. As large as a cell can be until the entries in it are known ([`fit_lost`]).
+fn lost_cell(at: u64) -> Cell {
+    Cell {
+        offset: at,
+        stored: layout::MAX_CELL,
+        raw: layout::MAX_CELL,
+        coder: Coder::Stored,
+        param: 0,
+        checksum: 0,
+    }
+}
+
+/// Each lost cell made as large as the entries in it need, at least a byte.
+fn fit_lost(found: &mut Recovered) {
+    let mut need: HashMap<usize, u32> = found.lost.iter().map(|&n| (n, 1)).collect();
+    for x in &found.items.extents {
+        if let Some(n) = need.get_mut(&(x.cell as usize)) {
+            *n = (*n).max(x.offset.saturating_add(x.len));
+        }
+    }
+    for (n, size) in need {
+        found.cells[n].raw = size;
+        found.cells[n].stored = size;
+    }
+}
+
+/// Where a walk that stopped at `pos` goes on, past the bytes missing ahead of it: the first
+/// place after them, outside missing bytes, where `tag` lies and `take` takes a block, which
+/// gives where the next block starts. `take` is given that place and where the missing bytes
+/// it goes past start, at or after `pos`. `None` when no bytes are missing past `pos`, or no
+/// block is taken before the end.
+fn past_holes(
+    input: &mut Input,
+    holes: &[std::ops::Range<u64>],
+    pos: u64,
+    tag: [u8; 4],
+    cx: &mut dyn Ctx,
+    mut take: impl FnMut(&mut Input, u64, u64) -> Result<Option<u64>>,
+) -> Result<Option<u64>> {
+    const STEP: u64 = 1 << 20;
+    let len = input.len();
+    let Some(first) = holes.iter().position(|h| h.end > pos) else {
+        return Ok(None);
+    };
+    let lost_at = holes[first].start.max(pos);
+    for (i, hole) in holes.iter().enumerate().skip(first) {
+        let to = holes.get(i + 1).map_or(len, |h| h.start);
+        let mut from = hole.end;
+        while from + 4 <= to {
+            cx.check()?;
+            let end = (from + STEP).min(to);
+            // The window reaches a tag's length less one past `end`, so none is missed.
+            let window = read_at(input, from, ((end + 3).min(to) - from) as usize)?;
+            let places: Vec<u64> = window
+                .windows(4)
+                .enumerate()
+                .filter(|(_, w)| *w == tag)
+                .map(|(k, _)| from + k as u64)
+                .filter(|&p| p < end)
+                .collect();
+            for at in places {
+                match take(input, at, lost_at) {
+                    Ok(Some(next)) => return Ok(Some(next)),
+                    Ok(None) => {}
+                    Err(e) if e.kind == ErrorKind::Corrupt => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            from = end;
+        }
+    }
+    Ok(None)
 }
 
 /// One decoded cell, or what it is on the way to being.
@@ -1037,8 +1131,9 @@ impl BhiveReader {
             (Err(e), Some(n)) if e.kind == ErrorKind::Corrupt => {
                 return Err(Error::corrupt(format!(
                     "{}: the archive has no complete version, so there is no version {n} to \
-                     open. Opened with `recover`, it lists what is left of it.",
-                    e.message
+                     open. {}.",
+                    e.message,
+                    super::OPENS_WITH_RECOVER
                 )));
             }
             (current, _) => current,
@@ -1047,26 +1142,37 @@ impl BhiveReader {
             Ok(found) => (found.index, None, found.checked, Some(found.place)),
             Err(e) if e.kind == ErrorKind::Corrupt && source.recover => {
                 let sealed = unlocked.as_deref().map(|u| (u, key_block_len));
-                let (cells, items, ids) = recover(&mut input, &source.limits, sealed, cx)?;
-                cx.warn(format!(
-                    "the archive is incomplete ({}): listing the {} entries its first {} cells hold",
-                    e.message,
-                    items.items.len(),
-                    cells.len()
-                ));
+                let found = recover(&mut input, &source.limits, sealed, cx)?;
+                cx.warn(match found.lost.len() {
+                    0 => format!(
+                        "the archive is incomplete ({}): listing the {} entries its first {} \
+                         cells hold",
+                        e.message,
+                        found.items.items.len(),
+                        found.cells.len()
+                    ),
+                    lost => format!(
+                        "the archive is incomplete ({}): listing the {} entries the records of \
+                         its first {} cells hold. The records of {lost} of them were where bytes \
+                         are missing, and the files in those cells can't be read",
+                        e.message,
+                        found.items.items.len(),
+                        found.cells.len()
+                    ),
+                });
                 let index = Index {
-                    cells,
-                    items,
-                    ids,
+                    cells: found.cells,
+                    items: found.items,
+                    ids: found.ids,
                     ..Index::default()
                 };
                 (index, Some(e.message), sign::Checked::default(), None)
             }
             Err(e) if e.kind == ErrorKind::Corrupt => {
                 return Err(Error::corrupt(format!(
-                    "{}: the archive is incomplete or damaged. Opened with `recover`, it lists \
-                     what is left of it.",
-                    e.message
+                    "{}: the archive is incomplete or damaged. {}.",
+                    e.message,
+                    super::OPENS_WITH_RECOVER
                 )));
             }
             Err(e) => return Err(e),

@@ -832,6 +832,8 @@ browser-up-title = Ένα επίπεδο επάνω (Backspace)
 browser-listing-cancelled = Η εμφάνιση της λίστας ακυρώθηκε.
 browser-couldnt-open = Δεν ήταν δυνατό το άνοιγμα του { $name }
 browser-list-again = Εμφάνιση λίστας ξανά
+browser-open-left = Άνοιγμα ό,τι απέμεινε
+browser-open-left-hint = Το τέλος αυτής της αρχειοθήκης λείπει. Το BeeZip μπορεί ακόμη να εμφανίσει και να εξαγάγει τα αρχεία που υπάρχουν.
 browser-opening = Άνοιγμα του { $name }…
 browser-extract-title = Εξαγωγή (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -866,6 +868,8 @@ browser-version-of = Έκδοση { $version } από { $versions }, μόνο γ
 browser-version = Έκδοση { $version }, μόνο για ανάγνωση
 browser-cut-short = Η τελευταία επεξεργασία διακόπηκε
 browser-missing-volumes = Δεν υπάρχουν όλοι οι τόμοι
+browser-short-volumes = Δεν είναι όλοι οι τόμοι πλήρεις
+browser-incomplete = Ελλιπής: εμφανίζεται ό,τι απέμεινε
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Δεν είναι δυνατή η επεξεργασία: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -930,6 +934,8 @@ info-sfx = Αυτοεξαγόμενη
 info-volumes = Τόμοι
 info-missing-volumes = Τόμοι που λείπουν
 info-missing-volumes-hint = Τα αρχεία που έχουν έστω και λίγα byte σε αυτούς δεν μπορούν να εξαχθούν. Τα υπόλοιπα μπορούν.
+info-short-volumes = Τόμοι που κόπηκαν
+info-short-volumes-hint = Τα αρχεία που έχουν έστω και λίγα byte μετά το τέλος αυτών των τόμων δεν μπορούν να εξαχθούν. Τα υπόλοιπα μπορούν.
 info-locked = Κλειδωμένη
 info-locked-value = Ναι, έναντι αλλαγών
 info-recovery-record = Εγγραφή αποκατάστασης

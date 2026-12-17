@@ -915,6 +915,8 @@ browser-up-title = Vienu mapi uz augšu (Backspace)
 browser-listing-cancelled = Saraksta veidošana tika atcelta.
 browser-couldnt-open = Nevarēja atvērt arhīvu { $name }
 browser-list-again = Veidot sarakstu vēlreiz
+browser-open-left = Atvērt to, kas palicis
+browser-open-left-hint = Šī arhīva beigu trūkst. BeeZip tomēr var parādīt un izvilkt failus, kas ir pieejamajā daļā.
 browser-opening = Notiek arhīva { $name } atvēršana…
 browser-extract-title = Izvilkt (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -955,6 +957,8 @@ browser-version-of = Versija { $version } no { $versions }, tikai lasāma
 browser-version = Versija { $version }, tikai lasāma
 browser-cut-short = Pēdējā rediģēšana tika pārtraukta
 browser-missing-volumes = Ne visi sējumi ir pieejami
+browser-short-volumes = Ne visi sējumi ir pilnīgi
+browser-incomplete = Nepilnīgs: redzams tas, kas palicis
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nevar rediģēt: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1023,6 +1027,8 @@ info-sfx = Pašizvelkošs
 info-volumes = Sējumi
 info-missing-volumes = Trūkstošie sējumi
 info-missing-volumes-hint = Failus, kuru baiti kaut daļēji ir tajos, nevar izvilkt. Pārējos var.
+info-short-volumes = Saīsinātie sējumi
+info-short-volumes-hint = Failus, kuru baiti kaut daļēji ir aiz šo sējumu beigām, nevar izvilkt. Pārējos var.
 info-locked = Bloķēts
 info-locked-value = Jā, pret izmaiņām
 info-recovery-record = Atkopšanas ieraksts

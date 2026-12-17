@@ -833,6 +833,8 @@ browser-up-title = Opp én mappe (Tilbake)
 browser-listing-cancelled = Opplistingen ble avbrutt.
 browser-couldnt-open = Kunne ikke åpne { $name }
 browser-list-again = List opp på nytt
+browser-open-left = Åpne det som er igjen
+browser-open-left-hint = Slutten av dette arkivet mangler. BeeZip kan likevel vise og pakke ut filene i det som er her.
 browser-opening = Åpner { $name }…
 browser-extract-title = Pakk ut (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -867,6 +869,8 @@ browser-version-of = Versjon { $version } av { $versions }, skrivebeskyttet
 browser-version = Versjon { $version }, skrivebeskyttet
 browser-cut-short = Den siste redigeringen ble avbrutt
 browser-missing-volumes = Ikke alle volumene er her
+browser-short-volumes = Ikke alle volumene er hele
+browser-incomplete = Ufullstendig: viser det som er igjen
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Kan ikke redigeres: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -931,6 +935,8 @@ info-sfx = Selvutpakkende
 info-volumes = Volumer
 info-missing-volumes = Manglende volumer
 info-missing-volumes-hint = Filer med noen av bytene sine i disse kan ikke pakkes ut. Resten kan.
+info-short-volumes = Avkortede volumer
+info-short-volumes-hint = Filer med noen av bytene sine etter slutten av disse kan ikke pakkes ut. Resten kan.
 info-locked = Låst
 info-locked-value = Ja, mot endringer
 info-recovery-record = Gjenopprettingspost

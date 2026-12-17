@@ -25,7 +25,7 @@ use crate::{
     io::{BUF_SIZE, Counter, CountingReader},
     limits::{Budget, Guarded, RatioGuard},
     names::NameDecoding,
-    volume::{VolumeReader, numbered_name, truncated_hint},
+    volume::{Gaps, VolumeReader, numbered_name, truncated_hint},
 };
 
 /// How to open an archive.
@@ -133,6 +133,20 @@ impl Input {
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
+
+    /// Where a volume set's bytes are missing (volume.rs), in order: reading there is
+    /// `Corrupt`. Empty for a plain file.
+    pub fn holes(&self) -> Vec<std::ops::Range<u64>> {
+        match &self.inner {
+            InputKind::File(_) => Vec::new(),
+            InputKind::Volumes(v) => v
+                .holes()
+                .into_iter()
+                .filter(|h| h.end > self.start)
+                .map(|h| h.start.saturating_sub(self.start)..h.end - self.start)
+                .collect(),
+        }
+    }
 }
 
 impl Read for Input {
@@ -216,14 +230,14 @@ impl Source {
         codecs: Vec<CodecId>,
         opts: &OpenOptions,
     ) -> Result<Self> {
-        Self::with_gaps(volumes, &[], joined, codecs, opts)
+        Self::with_gaps(volumes, &Gaps::default(), joined, codecs, opts)
     }
 
-    /// As [`with_volumes`](Self::with_volumes), with the `missing` parts between a joined
-    /// set's `volumes` read as holes ([`VolumeReader::with_gaps`]).
+    /// As [`with_volumes`](Self::with_volumes), with a joined set read through the holes
+    /// detection found in it ([`VolumeReader::with_gaps`]).
     pub fn with_gaps(
         volumes: &[PathBuf],
-        missing: &[PathBuf],
+        gaps: &Gaps,
         joined: bool,
         codecs: Vec<CodecId>,
         opts: &OpenOptions,
@@ -235,7 +249,7 @@ impl Source {
         let meta = std::fs::metadata(&path)
             .map_err(|e| Error::io(format!("opening {}", path.display()), &e))?;
         let (size, set) = if joined {
-            let set = VolumeReader::with_gaps(volumes, missing)?;
+            let set = VolumeReader::with_gaps(volumes, gaps)?;
             (set.len(), Some(std::sync::Arc::new(set)))
         } else {
             (meta.len(), None)
@@ -367,22 +381,43 @@ fn external(source: Source, kind: External, cx: &mut dyn Ctx) -> Result<Box<dyn 
     }
 }
 
-/// What a set read through a gap is told: which parts are missing, and what that costs.
-pub fn missing_note(missing: &[PathBuf]) -> String {
-    let names: Vec<String> = missing
-        .iter()
-        .map(|p| {
-            p.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        })
-        .collect();
-    let (list, verb, them) = match names.as_slice() {
-        [one] => (one.clone(), "is", "it"),
-        [rest @ .., last] => (format!("{} and {last}", rest.join(", ")), "are", "them"),
-        [] => (String::new(), "is", "it"),
+/// What a set read through its holes is told: which parts are missing or cut short, and what
+/// that costs. One note for each.
+pub fn gaps_notes(gaps: &Gaps) -> Vec<String> {
+    let list = |parts: &[PathBuf]| {
+        let names: Vec<String> = parts
+            .iter()
+            .map(|p| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        match names.as_slice() {
+            [one] => (one.clone(), "is", "it"),
+            [rest @ .., last] => (format!("{} and {last}", rest.join(", ")), "are", "them"),
+            [] => (String::new(), "is", "it"),
+        }
     };
-    format!("{list} {verb} missing: the files with any of their bytes in {them} can't be read")
+    let mut notes = Vec::new();
+    if !gaps.missing.is_empty() {
+        let (list, verb, them) = list(&gaps.missing);
+        notes.push(format!(
+            "{list} {verb} missing: the files with any of their bytes in {them} can't be read"
+        ));
+    }
+    if !gaps.short.is_empty() {
+        let (list, verb, them) = list(&gaps.short);
+        notes.push(format!(
+            "{list} {verb} cut short: the files with any of their bytes past {end} can't be read",
+            end = if them == "it" {
+                "its end"
+            } else {
+                "their ends"
+            }
+        ));
+    }
+    notes
 }
 
 /// Detects `path` and opens it. Any part of a volume set opens the whole set.
@@ -396,13 +431,13 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
     }
     let mut source = Source::with_gaps(
         &detection.volumes,
-        &detection.missing,
+        &detection.gaps,
         detection.joined,
         codecs,
         opts,
     )?;
-    if !detection.missing.is_empty() {
-        cx.warn(missing_note(&detection.missing));
+    for note in gaps_notes(&detection.gaps) {
+        cx.warn(note);
     }
     if matches!(format, FormatId::SevenZ | FormatId::Cab | FormatId::Lzh) {
         // The archive inside an SFX, seen from its start.
@@ -410,9 +445,8 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
     }
     let input = source.counter.clone();
     let size = source.size;
-    let parts = source.volumes.len();
-    // A set read through a gap says which part is missing itself, not that the last may be.
-    let hint = source.joined && detection.missing.is_empty();
+    // A set read through its holes says which parts lack bytes itself, not that the last may.
+    let hint = source.joined && detection.gaps.is_empty();
     let opened = (|| -> Result<Box<dyn ArchiveReader>> {
         Ok(match format {
             FormatId::Bhive => Box::new(BhiveReader::open(source, cx)?),
@@ -439,7 +473,10 @@ pub fn open(path: &Path, opts: &OpenOptions, cx: &mut dyn Ctx) -> Result<Opened>
             FormatId::External(kind) => external(source, kind, cx)?,
         })
     })();
-    let reader = opened.map_err(|e| if hint { truncated_hint(e, parts) } else { e })?;
+    let reader = opened.map_err(|e| match hint {
+        true => truncated_hint(e, &detection.volumes),
+        false => e,
+    })?;
     Ok(Opened {
         detection,
         reader,

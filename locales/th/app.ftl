@@ -745,6 +745,8 @@ browser-up-title = ขึ้นไปหนึ่งโฟลเดอร์ (Ba
 browser-listing-cancelled = ยกเลิกการแสดงรายการแล้ว
 browser-couldnt-open = เปิด { $name } ไม่ได้
 browser-list-again = แสดงรายการอีกครั้ง
+browser-open-left = เปิดส่วนที่เหลือ
+browser-open-left-hint = ส่วนท้ายของไฟล์บีบอัดนี้หายไป แต่ BeeZip ยังแสดงรายการและแยกไฟล์ในส่วนที่มีอยู่ได้
 browser-opening = กำลังเปิด { $name }…
 browser-extract-title = แยก (Ctrl+E)
 browser-extract-selected = แยก { $count } รายการ
@@ -773,6 +775,8 @@ browser-version-of = เวอร์ชัน { $version } จาก { $versions
 browser-version = เวอร์ชัน { $version } (อ่านอย่างเดียว)
 browser-cut-short = การแก้ไขล่าสุดถูกขัดจังหวะ
 browser-missing-volumes = มีส่วนที่หายไป
+browser-short-volumes = บางส่วนไม่สมบูรณ์
+browser-incomplete = ไม่สมบูรณ์: แสดงเฉพาะส่วนที่เหลือ
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = แก้ไขไม่ได้: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -825,6 +829,8 @@ info-sfx = แยกตัวเองได้
 info-volumes = ส่วน
 info-missing-volumes = ส่วนที่หายไป
 info-missing-volumes-hint = ไฟล์ที่มีไบต์อยู่ในส่วนเหล่านี้แม้เพียงบางส่วนจะแยกออกมาไม่ได้ ไฟล์อื่นแยกได้
+info-short-volumes = ส่วนที่ถูกตัดสั้น
+info-short-volumes-hint = ไฟล์ที่มีไบต์อยู่หลังจุดสิ้นสุดของส่วนเหล่านี้แม้เพียงบางส่วนจะแยกออกมาไม่ได้ ไฟล์อื่นแยกได้
 info-locked = ล็อก
 info-locked-value = ใช่ ป้องกันการเปลี่ยนแปลง
 info-recovery-record = ระเบียนการกู้คืน

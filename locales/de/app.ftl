@@ -827,6 +827,8 @@ browser-up-title = Nach oben (Rücktaste)
 browser-listing-cancelled = Das Auflisten wurde abgebrochen.
 browser-couldnt-open = { $name } konnte nicht geöffnet werden
 browser-list-again = Erneut auflisten
+browser-open-left = Öffnen, was übrig ist
+browser-open-left-hint = Das Ende dieses Archivs fehlt. BeeZip kann die Dateien im vorhandenen Teil trotzdem auflisten und extrahieren.
 browser-opening = { $name } wird geöffnet…
 browser-extract-title = Extrahieren (Strg+E)
 browser-extract-selected = { $count ->
@@ -861,6 +863,8 @@ browser-version-of = Version { $version } von { $versions }, schreibgeschützt
 browser-version = Version { $version }, schreibgeschützt
 browser-cut-short = Die letzte Bearbeitung wurde unterbrochen
 browser-missing-volumes = Nicht alle Teilarchive sind vorhanden
+browser-short-volumes = Nicht alle Teilarchive sind vollständig
+browser-incomplete = Unvollständig: gezeigt wird, was übrig ist
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nicht bearbeitbar: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -925,6 +929,8 @@ info-sfx = Selbstextrahierend
 info-volumes = Teilarchive
 info-missing-volumes = Fehlende Teilarchive
 info-missing-volumes-hint = Dateien, von denen auch nur ein Byte darin liegt, lassen sich nicht extrahieren. Alle anderen schon.
+info-short-volumes = Abgeschnittene Teilarchive
+info-short-volumes-hint = Dateien, von denen auch nur ein Byte hinter deren Ende liegt, lassen sich nicht extrahieren. Alle anderen schon.
 info-locked = Gesperrt
 info-locked-value = Ja, gegen Änderungen
 info-recovery-record = Wiederherstellungsinformationen

@@ -837,6 +837,8 @@ browser-up-title = Egy mappával feljebb (Backspace)
 browser-listing-cancelled = A listázás megszakadt.
 browser-couldnt-open = Nem sikerült megnyitni: { $name }
 browser-list-again = Listázás újra
+browser-open-left = A megmaradt rész megnyitása
+browser-open-left-hint = Az archívum vége hiányzik. A BeeZip ennek ellenére ki tudja listázni és bontani a meglévő részben lévő fájlokat.
 browser-opening = { $name } megnyitása…
 browser-extract-title = Kibontás (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -871,6 +873,8 @@ browser-version-of = Verzió: { $version } / { $versions }, csak olvasható
 browser-version = Verzió: { $version }, csak olvasható
 browser-cut-short = Az utolsó szerkesztés megszakadt
 browser-missing-volumes = Nincs meg az összes kötet
+browser-short-volumes = Nem minden kötet teljes
+browser-incomplete = Hiányos: a megmaradt rész látható
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nem szerkeszthető: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -935,6 +939,8 @@ info-sfx = Önkicsomagoló
 info-volumes = Kötetek
 info-missing-volumes = Hiányzó kötetek
 info-missing-volumes-hint = Azok a fájlok, amelyeknek akár egy bájtja is ezekben van, nem bonthatók ki. A többi igen.
+info-short-volumes = Csonka kötetek
+info-short-volumes-hint = Azok a fájlok, amelyeknek akár egy bájtja is ezen kötetek vége után van, nem bonthatók ki. A többi igen.
 info-locked = Zárolt
 info-locked-value = Igen, módosítások ellen
 info-recovery-record = Helyreállítási rekord

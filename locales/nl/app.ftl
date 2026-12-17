@@ -831,6 +831,8 @@ browser-up-title = Eén map omhoog (Backspace)
 browser-listing-cancelled = Het weergeven van de inhoud is geannuleerd.
 browser-couldnt-open = Kan { $name } niet openen
 browser-list-again = Opnieuw weergeven
+browser-open-left = Openen wat er nog is
+browser-open-left-hint = Het einde van dit archief ontbreekt. BeeZip kan de bestanden in wat er nog is wel weergeven en uitpakken.
 browser-opening = { $name } openen…
 browser-extract-title = Uitpakken (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -865,6 +867,8 @@ browser-version-of = Versie { $version } van { $versions }, alleen-lezen
 browser-version = Versie { $version }, alleen-lezen
 browser-cut-short = De laatste bewerking is onderbroken
 browser-missing-volumes = Niet alle volumes zijn er
+browser-short-volumes = Niet alle volumes zijn compleet
+browser-incomplete = Onvolledig: wat er nog is, wordt getoond
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Kan niet worden bewerkt: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -929,6 +933,8 @@ info-sfx = Zelfuitpakkend
 info-volumes = Volumes
 info-missing-volumes = Ontbrekende volumes
 info-missing-volumes-hint = Bestanden waarvan ook maar een deel van de bytes erin staat, kunnen niet worden uitgepakt. De rest wel.
+info-short-volumes = Afgebroken volumes
+info-short-volumes-hint = Bestanden waarvan ook maar een deel van de bytes na het einde ervan staat, kunnen niet worden uitgepakt. De rest wel.
 info-locked = Vergrendeld
 info-locked-value = Ja, tegen wijzigingen
 info-recovery-record = Herstelrecord

@@ -347,12 +347,31 @@ was cut short has a complete earlier version, which a reader should read first (
 4. At a `BHRC` tag whose head checks out (§14.2), skip the recovery block and go on. A reader
    older than §14 ends its scan there, after every cell of that part.
 5. Anything else ends the scan: the end of the file, another tag, a record that fails a check.
+   Bytes a reader knows are missing end it too, but it may go on past them (§8.1).
 
 Every entry found this way is complete: its bytes are in cells before the cut. A file that was
 being written across several cells when the archive was cut is not listed. In a file added to
 in place, the records list every entry each version added, as it was added: an entry a later
 version removed or renamed is listed too, under its old path, and a replaced one twice (a
 reader extracting both keeps the later, §6).
+
+### 8.1 Parts missing
+
+A file may be split into parts byte for byte (`a.bhive.001`, `a.bhive.002`…), every part as long
+as the first but the last. This is outside the format, but it tells a reader where bytes are
+missing when a part is missing, or shorter than the others because its copy was cut short. A
+reader may still read the rest:
+
+- **With the index,** a cell in the missing bytes is damaged, and the entries with bytes in it
+  fail; the rest are read.
+- **Without part 1,** an unencrypted file's header is known: the 16 bytes of §3.1, version 1,
+  no features. The tag at the footer's index offset tells: `BHIX` is an unencrypted file;
+  `BHIE` is an encrypted one, whose key block was in part 1, so nothing in it can be read.
+- **From the records** (§8), the scan that reaches missing bytes may go on past them, at the
+  first `BHCL` tag (`BHCE` in an encrypted file, §12.10) whose record passes every check of
+  step 2 and whose number is greater than the last taken. The cells numbered in between are
+  lost, with the entries their records completed; an entry a later record lists with an extent
+  in a lost cell can't be read, and the rest are complete.
 
 ## 9. What a reader must check
 

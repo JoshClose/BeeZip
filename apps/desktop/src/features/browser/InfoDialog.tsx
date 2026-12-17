@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import type { ArchiveInfoOutput, CmdError } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, viewArgs } from "../../lib/archives";
 import { formatSize, showError } from "../../lib/format";
 import { formatNumber, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
@@ -37,7 +37,7 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
     setError(undefined);
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...viewArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
       .then(
         (i) => {
           if (!live) return;
@@ -99,6 +99,16 @@ export function InfoDialog({ tab, onClose }: { tab: Tab; onClose: () => void }) 
                 ))}
               </ul>
               <p className="text-muted">{t("info-missing-volumes-hint")}</p>
+            </Row>
+          )}
+          {info.short_volumes && (
+            <Row label={t("info-short-volumes")}>
+              <ul className="text-danger">
+                {info.short_volumes.map((v) => (
+                  <li key={v}>{v}</li>
+                ))}
+              </ul>
+              <p className="text-muted">{t("info-short-volumes-hint")}</p>
             </Row>
           )}
           {info.locked && <Row label={t("info-locked")}>{t("info-locked-value")}</Row>}

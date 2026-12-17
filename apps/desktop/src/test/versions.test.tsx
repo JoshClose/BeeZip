@@ -14,7 +14,7 @@ import { outputSummary } from "../features/jobs/JobsPanel";
 import type { ArchiveInfoOutput, ArchiveVersionsOutput, EntryInfo, HistoryInfo } from "../gen/commands";
 import { formatTime } from "../lib/format";
 import { earlierVersion, editBlocked } from "../lib/edit";
-import { type Tab, useArchives, versionArgs } from "../lib/archives";
+import { type Tab, useArchives, viewArgs } from "../lib/archives";
 import { useOpened } from "../lib/opened";
 import { dragArgs } from "../lib/drag";
 import { dropPaths } from "../lib/drop";
@@ -121,14 +121,14 @@ describe("a tab on an earlier version", () => {
     expect(useArchives.getState().open(BHIVE)).toBe(main);
     expect(useArchives.getState().open("c:/work/BACKUP.bhive", 3)).toBe(three);
     expect(useArchives.getState().tabs).toHaveLength(2);
-    expect(versionArgs(tabNow(three))).toEqual({ version: 3 });
-    expect(versionArgs(tabNow(main))).toEqual({});
+    expect(viewArgs(tabNow(three))).toEqual({ version: 3 });
+    expect(viewArgs(tabNow(main))).toEqual({});
   });
 
   it("is read-only, and reads that version when it lists, extracts or drags out", async () => {
     const tab = openTab(3);
     expect(editBlocked(tab)).toBe(earlierVersion());
-    expect(extractArgs(BHIVE, ["a.txt"], { dest: "C:\\out", selectedOnly: true, smart: true, password: "", strip: 0 }, false, undefined, 3)).toMatchObject({ version: 3, entries: ["a.txt"] });
+    expect(extractArgs(BHIVE, ["a.txt"], { dest: "C:\\out", selectedOnly: true, smart: true, password: "", strip: 0 }, false, undefined, { version: 3 })).toMatchObject({ version: 3, entries: ["a.txt"] });
     expect(dragArgs(tab, { all: true })).toEqual({ archive: BHIVE, version: 3 });
     // Files dropped on it go into a new archive, saying why.
     await dropPaths(["C:\\in\\x.txt"], "entries");
@@ -233,6 +233,72 @@ describe("the browser on an earlier version", () => {
     render(<Live id={tab.id} />);
     await screen.findByRole("button", { name: "Test" });
     expect(screen.queryByText(/Not every volume is here/)).toBeNull();
+  });
+
+  // A volume shorter than the others was cut short: the files past its end are lost.
+  const cut = String.raw`C:\work\backup.bhive.002`;
+  const shortened = () =>
+    info({
+      volumes: [String.raw`C:\work\backup.bhive.001`, cut, String.raw`C:\work\backup.bhive.003`],
+      short_volumes: [cut],
+    });
+
+  it("says when a volume is cut short, and the info lists it", async () => {
+    fake.handlers.set("archive.list", () => ({ entries: [], total: 0, offset: 0, has_more: false }));
+    const tab = openTab(undefined, { info: shortened() });
+    const { unmount } = render(<Live id={tab.id} />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Not every volume is whole/ }));
+    expect(useUi.getState().dialog).toEqual({ kind: "info", tab: tab.id });
+    unmount();
+    render(<InfoDialog tab={tab} onClose={vi.fn()} />);
+    const row = screen.getByText("Volumes cut short").parentElement!;
+    expect(row).toHaveTextContent(cut);
+    expect(row).toHaveTextContent("Files with any of their bytes past the end of these can't be extracted. The rest can.");
+    expect(screen.queryByText("Missing volumes")).toBeNull();
+  });
+
+  // A .bhive whose end is missing (its last volume, a download cut short) opens from the
+  // records before its cells, when asked (docs/bhive.md §8).
+  const incomplete = {
+    code: "Corrupt",
+    message: "bhive: the file doesn't end with a .bhive footer: the archive is incomplete or damaged. Opened with `recover`, it lists what is left of it.",
+    details: { param: "recover" },
+  };
+
+  it("offers to open what's left of a .bhive whose end is missing, and then reads it so", async () => {
+    fake.handlers.set("archive.list", (args) => {
+      if (!(args as { recover?: boolean }).recover) throw incomplete;
+      return { entries: [entry("a.txt")], total: 1, offset: 0, has_more: false };
+    });
+    fake.handlers.set("archive.info", () => info({ not_editable: "the archive is incomplete" }));
+    const tab = openTab(undefined, { info: undefined });
+    render(<Live id={tab.id} />);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/The end of this archive is missing/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open what's left" }));
+    await within(await screen.findByTestId("entry-scroller")).findByText("a.txt");
+    expect(tabNow(tab.id).recover).toBe(true);
+    expect(callsTo("archive.list").at(-1)?.args).toMatchObject({ archive: BHIVE, recover: true });
+    await waitFor(() => expect(callsTo("archive.info").at(-1)?.args).toEqual({ archive: BHIVE, recover: true }));
+    expect(screen.getByText(/Incomplete: showing what's left/)).toBeInTheDocument();
+    expect(viewArgs(tabNow(tab.id))).toEqual({ recover: true });
+    expect(extractArgs(BHIVE, [], { dest: "C:\\out", selectedOnly: false, smart: true, password: "", strip: 0 }, false, undefined, viewArgs(tabNow(tab.id)))).toMatchObject({ recover: true });
+
+    // Testing reads what's left too.
+    fake.handlers.set("archive.test", () => ({ entries: 1, bytes: 10, note: null }));
+    await user.click(screen.getByRole("button", { name: "Test" }));
+    await waitFor(() => expect(callsTo("archive.test")[0]?.args).toEqual({ archive: BHIVE, recover: true }));
+  });
+
+  it("offers nothing of the kind for other damage", async () => {
+    fake.handlers.set("archive.list", () => {
+      throw { code: "Corrupt", message: "bhive: cell 3 fails its checksum" };
+    });
+    const tab = openTab(undefined, { info: undefined });
+    render(<Live id={tab.id} />);
+    await screen.findByText(/Couldn't open/);
+    expect(screen.queryByRole("button", { name: "Open what's left" })).toBeNull();
+    expect(screen.queryByText(/The end of this archive is missing/)).toBeNull();
   });
 });
 

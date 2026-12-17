@@ -963,6 +963,8 @@ browser-up-title = Vienu aplanku aukštyn (Backspace)
 browser-listing-cancelled = Turinio skaitymas atšauktas.
 browser-couldnt-open = Nepavyko atidaryti { $name }
 browser-list-again = Skaityti iš naujo
+browser-open-left = Atidaryti tai, kas liko
+browser-open-left-hint = Šio archyvo pabaigos nėra. BeeZip vis tiek gali išvardyti ir išskleisti esamoje dalyje esančius failus.
 browser-opening = Atidaroma { $name }…
 browser-extract-title = Išskleisti (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -1001,6 +1003,8 @@ browser-version-of = Versija { $version } iš { $versions }, tik skaitoma
 browser-version = Versija { $version }, tik skaitoma
 browser-cut-short = Paskutinis keitimas buvo nutrauktas
 browser-missing-volumes = Ne visi tomai yra čia
+browser-short-volumes = Ne visi tomai yra pilni
+browser-incomplete = Nepilnas: rodoma tai, kas liko
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Negalima redaguoti: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1073,6 +1077,8 @@ info-sfx = Savaime išsiskleidžiantis
 info-volumes = Tomai
 info-missing-volumes = Trūkstami tomai
 info-missing-volumes-hint = Failų, kurių bent dalis baitų yra juose, išskleisti negalima. Kitus galima.
+info-short-volumes = Nukirsti tomai
+info-short-volumes-hint = Failų, kurių bent dalis baitų yra po šių tomų pabaigos, išskleisti negalima. Kitus galima.
 info-locked = Užrakintas
 info-locked-value = Taip, nuo pakeitimų
 info-recovery-record = Atkūrimo įrašas
