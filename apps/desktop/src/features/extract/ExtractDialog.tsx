@@ -9,7 +9,7 @@ import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog } from "../../components/ui/dialog";
 import { Field, Input, Select } from "../../components/ui/input";
 import type { ArchiveExtractInput, ArchiveExtractOutput, NameEncoding, OverwritePolicy } from "../../gen/commands";
-import type { Tab } from "../../lib/archives";
+import { type Tab, viewArgs } from "../../lib/archives";
 import { describeError, parentDir, showError } from "../../lib/format";
 import { t, useT } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
@@ -33,11 +33,11 @@ export type ExtractForm = {
 
 /** The dialog's fields as `archive.extract` arguments; `encoding` is the tab's, which the selected
  * paths are in, and `version` the earlier version of a .bhive it shows (docs/M15.md §5). */
-export function extractArgs(archive: string, entries: string[], f: ExtractForm, dryRun = false, encoding?: NameEncoding, version?: number): ArchiveExtractInput {
+export function extractArgs(archive: string, entries: string[], f: ExtractForm, dryRun = false, encoding?: NameEncoding, view: { version?: number; recover?: boolean } = {}): ArchiveExtractInput {
   return {
     archive,
     ...(encoding ? { name_encoding: encoding } : {}),
-    ...(version !== undefined ? { version } : {}),
+    ...view,
     ...(f.selectedOnly && entries.length > 0 ? { entries } : {}),
     dest: f.dest,
     smart: f.smart,
@@ -87,7 +87,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
     setForm((f) => ({ ...f, ...patch }));
     setPlan(undefined);
   };
-  const args = useMemo(() => extractArgs(tab.path, entries, form, false, tab.encoding, tab.atVersion), [tab.path, entries, form, tab.encoding, tab.atVersion]);
+  const args = useMemo(() => extractArgs(tab.path, entries, form, false, tab.encoding, viewArgs(tab)), [tab, entries, form]);
 
   const browse = async () => {
     const dir = await pickFolder({ directory: true, defaultPath: form.dest, title: t("extract-to-title") });
@@ -109,7 +109,7 @@ export function ExtractDialog({ tab, entries, note, onClose }: { tab: Tab; entri
   const dryRun = async () => {
     setPlanError(undefined);
     try {
-      const out = await track("archive.extract", extractArgs(tab.path, entries, form, true, tab.encoding, tab.atVersion), {
+      const out = await track("archive.extract", extractArgs(tab.path, entries, form, true, tab.encoding, viewArgs(tab)), {
         title: t("job-planning", { name: tab.name }),
         quiet: true,
         tab: tab.id,

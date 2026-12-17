@@ -917,6 +917,8 @@ browser-up-title = Do folderu nadrzędnego (Backspace)
 browser-listing-cancelled = Wczytywanie listy zostało anulowane.
 browser-couldnt-open = Nie można otworzyć { $name }
 browser-list-again = Wczytaj listę ponownie
+browser-open-left = Otwórz to, co zostało
+browser-open-left-hint = Brakuje końca tego archiwum. BeeZip nadal może wyświetlić i wyodrębnić pliki z tego, co jest.
 browser-opening = Otwieranie { $name }…
 browser-extract-title = Wyodrębnij (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -955,6 +957,8 @@ browser-version-of = Wersja { $version } z { $versions }, tylko do odczytu
 browser-version = Wersja { $version }, tylko do odczytu
 browser-cut-short = Ostatnia edycja została przerwana
 browser-missing-volumes = Nie ma wszystkich woluminów
+browser-short-volumes = Nie wszystkie woluminy są całe
+browser-incomplete = Niekompletne: pokazano to, co zostało
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nie można edytować: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1027,6 +1031,8 @@ info-sfx = Samorozpakowujące
 info-volumes = Woluminy
 info-missing-volumes = Brakujące woluminy
 info-missing-volumes-hint = Plików, których choć część bajtów jest w nich, nie można wyodrębnić. Pozostałe można.
+info-short-volumes = Ucięte woluminy
+info-short-volumes-hint = Plików, których choć część bajtów jest za końcem tych woluminów, nie można wyodrębnić. Pozostałe można.
 info-locked = Zablokowane
 info-locked-value = Tak, przed zmianami
 info-recovery-record = Rekord odzyskiwania

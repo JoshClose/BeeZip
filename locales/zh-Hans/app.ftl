@@ -759,6 +759,8 @@ browser-up-title = 向上一级 (Backspace)
 browser-listing-cancelled = 已取消列出。
 browser-couldnt-open = 无法打开 { $name }
 browser-list-again = 重新列出
+browser-open-left = 打开剩余部分
+browser-open-left-hint = 此压缩包的末尾缺失。BeeZip 仍可列出并解压缩现有部分中的文件。
 browser-opening = 正在打开 { $name }…
 browser-extract-title = 解压缩 (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -791,6 +793,8 @@ browser-version-of = 版本 { $version }/{ $versions }，只读
 browser-version = 版本 { $version }，只读
 browser-cut-short = 最后一次编辑被中断
 browser-missing-volumes = 缺少部分分卷
+browser-short-volumes = 部分分卷不完整
+browser-incomplete = 不完整：显示剩余部分
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 无法编辑：{ $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -843,6 +847,8 @@ info-sfx = 自解压
 info-volumes = 分卷
 info-missing-volumes = 缺少的分卷
 info-missing-volumes-hint = 有任何字节位于这些分卷中的文件无法解压缩，其余文件可以。
+info-short-volumes = 被截断的分卷
+info-short-volumes-hint = 有任何字节位于这些分卷末尾之后的文件无法解压缩，其余文件可以。
 info-locked = 已锁定
 info-locked-value = 是，禁止更改
 info-recovery-record = 恢复记录

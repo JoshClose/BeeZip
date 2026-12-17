@@ -153,7 +153,7 @@ impl Block {
 /// give, as recovery does (docs/bhive.md §8). With `verify` each record is checked too (its
 /// checksum, or its seal), so that damage stops the walk instead of sending it astray. Returns
 /// the blocks and where the walk stopped: at `end`, or at a block that doesn't fit before it,
-/// isn't one, or fails its check.
+/// isn't one, fails its check, or can't be read (a volume set's missing bytes).
 pub(super) fn walk(
     input: &mut Input,
     frame: &Frame<'_>,
@@ -166,12 +166,14 @@ pub(super) fn walk(
     let mut pos = frame.start();
     loop {
         cx.check()?;
-        match step(input, frame, pos, end, verify)? {
-            Some(block) => {
+        match step(input, frame, pos, end, verify) {
+            Ok(Some(block)) => {
                 pos = block.end();
                 blocks.push(block);
             }
-            None => return Ok((blocks, pos)),
+            Ok(None) => return Ok((blocks, pos)),
+            Err(e) if e.kind == ErrorKind::Corrupt => return Ok((blocks, pos)),
+            Err(e) => return Err(e),
         }
     }
 }
@@ -328,15 +330,31 @@ pub(super) fn last_complete(
         })
         .collect();
     ends.reverse();
-    // Footers in what the walk didn't reach, searched from the end back, a MiB at a time.
+    // Footers in what the walk didn't reach, searched from the end back, a MiB at a time,
+    // past a volume set's missing bytes.
     const STEP: u64 = 1 << 20;
+    let holes = input.holes();
     let mut tail = Vec::new();
     let mut hi = len;
     while hi > stop {
         cx.check()?;
+        if let Some(h) = holes.iter().find(|h| h.start < hi && hi <= h.end) {
+            hi = h.start;
+            continue;
+        }
         let lo = hi.saturating_sub(STEP).max(stop);
+        let lo = holes
+            .iter()
+            .filter(|h| h.end < hi)
+            .map(|h| h.end)
+            .fold(lo, u64::max);
         // The window reaches a magic's length less one past `hi`, so none is missed.
         let to = (hi + MAGIC.len() as u64 - 1).min(len);
+        let to = holes
+            .iter()
+            .filter(|h| h.start >= hi)
+            .map(|h| h.start)
+            .fold(to, u64::min);
         let window = read_at(input, lo, (to - lo) as usize)?;
         let mut found: Vec<u64> = window
             .windows(MAGIC.len())
@@ -846,9 +864,9 @@ pub fn repair(path: &Path, open: &OpenOptions, cx: &mut dyn Ctx) -> Result<Repai
             Some(found) => (found, true),
             None => {
                 return Err(Error::corrupt(format!(
-                    "{name} has no complete version to go back to ({}). Opened with `recover`, \
-                     it lists what is left of it, to extract.",
-                    e.message
+                    "{name} has no complete version to go back to ({}). {}, to extract.",
+                    e.message,
+                    super::OPENS_WITH_RECOVER
                 )));
             }
         },

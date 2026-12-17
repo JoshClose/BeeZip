@@ -905,6 +905,8 @@ browser-up-title = Jednu razinu gore (Backspace)
 browser-listing-cancelled = Popisivanje je otkazano.
 browser-couldnt-open = Nije moguće otvoriti { $name }
 browser-list-again = Ponovno popiši
+browser-open-left = Otvori ono što je ostalo
+browser-open-left-hint = Kraj ove arhive nedostaje. BeeZip i dalje može ispisati i izdvojiti datoteke iz onoga što postoji.
 browser-opening = Otvaranje: { $name }…
 browser-extract-title = Izdvoji (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -941,6 +943,8 @@ browser-version-of = Verzija { $version } od { $versions }, samo za čitanje
 browser-version = Verzija { $version }, samo za čitanje
 browser-cut-short = Posljednja izmjena je prekinuta
 browser-missing-volumes = Nisu svi volumeni tu
+browser-short-volumes = Nisu svi volumeni cijeli
+browser-incomplete = Nepotpuno: prikazano je ono što je ostalo
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nije moguće uređivati: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1009,6 +1013,8 @@ info-sfx = Samoraspakiravajuća
 info-volumes = Volumeni
 info-missing-volumes = Volumeni koji nedostaju
 info-missing-volumes-hint = Datoteke čiji je ijedan bajt u njima ne mogu se izdvojiti. Ostale mogu.
+info-short-volumes = Skraćeni volumeni
+info-short-volumes-hint = Datoteke čiji je ijedan bajt iza kraja ovih volumena ne mogu se izdvojiti. Ostale mogu.
 info-locked = Zaključana
 info-locked-value = Da, zaštićena od promjena
 info-recovery-record = Zapis za oporavak

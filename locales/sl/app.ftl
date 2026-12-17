@@ -962,6 +962,8 @@ browser-up-title = Navzgor za eno mapo (Backspace)
 browser-listing-cancelled = Izpisovanje je bilo preklicano.
 browser-couldnt-open = Arhiva { $name } ni bilo mogoče odpreti
 browser-list-again = Znova izpiši
+browser-open-left = Odpri, kar je ostalo
+browser-open-left-hint = Konec tega arhiva manjka. BeeZip lahko vseeno izpiše in ekstrahira datoteke iz tega, kar je na voljo.
 browser-opening = Odpiranje { $name } …
 browser-extract-title = Ekstrahiraj (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -1000,6 +1002,8 @@ browser-version-of = Različica { $version } od { $versions }, samo za branje
 browser-version = Različica { $version }, samo za branje
 browser-cut-short = Zadnje urejanje je bilo prekinjeno
 browser-missing-volumes = Niso vsi zvezki tukaj
+browser-short-volumes = Niso vsi zvezki celi
+browser-incomplete = Nepopoln: prikazano je, kar je ostalo
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ni mogoče urejati: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1072,6 +1076,8 @@ info-sfx = Samorazširljiv
 info-volumes = Zvezki
 info-missing-volumes = Manjkajoči zvezki
 info-missing-volumes-hint = Datotek, katerih bajti so vsaj deloma v njih, ni mogoče ekstrahirati. Ostale je mogoče.
+info-short-volumes = Prirezani zvezki
+info-short-volumes-hint = Datotek, katerih bajti so vsaj deloma za koncem teh zvezkov, ni mogoče ekstrahirati. Ostale je mogoče.
 info-locked = Zaklenjeno
 info-locked-value = Da, pred spremembami
 info-recovery-record = Zapis za obnovitev

@@ -41,6 +41,9 @@ export type Tab = {
   /** An earlier version of a .bhive, numbered from 1, which the tab shows read-only
    * (docs/M15.md §5); unset, the archive as it is now. */
   atVersion?: number;
+  /** A .bhive whose index is missing or damaged, opened from the records before its cells:
+   * the tab lists what is left of it, read-only (docs/bhive.md §8). */
+  recover?: boolean;
   /** Damage a test or an extraction found in a .bhive, with what its recovery data can do
    * about it (docs/M17.md §5); the line at the tab's top offers Repair. */
   damage?: Damage;
@@ -168,11 +171,14 @@ export function archiveArgs(tab: Pick<Tab, "id">): { password?: string; name_enc
   };
 }
 
-/** `version` for the commands that read a .bhive's earlier versions (`archive.list`, `info`,
- * `extract`, `test`, `verify` and `convert`, `entry.read` and `entry.open`), when the tab
- * shows one. */
-export function versionArgs(tab: Pick<Tab, "atVersion">): { version?: number } {
-  return tab.atVersion === undefined ? {} : { version: tab.atVersion };
+/** `version` and `recover` for the commands that read a .bhive's earlier versions or what is
+ * left of it (`archive.list`, `info`, `extract`, `test` and `convert`, `entry.read` and
+ * `entry.open`), when the tab shows one. */
+export function viewArgs(tab: Pick<Tab, "atVersion" | "recover">): { version?: number; recover?: boolean } {
+  return {
+    ...(tab.atVersion === undefined ? {} : { version: tab.atVersion }),
+    ...(tab.recover ? { recover: true } : {}),
+  };
 }
 
 /** A tab's name for an earlier version: "a.bhive (version 3)". */

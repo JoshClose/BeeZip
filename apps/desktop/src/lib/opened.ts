@@ -6,7 +6,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import type { EntryInfo } from "../gen/commands";
-import { archiveArgs, type Tab, useArchives, versionArgs } from "./archives";
+import { archiveArgs, type Tab, useArchives, viewArgs } from "./archives";
 import { relist } from "./edit";
 import { archiveParent, baseName, extension, normalize } from "./format";
 import { loadFormats, readableExtensions } from "./formats";
@@ -88,12 +88,12 @@ export async function openEntry(tab: Tab, entry: EntryInfo): Promise<void> {
     // Without the list, nothing opens as a tab.
   }
   if (readsAsArchive(name, extensions)) {
-    const out = await useJobs.getState().track("entry.open", { archive: tab.path, entry: path, launch: false, ...archiveArgs(tab), ...versionArgs(tab) }, meta);
+    const out = await useJobs.getState().track("entry.open", { archive: tab.path, entry: path, launch: false, ...archiveArgs(tab), ...viewArgs(tab) }, meta);
     useArchives.getState().open(out.path);
     return;
   }
   if (isProgram(name) && !(await askToRun(name, tab.name))) return;
-  const out = await useJobs.getState().track("entry.open", { archive: tab.path, entry: path, ...archiveArgs(tab), ...versionArgs(tab) }, meta);
+  const out = await useJobs.getState().track("entry.open", { archive: tab.path, entry: path, ...archiveArgs(tab), ...viewArgs(tab) }, meta);
   // A name SafeFs had to change can't be put back under the entry's own name, and an earlier
   // version is read-only (docs/M15.md §5): neither is asked about when it changes.
   if (baseName(out.path).toLowerCase() !== name.toLowerCase() || tab.atVersion !== undefined) return;

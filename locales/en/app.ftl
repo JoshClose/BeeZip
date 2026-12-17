@@ -762,6 +762,8 @@ browser-up-title = Up one folder (Backspace)
 browser-listing-cancelled = Listing was cancelled.
 browser-couldnt-open = Couldn't open { $name }
 browser-list-again = List again
+browser-open-left = Open what's left
+browser-open-left-hint = The end of this archive is missing. BeeZip can still list and extract the files in what is there.
 browser-opening = Opening { $name }…
 browser-extract-title = Extract (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -796,6 +798,8 @@ browser-version-of = Version { $version } of { $versions }, read-only
 browser-version = Version { $version }, read-only
 browser-cut-short = The last edit was cut short
 browser-missing-volumes = Not every volume is here
+browser-short-volumes = Not every volume is whole
+browser-incomplete = Incomplete: showing what's left
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Can't be edited: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -860,6 +864,8 @@ info-sfx = Self-extracting
 info-volumes = Volumes
 info-missing-volumes = Missing volumes
 info-missing-volumes-hint = Files with any of their bytes in these can't be extracted. The rest can.
+info-short-volumes = Volumes cut short
+info-short-volumes-hint = Files with any of their bytes past the end of these can't be extracted. The rest can.
 info-locked = Locked
 info-locked-value = Yes, against changes
 info-recovery-record = Recovery record

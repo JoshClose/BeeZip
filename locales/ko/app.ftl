@@ -727,6 +727,8 @@ browser-up-title = 상위 폴더로(Backspace)
 browser-listing-cancelled = 목록 표시가 취소되었습니다.
 browser-couldnt-open = { $name } 파일을 열 수 없습니다
 browser-list-again = 목록 다시 표시
+browser-open-left = 남은 부분 열기
+browser-open-left-hint = 이 압축 파일의 끝부분이 없습니다. BeeZip은 남아 있는 부분의 파일을 나열하고 압축을 풀 수 있습니다.
 browser-opening = { $name } 여는 중…
 browser-extract-title = 압축 풀기(Ctrl+E)
 browser-extract-selected = 항목 { $count }개 압축 풀기
@@ -755,6 +757,8 @@ browser-version-of = 버전 { $version }/{ $versions }, 읽기 전용
 browser-version = 버전 { $version }, 읽기 전용
 browser-cut-short = 마지막 편집이 중간에 중단되었습니다
 browser-missing-volumes = 일부 볼륨이 없습니다
+browser-short-volumes = 일부 볼륨이 잘려 있습니다
+browser-incomplete = 불완전함: 남은 부분을 표시합니다
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = 편집할 수 없음: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -807,6 +811,8 @@ info-sfx = 자동 압축 풀림
 info-volumes = 볼륨
 info-missing-volumes = 없는 볼륨
 info-missing-volumes-hint = 이 볼륨에 바이트가 하나라도 들어 있는 파일은 압축을 풀 수 없습니다. 나머지는 풀 수 있습니다.
+info-short-volumes = 잘린 볼륨
+info-short-volumes-hint = 이 볼륨의 끝 뒤에 바이트가 하나라도 있는 파일은 압축을 풀 수 없습니다. 나머지는 풀 수 있습니다.
 info-locked = 잠김
 info-locked-value = 예, 변경할 수 없음
 info-recovery-record = 복구 레코드

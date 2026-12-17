@@ -6,7 +6,7 @@ import { Check, Copy, FileQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/button";
 import type { CmdError, EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, viewArgs } from "../../lib/archives";
 import {
   base64ToBytes,
   baseName,
@@ -49,7 +49,7 @@ export function hexLines(bytes: Uint8Array, start = 0, width = 8): string {
 function read(tab: Tab, entry: EntryInfo, args: { offset?: number; max_bytes: number; encoding: "text" | "hex" | "base64" }) {
   return useJobs.getState().track(
     "entry.read",
-    { archive: tab.path, index: entry.id ?? undefined, ...args, ...archiveArgs(tab), ...versionArgs(tab) },
+    { archive: tab.path, index: entry.id ?? undefined, ...args, ...archiveArgs(tab), ...viewArgs(tab) },
     { title: t("job-reading", { name: baseName(entry.path) }), quiet: true, tab: tab.id },
   );
 }

@@ -18,15 +18,16 @@ use std::{
 use file_format::FileFormat;
 
 use crate::{
-    CodecId, Error, Limits, Result,
+    CodecId, Error, ErrorKind, Limits, Result,
     backend::{External, sniff::nsis_header},
     codec::{codecs, strip_extension},
     format::{
-        FormatId, cab::header_at as cab_header, formats, lzh::header_at as lzh_header,
-        rar::signature as rar_signature, sevenz::start_header as sevenz_start_header, zip::is_sfx,
+        FormatId, bhive::layout as bhive, cab::header_at as cab_header, formats,
+        lzh::header_at as lzh_header, rar::signature as rar_signature,
+        sevenz::start_header as sevenz_start_header, zip::is_sfx,
     },
     io::read_prefix,
-    volume::{SetKind, VolumeReader, find_set_with_gaps, missing_part},
+    volume::{Gaps, SetKind, VolumeReader, VolumeSet, find_set_with_gaps, missing_part},
 };
 
 /// How sure a sniffer is. `Guess` is an extension match only.
@@ -114,10 +115,11 @@ pub struct Detection {
     pub volumes: Vec<PathBuf>,
     /// `volumes` is a numbered set (`a.7z.001`…), detected and read as one joined file.
     pub joined: bool,
-    /// The parts missing between a numbered set's first and its last. Only a `.bhive` is
-    /// detected with any: reading them is damage to its cells there, which their checksums
-    /// catch, and the rest of the archive reads (volume.rs). Any other format is `NotFound`.
-    pub missing: Vec<PathBuf>,
+    /// What a numbered set lacks: parts missing before its last, parts cut short. Only a
+    /// `.bhive` is detected with any: reading where they lack bytes is damage to its cells
+    /// there, which their checksums catch, and the rest of the archive reads (volume.rs). Any
+    /// other format with a part missing is `NotFound`.
+    pub gaps: Gaps,
     /// Where the archive starts inside an SFX, when its reader must be shown it from there
     /// (7z); 0 otherwise. zip and UnRAR find the archive themselves.
     pub offset: u64,
@@ -172,25 +174,25 @@ impl fmt::Display for Detection {
 /// Detects a file on disk. Any part of a numbered volume set (`a.7z.002`) is detected as the
 /// joined set: the head of part 1, the tail of the last part, and the name without `.001`
 /// (docs/M3.md §3.5). A set of anything else is the one-entry stream view of the joined file.
-/// A set with a part missing between its first and its last is a `.bhive` read through the
-/// gap, or `NotFound`, naming the first missing part.
+/// A set with parts missing before its last or cut short is a `.bhive` read through the holes
+/// ([`lay_out`]), or `NotFound`, naming the first missing part.
 pub fn detect_path(path: &Path, limits: &Limits) -> Result<Detection> {
     match find_set_with_gaps(path)? {
         Some(set) if set.kind == SetKind::Numbered => {
-            let reader = VolumeReader::with_gaps(&set.parts, &set.missing)?;
+            let (reader, gaps) = lay_out(&set)?;
             let len = reader.len();
-            // The tail stops short of a missing part, which a small last part may leave in it.
+            // The tail stops short of a hole, which a small last part may leave in it.
             let tail = read_tail_from(&mut reader.reopen(), len, reader.after_holes())
                 .map_err(|e| Error::io(format!("reading {}", path.display()), &e))?;
             let name = set.name.to_lowercase();
             let open = || -> io::Result<Box<dyn Read + Send>> { Ok(Box::new(reader.reopen())) };
             let detected = detect_with(&open, &tail, Some(len), Some(name), None, limits);
-            if let Some(first) = set.missing.first() {
+            if !gaps.is_empty() {
                 let bhive = detected
                     .as_ref()
                     .is_ok_and(|d| d.layers.len() == 1 && d.format() == Some(FormatId::Bhive));
                 if !bhive {
-                    return Err(missing_part(first));
+                    return Err(not_laid_out(&set));
                 }
             }
             let mut det = detected?;
@@ -202,7 +204,7 @@ pub fn detect_path(path: &Path, limits: &Limits) -> Result<Detection> {
             }
             det.volumes = set.parts;
             det.joined = true;
-            det.missing = set.missing;
+            det.gaps = gaps;
             Ok(det)
         }
         // RAR, ARJ and ACE name their own volumes, and their readers open them one by one:
@@ -227,6 +229,116 @@ pub fn detect_path(path: &Path, limits: &Limits) -> Result<Detection> {
             det.volumes = vec![path.to_path_buf()];
             Ok(det)
         }
+    }
+}
+
+/// How a numbered set is read. Whole, its parts are joined as they are. Otherwise only a
+/// `.bhive` is read, through its holes ([`VolumeReader::equal`]): a writer makes every part but
+/// the last as long, so a missing part is a hole that long and a shorter part was cut short.
+/// Part 1 missing leaves a plain `.bhive`'s 16-byte header known (docs/bhive.md §3.1), found
+/// from the footer's index block; an encrypted one's key block is in it, so it is refused. A
+/// set of parts of several sizes, none missing, is joined as it is when its footer's index
+/// lies where that puts it: 7-Zip can write parts of several sizes.
+fn lay_out(set: &VolumeSet) -> Result<(VolumeReader, Gaps)> {
+    let joined = || Ok((VolumeReader::open(&set.parts)?, Gaps::default()));
+    let sizes = set
+        .parts
+        .iter()
+        .map(|p| std::fs::metadata(p).map(|m| m.len()))
+        .collect::<io::Result<Vec<u64>>>()
+        .map_err(|e| Error::io("reading the volumes", &e))?;
+    let before_last = &sizes[..sizes.len().saturating_sub(1)];
+    if set.missing.is_empty() && before_last.windows(2).all(|w| w[0] == w[1]) {
+        return joined();
+    }
+    let part_1_missing = set.missing.first().is_some_and(|m| number(m) == Some(1));
+    let head = if part_1_missing {
+        let laid =
+            VolumeReader::equal(&set.parts, &set.missing, &[]).map_err(|_| not_laid_out(set))?;
+        match index_tag(&mut laid.reopen(), &set.parts) {
+            Some(tag) if tag == bhive::INDEX_TAG => bhive::header().to_vec(),
+            Some(tag) if tag == bhive::SEALED_INDEX_TAG => {
+                return Err(Error::new(
+                    ErrorKind::NotFound,
+                    format!(
+                        "{}: it holds the key block of this encrypted archive, so nothing in it \
+                         can be read without it",
+                        missing_part(&set.missing[0]).message
+                    ),
+                ));
+            }
+            _ => return Err(not_laid_out(set)),
+        }
+    } else {
+        let mut magic = [0u8; 8];
+        let is_bhive = File::open(&set.parts[0])
+            .and_then(|mut f| f.read_exact(&mut magic))
+            .is_ok_and(|()| magic == bhive::MAGIC);
+        if !is_bhive {
+            return match set.missing.is_empty() {
+                true => joined(),
+                false => Err(not_laid_out(set)),
+            };
+        }
+        Vec::new()
+    };
+    let laid = match VolumeReader::equal(&set.parts, &set.missing, &head) {
+        Ok(laid) => laid,
+        Err(_) if set.missing.is_empty() => return joined(),
+        Err(_) => return Err(not_laid_out(set)),
+    };
+    if set.missing.is_empty() {
+        let mut as_is = VolumeReader::open(&set.parts)?;
+        let tag = index_tag(&mut as_is, &set.parts);
+        if tag.is_some_and(|t| t == bhive::INDEX_TAG || t == bhive::SEALED_INDEX_TAG) {
+            return joined();
+        }
+    }
+    let gaps = Gaps {
+        missing: set.missing.clone(),
+        short: laid.short(),
+        head,
+    };
+    Ok((laid, gaps))
+}
+
+/// The tag at the index offset the last part's footer gives, read from `reader`: `None` without
+/// a footer, or when the offset is past the end or in a hole.
+fn index_tag(reader: &mut VolumeReader, parts: &[PathBuf]) -> Option<[u8; 4]> {
+    let mut last = File::open(parts.last()?).ok()?;
+    let len = last.metadata().ok()?.len();
+    let mut footer = [0u8; bhive::FOOTER_LEN];
+    last.seek(SeekFrom::Start(len.checked_sub(footer.len() as u64)?))
+        .ok()?;
+    last.read_exact(&mut footer).ok()?;
+    let at = bhive::parse_footer(&footer)?;
+    let mut tag = [0u8; 4];
+    reader.seek(SeekFrom::Start(at)).ok()?;
+    reader.read_exact(&mut tag).ok()?;
+    Some(tag)
+}
+
+/// A part's number in its set.
+fn number(p: &Path) -> Option<u64> {
+    let name = p.file_name()?.to_string_lossy().into_owned();
+    crate::volume::numbered_name(&name).map(|(_, n, _)| n)
+}
+
+/// A set that can only be read through its holes, and isn't a `.bhive`: `NotFound`, naming the
+/// first missing part; `Corrupt`, naming the first part cut short, when none is.
+fn not_laid_out(set: &VolumeSet) -> Error {
+    if let Some(first) = set.missing.first() {
+        return missing_part(first);
+    }
+    let short = VolumeReader::equal(&set.parts, &[], &[])
+        .ok()
+        .and_then(|r| r.short().into_iter().next());
+    match short {
+        Some(p) => Error::corrupt(format!(
+            "{} is shorter than the volumes around it: it was cut short",
+            p.file_name().unwrap_or_default().to_string_lossy()
+        )),
+        None => Error::corrupt("the volumes aren't laid out as one set"),
     }
 }
 

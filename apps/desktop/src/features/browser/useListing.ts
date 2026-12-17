@@ -4,7 +4,7 @@
 // earlier version lists that version (§5).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CmdError, EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, viewArgs } from "../../lib/archives";
 import { t } from "../../lib/i18n";
 import { useJobs } from "../../lib/jobs";
 
@@ -25,8 +25,8 @@ export type Listing = {
 
 type State = { key: string; total?: number; pages: Map<number, EntryInfo[]>; error?: CmdError };
 
-export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding" | "info" | "atVersion">): string {
-  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? "", tab.atVersion ?? "", wantsHashes(tab)].join("\n");
+export function listingKey(tab: Pick<Tab, "path" | "dir" | "sort" | "reverse" | "version" | "encoding" | "info" | "atVersion" | "recover">): string {
+  return [tab.path, tab.dir, tab.sort ?? "", tab.reverse, tab.version, tab.encoding ?? "", tab.atVersion ?? "", tab.recover ?? false, wantsHashes(tab)].join("\n");
 }
 
 /** Whether the listing asks for files' SHA-256s: a .bhive has them (docs/M15.md §4). Until its
@@ -65,7 +65,7 @@ export function useListing(tab: Tab): Listing {
             offset: page * PAGE,
             limit: PAGE,
             ...archiveArgs(tab),
-            ...versionArgs(tab),
+            ...viewArgs(tab),
             ...(wantsHashes(tab) ? { hashes: true } : {}),
           },
           { title: t("job-listing", { name: tab.name }), quiet: true, tab: tab.id },

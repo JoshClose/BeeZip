@@ -931,6 +931,8 @@ browser-up-title = O složku výš (Backspace)
 browser-listing-cancelled = Výpis byl zrušen.
 browser-couldnt-open = Archiv { $name } nejde otevřít
 browser-list-again = Vypsat znovu
+browser-open-left = Otevřít, co zbylo
+browser-open-left-hint = Konec tohoto archivu chybí. BeeZip přesto dokáže vypsat a extrahovat soubory z toho, co je k dispozici.
 browser-opening = Otevírání archivu { $name }…
 browser-extract-title = Extrahovat (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -969,6 +971,8 @@ browser-version-of = Verze { $version } z { $versions }, jen pro čtení
 browser-version = Verze { $version }, jen pro čtení
 browser-cut-short = Poslední úprava byla přerušena
 browser-missing-volumes = Nejsou k dispozici všechny svazky
+browser-short-volumes = Ne všechny svazky jsou celé
+browser-incomplete = Neúplný archiv: zobrazuje se, co zbylo
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Nejde upravit: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -1041,6 +1045,8 @@ info-sfx = Samorozbalovací
 info-volumes = Svazky
 info-missing-volumes = Chybějící svazky
 info-missing-volumes-hint = Soubory, jejichž bajty jsou alespoň zčásti v nich, nelze extrahovat. Ostatní ano.
+info-short-volumes = Zkrácené svazky
+info-short-volumes-hint = Soubory, jejichž bajty jsou alespoň zčásti za koncem těchto svazků, nelze extrahovat. Ostatní ano.
 info-locked = Uzamčeno
 info-locked-value = Ano, proti změnám
 info-recovery-record = Záznam pro obnovení

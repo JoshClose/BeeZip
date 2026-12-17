@@ -834,6 +834,8 @@ browser-up-title = Subir um nível (Backspace)
 browser-listing-cancelled = A listagem foi cancelada.
 browser-couldnt-open = Não foi possível abrir { $name }
 browser-list-again = Listar novamente
+browser-open-left = Abrir o que resta
+browser-open-left-hint = Falta o final deste arquivo. O BeeZip ainda pode listar e extrair os ficheiros do que existe.
 browser-opening = A abrir { $name }…
 browser-extract-title = Extrair (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -871,6 +873,8 @@ browser-version-of = Versão { $version } de { $versions }, só de leitura
 browser-version = Versão { $version }, só de leitura
 browser-cut-short = A última edição foi interrompida
 browser-missing-volumes = Nem todos os volumes estão aqui
+browser-short-volumes = Nem todos os volumes estão completos
+browser-incomplete = Incompleto: a mostrar o que resta
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Não é possível editar: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -935,6 +939,8 @@ info-sfx = Autoextraível
 info-volumes = Volumes
 info-missing-volumes = Volumes em falta
 info-missing-volumes-hint = Os ficheiros com alguns dos seus bytes nestes volumes não podem ser extraídos. Os restantes podem.
+info-short-volumes = Volumes cortados
+info-short-volumes-hint = Os ficheiros com alguns dos seus bytes depois do fim destes volumes não podem ser extraídos. Os restantes podem.
 info-locked = Bloqueado
 info-locked-value = Sim, contra alterações
 info-recovery-record = Registo de recuperação

@@ -1,11 +1,11 @@
 // One archive's view: breadcrumb and actions, folder tree, entry table, preview.
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, FolderSymlink, FolderSync, Info, LockKeyhole, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, ChevronRight, FilePlus2, FolderOutput, FolderPlus, FolderSymlink, FolderSync, Info, LockKeyhole, PackageOpen, PencilLine, RotateCw, ShieldCheck, Signature, Trash2, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/button";
 import { Splitter } from "../../components/ui/splitter";
 import type { EntryInfo } from "../../gen/commands";
-import { archiveArgs, type Tab, useArchives, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, useArchives, viewArgs } from "../../lib/archives";
 import { startDrag } from "../../lib/drag";
 import { editBlocked, registerBrowser, type SelectionByPath } from "../../lib/edit";
 import { foldersHere, openTabAsFolder } from "../../lib/folders";
@@ -17,7 +17,7 @@ import { fit, MIN_WIDTHS, PREVIEW_FROM, usePanes, widest } from "../../lib/panes
 import { encryptedBhive } from "../../lib/protection";
 import { useSize } from "../../lib/size";
 import { startup } from "../../lib/startup";
-import { clearDamage, damageLine, noteDamage, withoutHint } from "../../lib/recovery";
+import { clearDamage, damageLine, noteDamage, opensWithRecover, withoutHint } from "../../lib/recovery";
 import { toastError, toastInfo, useToasts } from "../../lib/toasts";
 import { useUi } from "../../lib/ui";
 import { deleteSelection } from "../edit/confirmDelete";
@@ -70,7 +70,7 @@ function Why({ reason, children }: { reason?: string; children: ReactNode }) {
 export function testArchive(tab: Tab) {
   useJobs
     .getState()
-    .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-testing", { name: tab.name }), tab: tab.id })
+    .track("archive.test", { archive: tab.path, ...archiveArgs(tab), ...viewArgs(tab) }, { title: t("job-testing", { name: tab.name }), tab: tab.id })
     .then(
       (out) => {
         const check = out.recovery_data;
@@ -132,7 +132,7 @@ export function Browser({ tab }: { tab: Tab }) {
     if (!ready || tab.info) return;
     useJobs
       .getState()
-      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...versionArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
+      .track("archive.info", { archive: tab.path, ...archiveArgs(tab), ...viewArgs(tab) }, { title: t("job-reading", { name: tab.name }), quiet: true, tab: tab.id })
       .then((info) => update(tab.id, { info }), () => {});
   }, [ready, tab.id, tab.path, tab.name, tab.info, tab.password, tab.encoding, tab.atVersion, update, t]);
 
@@ -293,6 +293,16 @@ export function Browser({ tab }: { tab: Tab }) {
             <RotateCw /> {t("browser-list-again")}
           </Button>
         </div>
+        {opensWithRecover(listing.error) && tab.atVersion === undefined && !tab.recover && (
+          // Its end is missing (the last volume, or a download cut short): the records before
+          // its cells still list what is there (docs/bhive.md §8).
+          <div className="flex max-w-[60ch] flex-col items-center gap-2">
+            <p className="text-muted">{t("browser-open-left-hint")}</p>
+            <Button onClick={() => update(tab.id, (x) => ({ recover: true, info: undefined, version: x.version + 1 }))}>
+              <PackageOpen /> {t("browser-open-left")}
+            </Button>
+          </div>
+        )}
         <OpenFailedRepair tab={tab} error={listing.error} />
       </div>
     );
@@ -439,9 +449,14 @@ export function Browser({ tab }: { tab: Tab }) {
             <TriangleAlert className="size-3.5" /> {t("browser-cut-short")}
           </button>
         )}
-        {tab.info?.missing_volumes && (
+        {tab.recover && (
+          <span className="flex shrink-0 items-center gap-1 text-danger">
+            <TriangleAlert className="size-3.5" /> {t("browser-incomplete")}
+          </span>
+        )}
+        {(tab.info?.missing_volumes || tab.info?.short_volumes) && (
           <button className="flex shrink-0 items-center gap-1 text-danger hover:underline" onClick={() => show({ kind: "info", tab: tab.id })}>
-            <TriangleAlert className="size-3.5" /> {t("browser-missing-volumes")}
+            <TriangleAlert className="size-3.5" /> {t(tab.info.missing_volumes ? "browser-missing-volumes" : "browser-short-volumes")}
           </button>
         )}
         {tab.info?.not_editable && (

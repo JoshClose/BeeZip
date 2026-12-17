@@ -832,6 +832,8 @@ browser-up-title = Üks kaust üles (Backspace)
 browser-listing-cancelled = Loetlemine tühistati.
 browser-couldnt-open = Arhiivi { $name } ei saanud avada
 browser-list-again = Loetle uuesti
+browser-open-left = Ava see, mis on alles
+browser-open-left-hint = Selle arhiivi lõpp puudub. BeeZip saab siiski olemasolevas osas olevad failid loetleda ja ekstraktida.
 browser-opening = Arhiivi { $name } avamine…
 browser-extract-title = Ekstrakti (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -866,6 +868,8 @@ browser-version-of = Versioon { $version } (kokku { $versions }), kirjutuskaitst
 browser-version = Versioon { $version }, kirjutuskaitstud
 browser-cut-short = Viimane muudatus katkes
 browser-missing-volumes = Kõik köited pole siin
+browser-short-volumes = Kõik köited pole terved
+browser-incomplete = Puudulik: näidatakse, mis on alles
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Ei saa redigeerida: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -930,6 +934,8 @@ info-sfx = Iselahtipakkiv
 info-volumes = Köited
 info-missing-volumes = Puuduvad köited
 info-missing-volumes-hint = Faile, mille baite on neis kas või osaliselt, ei saa ekstraktida. Ülejäänuid saab.
+info-short-volumes = Kärbitud köited
+info-short-volumes-hint = Faile, mille baite on kas või osaliselt nende köidete lõpu järel, ei saa ekstraktida. Ülejäänuid saab.
 info-locked = Lukustatud
 info-locked-value = Jah, muudatuste eest
 info-recovery-record = Taastekirje

@@ -20,7 +20,7 @@ import type {
   LevelRange,
   MethodName,
 } from "../../gen/commands";
-import { archiveArgs, type Tab, versionArgs } from "../../lib/archives";
+import { archiveArgs, type Tab, viewArgs } from "../../lib/archives";
 import { baseName, joinPath, parentDir, samePath } from "../../lib/format";
 import { codecOfTar, methodsOf, useFormats } from "../../lib/formats";
 import { t, useT } from "../../lib/i18n";
@@ -230,7 +230,7 @@ export function convertArgs(source: Tab, f: CreateForm, decrypt: boolean, format
     ...(password ? { new_password: password } : {}),
     ...(decrypt && !wayIn && !keep ? { decrypt: true } : {}),
     ...archiveArgs(source),
-    ...versionArgs(source),
+    ...viewArgs(source),
   };
 }
 

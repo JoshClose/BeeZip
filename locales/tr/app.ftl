@@ -832,6 +832,8 @@ browser-up-title = Üst klasöre git (Backspace)
 browser-listing-cancelled = Listeleme iptal edildi.
 browser-couldnt-open = { $name } açılamadı
 browser-list-again = Yeniden listele
+browser-open-left = Kalanı aç
+browser-open-left-hint = Bu arşivin sonu eksik. BeeZip yine de mevcut kısımdaki dosyaları listeleyip ayıklayabilir.
 browser-opening = { $name } açılıyor…
 browser-extract-title = Ayıkla (Ctrl+E)
 browser-extract-selected = { $count ->
@@ -866,6 +868,8 @@ browser-version-of = Sürüm { $version } / { $versions }, salt okunur
 browser-version = Sürüm { $version }, salt okunur
 browser-cut-short = Son düzenleme yarıda kesildi
 browser-missing-volumes = Parçaların hepsi burada değil
+browser-short-volumes = Parçaların hepsi tam değil
+browser-incomplete = Eksik: kalan kısım gösteriliyor
 # { $reason } is BeeZip's reason, in English.
 browser-not-editable = Düzenlenemez: { $reason }
 # { $chain } is the format: "tar.zst". { $encrypted } and { $solid } are yes or no.
@@ -930,6 +934,8 @@ info-sfx = Kendiliğinden ayıklanan
 info-volumes = Parçalar
 info-missing-volumes = Eksik parçalar
 info-missing-volumes-hint = Baytlarından herhangi biri bunlarda olan dosyalar ayıklanamaz. Geri kalanlar ayıklanabilir.
+info-short-volumes = Kesik parçalar
+info-short-volumes-hint = Baytlarından herhangi biri bu parçaların sonundan sonra olan dosyalar ayıklanamaz. Geri kalanlar ayıklanabilir.
 info-locked = Kilitli
 info-locked-value = Evet, değişikliklere karşı
 info-recovery-record = Kurtarma kaydı
