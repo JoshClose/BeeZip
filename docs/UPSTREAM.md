@@ -1,7 +1,7 @@
 # Upstream bugs
 
-Bugs in other people's code that BeeZip works around. None of them has been reported upstream, and
-none will be: this list is for checking whether a new version has fixed them.
+Bugs in other people's code that BeeZip works around. None of them has been reported upstream yet.
+The list is for checking whether a new version has fixed them, and for sending fixes upstream.
 
 **When a dependency or tool is updated,** look it up here. For each of its entries, run the check.
 If the new version fixes the bug, take BeeZip's workaround out where the entry says it can go,
@@ -15,58 +15,53 @@ files under `target/` exist only on the machine that found the bug. The mileston
 
 ## Rust crates BeeZip builds with
 
-### libbz2-rs-sys 0.2.6, through bzip2 0.6.1 (trifectatechfoundation/libbzip2-rs)
-
-- **A `u8` counter overflows.** `decompress.rs`, state `BZ_X_CODING_3`, does `curr -= 1` and
-  `curr += 1` on a `u8`; C wraps and then rejects the data, Rust with overflow checks on (debug
-  builds, cargo-fuzz) panics. The fix is `wrapping_sub` and `wrapping_add`.
-  - *Check:* remove the override and run a debug `beezip t` on
-    `tests/fixtures/regress/fuzz-sevenz-bzip2-overflow.7z`.
-  - *Workaround:* `overflow-checks = false` for the crate in the root `Cargo.toml`'s dev profile
-    and in `fuzz/Cargo.toml`. It can go once fixed. (M3 §11 item 35, M4 §15.)
-- **Decoding again after a data error aborts the process.** After `BZ_DATA_ERROR` the state is
-  kept, a later call resumes from it, and `pos[..=selectorMtf[i]]` (`decompress.rs:1022`) indexes
-  past its 6 entries. The panic is inside an `extern "C"` function, so release builds abort
-  (`0xc0000409`) too.
-  - *Check:* `tests/fixtures/regress/bzip2-reread.tar.bz2` and `fuzz-sevenz-bzip2-reread.7z`,
-    reading the decoder again after its first error.
-  - *Workaround (keep):* `LatchReader` on every codec's decoder (`CodecId::decoder`), and the 7z
-    reader's `DecodeTag` latch. (M4 §16, PR 3 item 18.)
-
-### zlib-rs 0.6.8, through flate2 1.1.10 (trifectatechfoundation/zlib-rs)
+### zlib-rs 0.6.10, through flate2 1.1.11 (trifectatechfoundation/zlib-rs)
 
 - **`reset()` and `set_dictionary` give other bytes than a fresh `Compress`.** A reused raw
   deflate `Compress`, primed with the previous 32 KiB, compresses the next block differently from
-  a new one primed the same way, at levels 1 to 8.
-  - *Check:* `target/m6-spikes/parallel/repro/zlibrs-reset`.
+  a new one primed the same way, at levels 1 to 8. Seen in 0.6.8, still in 0.6.10.
+  - *Check:* split real files (beezip-core's `src`, then a program) into 128 KiB blocks and
+    compress each, primed with the previous block's last 32 KiB, once with a fresh `Compress`
+    and once with one reused through `reset()`; some blocks differ at levels 1 to 8. Made-up
+    repetitive text doesn't show it.
   - *Workaround:* a fresh `Compress` per 128 KiB block (`codec/deflate_par.rs`, `deflate_block`),
     about 12 % slower at level 1. It can go once fixed. (M6 §6.1.)
 
-### zip 9.4.1 (zip-rs/zip2)
+### zip 9.10.0 (zip-rs/zip2)
 
-- **Raw copies drop general-purpose flag bits.** `ZipWriter::raw_copy_file` clears bit 0 of a
-  ZipCrypto entry (the copy claims to be unencrypted) and bit 1 of an LZMA entry (its end marker);
-  `ZipWriter::new_append` writes kept LZMA entries' central records without bit 1. Seen from
-  9.2.2 on.
-  - *Check:* `raw_copy_file` each entry of `tests/fixtures/thirdparty/7z-zipcrypto.zip`,
-    `7z-lzma.zip` and `7z-lzma-zipcrypto.zip` into a new `ZipWriter`, then `7z t` the result
-    (password `beezip`).
-  - *Workaround (keep):* BeeZip never calls `raw_copy_file*`, `merge_archive` or `new_append`; it
-    copies kept entries and their central records byte for byte (`format/zip_edit.rs`, and
-    `copy_into` in `format/zip.rs`). (M5 §16.)
+- **Raw copies drop flag bit 1, an LZMA entry's end marker.** `ZipWriter::raw_copy_file` clears
+  it in both headers, and `ZipWriter::new_append` writes kept LZMA entries' central records
+  without it. Seen from 9.2.2 on, still in 9.10.0. (Bit 0, a ZipCrypto entry's, was cleared too
+  until 9.5.1.)
+  - *Check:* `raw_copy_file` each entry of `tests/fixtures/thirdparty/7z-lzma.zip` and
+    `7z-lzma-zipcrypto.zip` into a new `ZipWriter`, and compare each entry's flags in the local
+    and central headers with the source's (`tree/docs/readme.md`, 0x2 and 0x3), or `7z t` the
+    result (password `beezip`).
+- **`new_append` renames a DOS-code-page entry in the central directory only.** An entry whose
+  name is in code page 437 with an Info-ZIP Unicode Path field (0x7075) gets the UTF-8 name and
+  flag bit 11 in its central record, while its local header keeps the old bytes and flags, so the
+  two disagree. Seen in 9.10.0.
+  - *Check:* `new_append` on `tests/fixtures/thirdparty/7z-lzma.zip`, add a file, and compare
+    `tree/ünïcödé/`'s names and flags in the two headers.
+  - *Workaround (keep), both:* BeeZip never calls `raw_copy_file*`, `merge_archive` or
+    `new_append`; it copies kept entries and their central records byte for byte
+    (`format/zip_edit.rs`, and `copy_into` in `format/zip.rs`). (M5 §16.)
 
-### sevenz-rust2 0.25.0 (hasenbanck/sevenz-rust)
+### sevenz-rust2 0.28.0 (hasenbanck/sevenz-rust)
 
 - **A CRC mismatch in a solid block ends the block.** When the callback carries on past an entry
   whose CRC is wrong, `Crc32VerifyingReader` reports the mismatch again and the rest of the block
-  is never decoded. 7-Zip reports the one entry and goes on.
-  - *Check:* `target/m6-spikes/bump/repro/out/crc-solid-damaged.7z`, or take the workaround out
-    and run `roundtrip::sevenz_crc_mismatch_fails_only_its_entry`.
+  is never decoded. 7-Zip reports the one entry and goes on. Seen in 0.25.0; 0.28.0 documents it
+  (`for_each_entries_with_decision`: "Errors from ... validation end iteration").
+  - *Check:* a solid Copy archive of three 5000-byte files, one byte of the first changed:
+    `for_each_entries` stops after the first. Or take the workaround out and run
+    `roundtrip::sevenz_crc_mismatch_fails_only_its_entry`.
   - *Workaround:* `SevenZReader::open` keeps each file's CRC and clears `has_crc`, and `DecodeTag`
     checks the CRCs (`format/sevenz.rs`, test `decode_tag_checks_the_crc`). (M6 §16, PR 1.)
 - **AES keys are stretched 2^8 times, not 7-Zip's 2^19.** `AesEncoderOptions::new` sets
   `num_cycles_power: 8`: 256 SHA-256 rounds per password guess where 7-Zip writes 524,288, so a
-  password on a 7z made with the crate's defaults is 2,048 times cheaper to guess. Seen in 0.25.0.
+  password on a 7z made with the crate's defaults is 2,048 times cheaper to guess. Seen in 0.25.0,
+  still in 0.28.0.
   - *Check:* `AesEncoderOptions::new(Password::new("x")).num_cycles_power` is still 8.
   - *Workaround (keep):* `aes_for_block` in `format/sevenz.rs` sets 19 (test
     `roundtrip::sevenz_keys_are_stretched_and_each_block_has_its_own_iv`). Found 2026-11-25,
@@ -74,27 +69,32 @@ files under `target/` exist only on the machine that found the bug. The mileston
 - **Every block, and the header, are encrypted with the same IV.** The writer builds each block's
   AES coder from the one `AesEncoderOptions` it was given, so all of an archive's blocks and its
   encrypted header share the key and the IV, and blocks that start with the same bytes start
-  with the same ciphertext (AES-CBC). 7-Zip draws a new IV for each block. Seen in 0.25.0.
+  with the same ciphertext (AES-CBC). 7-Zip draws a new IV for each block. Seen in 0.25.0, still
+  in 0.28.0.
   - *Check:* write two non-solid entries with the same contents and a password; their blocks'
     AES properties (last 16 bytes are the IV) are equal.
   - *Workaround (keep):* `SevenZWriter::start_block` sets the methods again, with a fresh IV,
     before every block and before the header (same test).
 
-### lzma-rust2 0.25.0 (hasenbanck/lzma-rust2)
+### lzma-rust2 0.26.1 (hasenbanck/lzma-rust2)
 
 - **`XzReader` checks only how many index records there are, not their sizes.** Its sans-I/O
-  `XzStream` does check them. `xz -t` calls such a file corrupt.
-  - *Check:* `tests/fixtures/thirdparty/xz/seq-T1.xz` with the index's uncompressed size lowered
-    by one and the index CRC fixed (the script that did it wasn't kept).
+  `XzStream` does check them, and since 0.26 so does `XzReaderMt`. `xz -t` calls such a file
+  corrupt. Seen in 0.25.0, still in 0.26.1.
+  - *Check:* `tests/fixtures/thirdparty/xz/seq-T1.xz` with the index's one record's uncompressed
+    size lowered by one (its first varint byte) and the index CRC-32 fixed: `XzReader` returns
+    all 288,894 bytes.
   - *Workaround:* none on one thread, where the block checks still verify the data; BeeZip's
     threaded decoder refuses such a file. (M6 §16, PR 2.)
-- Also: `XzReaderMt` skips block checks (BeeZip doesn't use it), and the private CRC-64 goes a
-  byte at a time, about 40 % of `XzReader`'s time.
+- Also: `XzReaderMt` skips block checks (BeeZip doesn't use it; in 0.26.1 a flipped byte in
+  `seq-T1.xz`'s CRC-64 reads clean through it, `XzReader` refuses it), and the private CRC-64
+  goes a byte at a time, about 40 % of `XzReader`'s time.
 
 ### lzokay 2.0.1 (encounter/lzokay-rs)
 
 - **Compressing empty input gives a block no decoder reads** (4 bytes that liblzo2 and lzokay's
-  own decoder reject).
+  own decoder reject): `compress_impl` writes a literal run of length 0 (`0x11`) before the end
+  marker, where liblzo2 writes the marker alone. Still on main (2.1.0, unpublished, 2026-12-19).
   - *Check:* compress `b""` and decompress the result.
   - *Workaround (keep):* the lzop writer writes no block for empty input (`codec/lzop.rs`, test
     `empty_input_has_no_block`), and an empty squashfs fragment block is written as nothing.
@@ -102,11 +102,14 @@ files under `target/` exist only on the machine that found the bug. The mileston
 ### delharc 0.8.0 (royaltm/rust-delharc)
 
 - **Uninitialized memory handed to `read_exact`**: `header/parser.rs:189` and `stub_io.rs:62`
-  make `&mut [u8]` from uninitialized memory.
+  make `&mut [u8]` from uninitialized memory. Still on main (2026-12-19).
   - *Check:* read those two places.
   - *Workaround:* none needed; every reader BeeZip hands delharc only writes into the buffer.
 
-### hadris-iso 3.0.0-rc.3 (hxyulin/hadris), vendored in `vendor/hadris-iso`
+### hadris-iso 3.0.0-rc.4 (hxyulin/hadris), vendored in `vendor/hadris-iso`
+
+All three seen in rc.3, still in rc.4 and on main (2026-12-19): both patches apply to them
+unchanged.
 
 - **Name de-duplication is quadratic**: 20 000 files whose long names share a prefix take about
   80 s to plan.
@@ -122,6 +125,8 @@ files under `target/` exist only on the machine that found the bug. The mileston
   - *Workaround (keep):* BeeZip opens every file before reading it (`format/iso.rs`, `data`).
 
 ### backhand 0.25.5 (wcampbell0x2a/backhand), for writing squashfs
+
+All four still on main (2026-12-19).
 
 - **The writer panics on a symlink target of 256 bytes or more** (`Inode::to_bytes` unwraps a
   failed `#[deku(assert)]`); the reader fails such images too.
@@ -145,6 +150,12 @@ files under `target/` exist only on the machine that found the bug. The mileston
 
 0.5.3 (2026-11-09) changes only archive, zip and tar writing, and fixes none of these.
 
+**Checked against 0.6.1 (2026-12-19), through a harness on the unpatched crate:** each entry is
+still there unless it says otherwise. BeeZip stays on 0.5.2 for now: 0.6.1 refuses every bigalloc
+ext volume (the last ext entry), and lists compressed APFS files at their real size, which
+BeeZip's check for them (empty files only) would miss. Open PRs upstream by douglaz (#84, #85,
+#86, #92) touch the journal and inline entries.
+
 Since M11, BeeZip builds a patched copy (`vendor/fstool`, through `[patch.crates-io]`; its
 `BEEZIP.md` and `patches/` list each change, marked `BeeZip:` in the source): the NTFS, HFS+ and
 APFS bugs below marked *Patched*. On a bump, check each against the new release, and drop the copy
@@ -154,6 +165,8 @@ once none is needed.
   - *Workaround:* BeeZip decodes decmpfs itself (`format/dmg/decmpfs.rs`, `lzvn.rs`) and never
     asks fstool for a compressed file's body.
 - **APFS compressed files read as empty with no error**, and their resource forks can't be reached.
+  0.6.1 lists them at their uncompressed size and fails reading them (`Unsupported`); it still
+  decodes none, and still skips attributes stored in data streams.
   - *Check:* the `apfs_volumes` test in `format/dmg.rs`.
   - *Workaround:* every empty file's `com.apple.decmpfs` is checked; inline types are decoded,
     resource-fork ones are `UnsupportedOperation`.
@@ -201,7 +214,8 @@ once none is needed.
     first cluster, and `read_directory` (`:553`) assumes the root's first entry is at 16: BeeZip
     walks the indexes itself.
   - `RunMap::lookup` (`src/fs/ntfs/run_list.rs:80`) scans zero-length runs one by one: BeeZip
-    refuses such runs.
+    refuses such runs. (Not measurable in 0.6.1, whose code is the same: 1 000 lookups past
+    100 000 zero-length runs took 29 µs, as `binary_search` lands on the last of them.)
   - The two compression-unit buffers can reach 256 MiB each (`src/fs/ntfs/mod.rs:894`): BeeZip
     caps a unit at 1 MiB.
   - Not worked around: `read_mft_record` (`:310`) reads a record larger than a cluster as
@@ -213,6 +227,8 @@ once none is needed.
   and `1u32 << log_groups_per_flex` (`:680`) overflows (a panic with overflow checks).
   - *Check:* open `tests/fixtures/malicious/ext4-groups.img` and `ext4-flex-shift.img` with
     fstool directly.
+  - 0.6.1 refuses the flex shift (`bad log_groups_per_flex`); the allocation is still there
+    (`ext4-groups.img`: "memory allocation of 137438953408 bytes failed", `layout.rs:858`).
   - *Workaround (keep):* `format/volume/ext.rs` checks the superblock first: block size, flex
     shift, blocks per group, and a group count the image can hold. `format/volume/apple.rs` opens
     HFS+ and APFS by their own signatures, never through `AnyFs::open`, whose detection tries ext
@@ -227,7 +243,14 @@ once none is needed.
   1024"), when a BLOCK_UNINIT group's bitmap lies 8 × the block size or more into the group.
   - *Check:* the `a_bigalloc_group_with_metadata_past_its_bitmap_is_refused` test in
     `format/volume/ext.rs`.
+  - 0.6.1 refuses the crafted volume at open instead, by refusing every bigalloc volume (below);
+    `synth_block_bitmap` is unchanged.
   - *Workaround (keep):* `check_unwritten_bitmaps` refuses such volumes.
+- **ext, new in 0.6.x: every bigalloc volume is refused.** `layout.rs:728` compares
+  `blocks_per_group` with the bitmap's capacity in blocks, where bigalloc's bitmap counts
+  clusters: a volume from `mke2fs -O bigalloc -C 65536` that 0.5.2 reads fails with
+  "blocks_per_group 524288 exceeds bitmap capacity 32768". BeeZip opens ext through that layout
+  code, so moving to 0.6 would lose bigalloc.
 - **ext: 48-bit block numbers are cut to 32 bits** (`src/fs/ext/mod.rs:5763` `phys as u32`, `:4602`
   and `:5740` `idx.leaf as u32`), so another block is read with no error, and
   `r.logical + len as u32` (`:5751`) and `(pos / bs) as u32` (`:5063`) overflow. The superblock
@@ -242,6 +265,9 @@ once none is needed.
   volume (`jbd2.rs:531`); `ring_next`'s `idx + 1` overflows and `s_start`/`s_first` aren't checked
   against `s_maxlen` (`jbd2.rs:551`); and a first tag of block 0 with flags 0 is taken for an empty
   descriptor (`jbd2.rs:576`), losing that transaction and every one after.
+  - 0.6.1 checks replayed blocks against the device (`jbd2.rs:1203`); the rest stands, and on
+    `journal.img` it still replays with needs_recovery clear. Open PRs #84 (block-0 tag), #85
+    and #86 (ring bounds) would fix parts.
   - *Workaround:* BeeZip replays the journal itself, as the kernel does (two passes, with
     revocations), only when needs_recovery is set, into an overlay in memory.
 - **ext: lossy or missing results:** inline folders list empty and inline symlinks fail
@@ -250,11 +276,12 @@ once none is needed.
   with a name that isn't UTF-8, fails all of `read_xattrs` (`xattr.rs:280`, `:290`).
   - *Check:* `tests/fixtures/thirdparty/ext/inline.img` through fstool's `list` and
     `read_symlink_target`.
+  - Open PR #92 would refuse inline folders rather than list them empty.
   - *Workaround:* BeeZip reads folders, symlinks and `system.data` itself.
 - **ext, costs rather than bugs:** `Ext::open` keeps both bitmaps of every group in memory
   (`src/fs/ext/mod.rs:5226–5227`), bounded by BeeZip's group-count check, and `FileReader` reads
   one block per `read`, walking the extent tree again each time (`:5048–5085`), which BeeZip's
-  own block map avoids.
+  own block map avoids. 0.6.1 reads a run at a time; the bitmaps stay.
 - **APFS: sealed volumes aren't recognised** (found in M11's planning, from reading the code and
   Apple's reference): `APFS_INCOMPAT_SEALED_VOLUME` is tested as `0x80`
   (`src/fs/apfs/mod.rs:782`), but Apple's *APFS Reference* and 7-Zip (`ApfsHandler.cpp:215`) give
@@ -277,11 +304,14 @@ once none is needed.
     reader (`vendor/fstool/patches/hfs-overflow.diff`).
   - *Check:* the same test, on `thirdparty/apple/hfs-catalog-overflow.hfs.xz`.
 - **Its DMG layer caches one decoded chunk** (10 000 files took 25 s against 0.18 s) and caps a
-  chunk at 8 GiB.
+  chunk at 8 GiB. 0.6.1 keeps 8 chunks (32 MiB; the same 10 000 files in 0.29 s), and the cap
+  stays.
   - *Workaround:* BeeZip's own UDIF reader (`format/udif.rs`) behind fstool's `BlockDevice`.
 
 ### wry 0.57.1, through Tauri 2.12.5 (tauri-apps/wry)
 
+- **Fixed in wry 0.58.0, which Tauri 2.13 brings; BeeZip is still on Tauri 2.12.5.** When Tauri
+  moves, run the check and drop this entry.
 - **The webview's drop target keeps its state after a drag without files**
   (`src/webview2/drag_drop.rs`). `DragEnter` returns early when there's no `CF_HDROP` without
   resetting `enter_is_valid` or the effect, so after one real file drop, a drag of text still gets
@@ -511,6 +541,15 @@ CI's Windows runner shows which 7-Zip it has.
 
 ## Fixed upstream
 
+- **libbz2-rs-sys 0.2.6: a `u8` counter overflowed** in `decompress.rs`, state `BZ_X_CODING_3`
+  (a panic with overflow checks on). Fixed in 0.2.8 (`wrapping_add`/`wrapping_sub`); BeeZip's
+  `overflow-checks = false` for the crate is gone from both workspaces. Check:
+  `tests/fixtures/regress/fuzz-sevenz-bzip2-overflow.7z` through a debug `beezip t`.
+- **libbz2-rs-sys 0.2.6: decoding again after a data error aborted the process.** Fixed in 0.2.8
+  ("fix 4 re-entry bugs"). BeeZip's `LatchReader` and the 7z reader's `DecodeTag` latch stay, as
+  guards. Check: read `tests/fixtures/regress/bzip2-reread.tar.bz2` on after its first error.
+- **zip 9.4.1: `raw_copy_file` cleared a ZipCrypto entry's bit 0.** Fixed in 9.5.1. Its bit 1
+  isn't kept yet (the zip entry above).
 - **sevenz-rust2 0.24.2: an entry whose stream ends early read as complete.** Fixed in 0.25.0.
   BeeZip's `DecodeTag` still counts each entry's bytes, as a second guard.
 

@@ -1,5 +1,5 @@
 //! ISO 9660 with Joliet and Rock Ridge, and UDF (docs/M5.md §5.9), through hadris-iso and
-//! hadris-udf 3.0 (rc.3, the newest published; hadris-iso is BeeZip's patched copy in
+//! hadris-udf 3.0 (rc.4, the newest published; hadris-iso is BeeZip's patched copy in
 //! vendor/hadris-iso, whose name de-duplication no longer retries every suffix).
 //!
 //! - **Reading:** the tree comes from Rock Ridge, else Joliet, else the primary names (hadris's

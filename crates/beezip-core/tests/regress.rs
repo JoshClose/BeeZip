@@ -3,8 +3,8 @@
 //! over them too.
 //!
 //! - `fuzz-sevenz-bzip2-overflow.7z` (the `sevenz` fuzzer): its BZip2 block makes
-//!   libbz2-rs-sys 0.2.6 subtract past zero. Release builds wrap and then reject the data; the
-//!   workspace turns overflow checks off for that crate so debug builds do the same.
+//!   libbz2-rs-sys 0.2.6 subtract past zero: release builds wrapped and then rejected the data,
+//!   debug builds panicked. 0.2.8 wraps on purpose, so it's an error in both.
 //! - `fuzz-sevenz-bzip2-reread.7z` (the `sevenz` fuzzer): a solid block whose BZip2 stream is
 //!   bad from its first block. The sinks record the damaged entry and go on, and sevenz-rust2
 //!   then read the failed decoder again for the next. libbz2-rs-sys 0.2.6 resumed from where

@@ -1,6 +1,6 @@
-# hadris-iso 3.0.0-rc.3, patched for BeeZip
+# hadris-iso 3.0.0-rc.4, patched for BeeZip
 
-This is hadris-iso 3.0.0-rc.3 as published on crates.io (MIT, see LICENSE-MIT; the source is
+This is hadris-iso 3.0.0-rc.4 as published on crates.io (MIT, see LICENSE-MIT; the source is
 https://github.com/hxyulin/hadris), with two fixes. The workspace uses it through
 `[patch.crates-io]` (docs/M5.md §5.9). Cargo normalised `Cargo.toml` when the crate was
 published; its examples, tests and benchmark aren't vendored, so their targets are gone. Each fix

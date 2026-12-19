@@ -1,4 +1,4 @@
-//! 7z, through sevenz-rust2 (=0.25.0). This is the only file that names `sevenz_rust2::`
+//! 7z, through sevenz-rust2 (=0.28.0). This is the only file that names `sevenz_rust2::`
 //! (docs/M3.md §3.3).
 //!
 //! - **Opening:** `sevenz_header::check` refuses a header that would decode past
@@ -312,8 +312,9 @@ struct BlockInfo {
 pub struct SevenZReader {
     source: Source,
     /// The archive with every file's `has_crc` cleared, so sevenz-rust2 doesn't check the CRCs:
-    /// 0.25.0 repeats a mismatch when the rest of the entry is drained, which ends its solid block
-    /// there. `DecodeTag` checks them against `crcs`, and fails only that entry, as 7-Zip does.
+    /// it repeats a mismatch when the rest of the entry is drained (0.25.0 to 0.28.0), which ends
+    /// its solid block there. `DecodeTag` checks them against `crcs`, and fails only that entry,
+    /// as 7-Zip does.
     archive: Arc<Archive>,
     /// `archive.files` index → the CRC its data has, if the archive gives one.
     crcs: Arc<[Option<u32>]>,
@@ -679,8 +680,8 @@ fn make_entry(
 ///
 /// Once the block's decoder fails, it gives that error back instead of reading the decoder
 /// again, as [`crate::io::LatchReader`] does for the codecs: sevenz-rust2 builds its own, and
-/// libbz2-rs-sys 0.2.6 aborts when read after an error. An entry's CRC mismatch is kept out of
-/// that: it comes after the entry's last byte and leaves the decoder sound.
+/// libbz2-rs-sys before 0.2.8 aborted when read after an error. An entry's CRC mismatch is kept
+/// out of that: it comes after the entry's last byte and leaves the decoder sound.
 ///
 /// It also counts the entry's bytes. sevenz-rust2 0.24.2 checks a CRC only once the entry's
 /// size has been read, and ends the entry without an error when the block's stream ends first.

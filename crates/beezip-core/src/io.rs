@@ -387,9 +387,9 @@ impl Drop for PipeReader {
 
 /// Remembers a decoder's first error and gives it back on every later read, without calling
 /// the decoder again: after an error the decoder's state is whatever the bad data left. A
-/// reader that skips the rest of a damaged entry reads on, and libbz2-rs-sys 0.2.6 then resumes
-/// from that state and panics in an `extern "C"` function, which aborts the process (the
-/// `sevenz` fuzzer). `Interrupted` isn't latched: callers retry it, and nothing was decoded.
+/// reader that skips the rest of a damaged entry reads on, and libbz2-rs-sys before 0.2.8 then
+/// resumed from that state and panicked in an `extern "C"` function, which aborted the process
+/// (the `sevenz` fuzzer). `Interrupted` isn't latched: callers retry it, and nothing was decoded.
 pub struct LatchReader<R> {
     inner: R,
     error: Option<io::Error>,

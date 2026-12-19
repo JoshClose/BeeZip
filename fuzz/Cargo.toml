@@ -84,13 +84,9 @@ bench = false
 debug = 1
 # As in the main workspace: a decoder panic must stay a panic the fuzzer reports.
 panic = "unwind"
-# cargo-fuzz builds with -Cdebug-assertions (overflow checks too). Declaring them here lets one
-# crate opt out: libbz2-rs-sys 0.2.6 lets a counter wrap on bad data and then rejects the data,
-# and with overflow checks that wrap is a panic (docs/M3.md §11). Everything else keeps them.
+# cargo-fuzz builds with -Cdebug-assertions (overflow checks too), declared here so a crate can
+# opt out if it must (none does since libbz2-rs-sys 0.2.8, docs/UPSTREAM.md).
 debug-assertions = true
-
-[profile.release.package.libbz2-rs-sys]
-overflow-checks = false
 
 [[bin]]
 name = "cpio"

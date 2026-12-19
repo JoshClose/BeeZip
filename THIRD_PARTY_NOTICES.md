@@ -147,7 +147,7 @@ The UnRAR source BeeZip builds is the copy `unrar_sys` 0.5.8 vendors, which carr
 
 ### hadris-iso
 
-BeeZip builds a patched copy of hadris-iso 3.0.0-rc.3 by hxyulin (MIT): `vendor/hadris-iso` in BeeZip's source, with its changes in `BEEZIP.md` there. Its license is with the Rust crates below.
+BeeZip builds a patched copy of hadris-iso 3.0.0-rc.4 by hxyulin (MIT): `vendor/hadris-iso` in BeeZip's source, with its changes in `BEEZIP.md` there. Its license is with the Rust crates below.
 
 ### fstool
 
@@ -171,6 +171,7 @@ BeeZip's programs for Windows (`BeeZip.exe`, `beezip.exe` and the DLLs of Explor
 | ISC | 3 |
 | MIT-0 | 3 |
 | Zlib | 2 |
+| BSD-2-Clause | 1 |
 | BSL-1.0 | 1 |
 | CC0-1.0 | 1 |
 | LicenseRef-UnRAR | 1 |
@@ -2111,7 +2112,7 @@ THE SOFTWARE.
 
 ### MIT License
 
-Used by `flate2@1.1.10`.
+Used by `flate2@1.1.11`.
 
 ```text
 Copyright (c) 2014-2026 Alex Crichton
@@ -2449,7 +2450,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by `hadris-fs@3.0.0-rc.3`, `hadris-io@3.0.0-rc.3`, `hadris-iso-raw@0.2.0`, `hadris-iso@3.0.0-rc.3`, `hadris-macros@3.0.0-rc.2`, `hadris-part@3.0.0-rc.3`, `hadris-storage@3.0.0-rc.3`, `hadris-udf-raw@0.1.1`, `hadris-udf@3.0.0-rc.3`.
+Used by `hadris-fs@3.0.0-rc.4`, `hadris-io@3.0.0-rc.4`, `hadris-iso-raw@0.2.0`, `hadris-iso@3.0.0-rc.4`, `hadris-macros@3.0.0-rc.2`, `hadris-part@3.0.0-rc.4`, `hadris-storage@3.0.0-rc.4`, `hadris-udf-raw@0.1.1`, `hadris-udf@3.0.0-rc.4`.
 
 ```text
 MIT License
@@ -4778,7 +4779,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### MIT License
 
-Used by `spin@0.12.3`, `tracing-core@0.1.36`, `zip@9.4.1`.
+Used by `spin@0.12.3`, `tracing-core@0.1.36`, `zip@9.10.0`.
 
 ```text
 The MIT License (MIT)
@@ -6307,7 +6308,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### BSD 3-Clause "New" or "Revised" License
 
-Used by `zstd-safe@8.2.0`, `zstd-sys@2.1.2+zstd.1.5.7`, `zstd@0.14.3`.
+Used by `zstd-safe@8.4.0`, `zstd-sys@2.2.0+zstd.1.6.0`, `zstd@0.14.5`.
 
 ```text
 BSD 3-Clause License
@@ -6342,7 +6343,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### BSD 3-Clause "New" or "Revised" License
 
-Used by `zstd-sys@2.1.2+zstd.1.5.7`.
+Used by `zstd-sys@2.2.0+zstd.1.6.0`.
 
 ```text
 BSD License
@@ -6379,7 +6380,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### BSD 3-Clause "New" or "Revised" License
 
-Used by `zstd-sys@2.1.2+zstd.1.5.7`.
+Used by `zstd-sys@2.2.0+zstd.1.6.0`.
 
 ```text
 The auto-generated bindings are under the 3-clause BSD license:
@@ -7043,7 +7044,7 @@ Apache License
 
 ### Apache License 2.0
 
-Used by `flagset@0.4.7`, `lzma-rust2@0.25.0`, `ring@0.17.14`, `self_cell@1.3.0`, `sevenz-rust2@0.25.0`.
+Used by `flagset@0.4.7`, `lzma-rust2@0.26.1`, `ring@0.17.14`, `self_cell@1.3.0`, `sevenz-rust2@0.28.0`.
 
 ```text
                                  Apache License
@@ -9402,7 +9403,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### MIT No Attribution
 
-Used by `ppmd-rust@1.5.2`.
+Used by `ppmd-rust@1.6.0`.
 
 ```text
 MIT No Attribution
@@ -9451,7 +9452,7 @@ the following restrictions:
 
 ### zlib License
 
-Used by `zlib-rs@0.6.8`.
+Used by `zlib-rs@0.6.10`.
 
 ```text
 (C) 2024 Trifecta Tech Foundation
@@ -9473,6 +9474,42 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+```
+
+### BSD 2-Clause "Simplified" License
+
+Used by `zstd-sys@2.2.0+zstd.1.6.0`.
+
+```text
+The decoders for legacy formats, in zstd/lib/legacy/, include code under the
+2-clause BSD license:
+
+BSD 2-Clause License
+
+Copyright (C) 2013-2016, Yann Collet.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### Boost Software License 1.0
@@ -9684,7 +9721,7 @@ Used by `unrar_sys@0.5.8`.
 
 ### bzip2 and libbzip2 License v1.0.6
 
-Used by `libbz2-rs-sys@0.2.6`.
+Used by `libbz2-rs-sys@0.2.8`.
 
 ```text
 --------------------------------------------------------------------------

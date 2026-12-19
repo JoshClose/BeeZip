@@ -56,18 +56,18 @@ assert_cmd = "2.2.2"
 predicates = "3.1.4"
 
 # M1 formats and codecs (docs/M1.md §1). Only beezip-core uses these.
-zip = { version = "=9.4.1", default-features = false, features = [
+zip = { version = "=9.10.0", default-features = false, features = [
     "aes-crypto", "deflate-flate2-zlib-rs", "deflate64", "bzip2", "zstd", "xz", "lzma", "ppmd",
     "legacy-zip", "time",
 ] }
 tar        = { version = "0.4.46", default-features = false }
-flate2     = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
+flate2     = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 # Adler-32 and its combine for parallel zlib (docs/M6.md §6.1): the zlib-rs that flate2 builds,
 # with no features of its own. Bumped with flate2, or there are two copies.
-zlib-rs    = { version = "0.6.8", default-features = false }
+zlib-rs    = { version = "0.6.10", default-features = false }
 bzip2      = "0.6.1"
 crc32fast  = "1.5.4"
-lzma-rust2 = "=0.25.0"   # the version zip 9.4.1 and sevenz-rust2 0.25.0 require; another would build a second copy
+lzma-rust2 = "=0.26.1"   # the version zip 9.10.0 and sevenz-rust2 0.28.0 require; another would build a second copy
 zstd       = { version = "0.14.3", default-features = false, features = ["zstdmt"] }
 lz4_flex   = "0.14.0"
 brotli     = "9.1.1"
@@ -93,13 +93,13 @@ lzokay  = { version = "=2.0.1", default-features = false, features = ["std", "co
 delharc = { version = "=0.8.0", default-features = false, features = [
     "std", "lh1", "lz", "pm", "lhx", "no-unsafe-assertions",
 ] }
-# The disk images (docs/M5.md §5.9–§5.11). hadris 3.0 isn't final yet: rc.3 is the newest
+# The disk images (docs/M5.md §5.9–§5.11). hadris 3.0 isn't final yet: rc.4 is the newest
 # published, and hadris-iso is BeeZip's patched copy of it (vendor/hadris-iso, [patch] below).
-hadris-iso     = { version = "=3.0.0-rc.3", default-features = false, features = ["std", "sync", "write"] }
-hadris-udf     = { version = "=3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
-hadris-fs      = { version = "=3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
-hadris-io      = { version = "=3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
-hadris-storage = { version = "=3.0.0-rc.3", default-features = false, features = ["std", "sync"] }
+hadris-iso     = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync", "write"] }
+hadris-udf     = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+hadris-fs      = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+hadris-io      = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+hadris-storage = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
 # Writing squashfs only, with BeeZip's own codecs behind its CompressionAction; its reader isn't used.
 backhand   = { version = "=0.25.5", default-features = false, features = ["error-strings"] }
 # HFS+, HFSX and APFS inside DMGs and bare, the HFS+ writer, and ext2/3/4 and NTFS behind
@@ -173,7 +173,7 @@ unic-langid   = "0.9.6"
 
 # M3 formats (docs/M3.md §1). Churny, so pinned exactly.
 unrar_sys = "=0.5.8"   # UnRAR 7.1.0, compiled with cc; only beezip-unrar uses it (§3.4)
-sevenz-rust2 = { version = "=0.25.0", default-features = false, features = [
+sevenz-rust2 = { version = "=0.28.0", default-features = false, features = [
     "aes256", "bzip2", "compress", "ppmd", "deflate", "lz4", "brotli",
 ] }
 
@@ -194,7 +194,7 @@ sha2       = "0.11.1"
 # Already in the lock through Tauri.
 ico        = "0.6.0"
 
-# hadris-iso 3.0.0-rc.3 with the name de-duplication fix (docs/M5.md §5.9): its planner retries
+# hadris-iso 3.0.0-rc.4 with the name de-duplication fix (docs/M5.md §5.9): its planner retries
 # every suffix for every colliding name, so 20 000 files sharing a long prefix took 80 s.
 [patch.crates-io]
 hadris-iso = { path = "vendor/hadris-iso" }
@@ -233,9 +233,6 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.libbz2-rs-sys]
 opt-level = 3
-# libbz2-rs-sys 0.2.6 lets a counter wrap on bad data and then rejects the data, as the C does;
-# with overflow checks that wrap is a panic instead (found by the sevenz fuzzer, docs/M3.md §11).
-overflow-checks = false
 [profile.dev.package.lz4_flex]
 opt-level = 3
 [profile.dev.package.snap]
