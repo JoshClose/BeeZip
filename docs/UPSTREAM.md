@@ -1,7 +1,9 @@
 # Upstream bugs
 
-Bugs in other people's code that BeeZip works around. None of them has been reported upstream yet.
-The list is for checking whether a new version has fixed them, and for sending fixes upstream.
+Bugs in other people's code that BeeZip works around. Since 2026-12-19 every open one is reported
+upstream (its *Reported* line), offering a fix, except sevenz-rust2's and lzma-rust2's: their
+maintainer takes only issues and pull requests written by a person. The list is also for checking
+whether a new version has fixed them.
 
 **When a dependency or tool is updated,** look it up here. For each of its entries, run the check.
 If the new version fixes the bug, take BeeZip's workaround out where the entry says it can go,
@@ -20,6 +22,8 @@ files under `target/` exist only on the machine that found the bug. The mileston
 - **`reset()` and `set_dictionary` give other bytes than a fresh `Compress`.** A reused raw
   deflate `Compress`, primed with the previous 32 KiB, compresses the next block differently from
   a new one primed the same way, at levels 1 to 8. Seen in 0.6.8, still in 0.6.10.
+  - *Reported:* trifectatechfoundation/zlib-rs#656 (2026-12-19). zlib-ng gives the same bytes;
+    stock zlib doesn't differ.
   - *Check:* split real files (beezip-core's `src`, then a program) into 128 KiB blocks and
     compress each, primed with the previous block's last 32 KiB, once with a fresh `Compress`
     and once with one reused through `reset()`; some blocks differ at levels 1 to 8. Made-up
@@ -33,6 +37,7 @@ files under `target/` exist only on the machine that found the bug. The mileston
   it in both headers, and `ZipWriter::new_append` writes kept LZMA entries' central records
   without it. Seen from 9.2.2 on, still in 9.10.0. (Bit 0, a ZipCrypto entry's, was cleared too
   until 9.5.1.)
+  - *Reported:* zip-rs/zip2#1413 (2026-12-19).
   - *Check:* `raw_copy_file` each entry of `tests/fixtures/thirdparty/7z-lzma.zip` and
     `7z-lzma-zipcrypto.zip` into a new `ZipWriter`, and compare each entry's flags in the local
     and central headers with the source's (`tree/docs/readme.md`, 0x2 and 0x3), or `7z t` the
@@ -41,6 +46,7 @@ files under `target/` exist only on the machine that found the bug. The mileston
   name is in code page 437 with an Info-ZIP Unicode Path field (0x7075) gets the UTF-8 name and
   flag bit 11 in its central record, while its local header keeps the old bytes and flags, so the
   two disagree. Seen in 9.10.0.
+  - *Reported:* zip-rs/zip2#1414 (2026-12-19).
   - *Check:* `new_append` on `tests/fixtures/thirdparty/7z-lzma.zip`, add a file, and compare
     `tree/ünïcödé/`'s names and flags in the two headers.
   - *Workaround (keep), both:* BeeZip never calls `raw_copy_file*`, `merge_archive` or
@@ -95,6 +101,7 @@ files under `target/` exist only on the machine that found the bug. The mileston
 - **Compressing empty input gives a block no decoder reads** (4 bytes that liblzo2 and lzokay's
   own decoder reject): `compress_impl` writes a literal run of length 0 (`0x11`) before the end
   marker, where liblzo2 writes the marker alone. Still on main (2.1.0, unpublished, 2026-12-19).
+  - *Reported:* encounter/lzokay-rs#4, by someone else (2026-12-05); a fix offered there.
   - *Check:* compress `b""` and decompress the result.
   - *Workaround (keep):* the lzop writer writes no block for empty input (`codec/lzop.rs`, test
     `empty_input_has_no_block`), and an empty squashfs fragment block is written as nothing.
@@ -103,6 +110,7 @@ files under `target/` exist only on the machine that found the bug. The mileston
 
 - **Uninitialized memory handed to `read_exact`**: `header/parser.rs:189` and `stub_io.rs:62`
   make `&mut [u8]` from uninitialized memory. Still on main (2026-12-19).
+  - *Reported:* royaltm/rust-delharc#14 (2026-12-19).
   - *Check:* read those two places.
   - *Workaround:* none needed; every reader BeeZip hands delharc only writes into the buffer.
 
@@ -113,7 +121,9 @@ unchanged.
 
 - **Name de-duplication is quadratic**: 20 000 files whose long names share a prefix take about
   80 s to plan.
+  - *Reported:* hxyulin/hadris#372 (2026-12-19).
 - **Rock Ridge symlink targets lose empty components** (`.///file` reads `./file`).
+  - *Reported:* hxyulin/hadris#373 (2026-12-19).
   - *Check, both:* on a new release, drop `vendor/hadris-iso` and its `[patch.crates-io]` (main
     and fuzz workspaces), then run `colliding_names_plan_quickly` (`format/iso.rs`) and
     `fixtures.rs`, whose libarchive Rock Ridge images expect the symlinks `.///file` and
@@ -121,6 +131,7 @@ unchanged.
   - *Workaround:* `vendor/hadris-iso/patches/dedup.diff` and `symlink.diff`
     (`vendor/hadris-iso/BEEZIP.md`).
 - **An entry whose continuation area loops is listed and readable**; only `open` fails.
+  - *Reported:* hxyulin/hadris#374 (2026-12-19).
   - *Check:* `tests/fixtures/thirdparty/libarchive/iso/broken/test_read_format_iso_rockridge_ce_loop.iso.Z`.
   - *Workaround (keep):* BeeZip opens every file before reading it (`format/iso.rs`, `data`).
 
@@ -130,18 +141,24 @@ All four still on main (2026-12-19).
 
 - **The writer panics on a symlink target of 256 bytes or more** (`Inode::to_bytes` unwraps a
   failed `#[deku(assert)]`); the reader fails such images too.
+  - *Reported:* wcampbell0x2a/backhand#831 (2026-12-19).
   - *Check:* `links_missing_folders_and_odd_paths` (`crates/beezip-core/tests/squashfs.rs`), and
     `target/m5-spikes/squashfs/repro/symlink-256-fails.sqfs`.
   - *Workaround:* such links are left out with a warning, and `write` runs under `catch_unwind`.
 - **gzip compressor options written as 7 bytes**, which unsquashfs rejects.
-  - *Check:* `target/m5-spikes/squashfs/repro/gzip-opts.sqfs`.
+  - *Reported:* wcampbell0x2a/backhand#832 (2026-12-19).
+  - *Check:* write an image with `CompressionOptions::Gzip`: its options block's header (bytes
+    96–97) is `0x8007`, where mksquashfs writes `0x8008`; unsquashfs says "error reading stored
+    compressor options".
   - *Workaround:* BeeZip writes the options block as mksquashfs does (test
     `compressor_options_are_mksquashfs_s`).
 - **Duplicate-file detection leaves stale bytes after the image** and compares only sizes and a
   64-bit hash.
+  - *Reported:* wcampbell0x2a/backhand#833 (2026-12-19).
   - *Workaround:* detection off (`set_no_duplicate_files(false)`; the name reads backwards).
 - **Names are host paths**: on Windows a name holding `\` or like `C:` can't be written, and `..`
   pops a level everywhere.
+  - *Reported:* wcampbell0x2a/backhand#834 (2026-12-19).
   - *Check:* `paths_squashfs_cant_hold_are_named` (`format/squashfs/write.rs`), and
     `target/m5-spikes/squashfs/repro/win-backslash-name-fails.sqfs`.
   - *Workaround:* such paths are left out with a warning.
@@ -162,49 +179,58 @@ APFS bugs below marked *Patched*. On a bump, check each against the new release,
 once none is needed.
 
 - **The decmpfs header's magic is read big-endian**, so every Apple-compressed file fails.
+  - *Reported:* KarpelesLab/fstool#95 (2026-12-19).
   - *Workaround:* BeeZip decodes decmpfs itself (`format/dmg/decmpfs.rs`, `lzvn.rs`) and never
     asks fstool for a compressed file's body.
 - **APFS compressed files read as empty with no error**, and their resource forks can't be reached.
   0.6.1 lists them at their uncompressed size and fails reading them (`Unsupported`); it still
   decodes none, and still skips attributes stored in data streams.
+  - *Reported:* KarpelesLab/fstool#96 (2026-12-19).
   - *Check:* the `apfs_volumes` test in `format/dmg.rs`.
   - *Workaround:* every empty file's `com.apple.decmpfs` is checked; inline types are decoded,
     resource-fork ones are `UnsupportedOperation`.
 - **`get_xattr` sizes an attribute from its claimed length**, so a crafted volume could allocate
   gigabytes.
+  - *Reported:* KarpelesLab/fstool#97 (2026-12-19).
   - *Workaround (keep):* attributes are read through a `Capped` device of 64 KiB
     (`format/volume/apple.rs`).
 - **NTFS: a self-referring `$MFT` overflows the stack**, which aborts the process:
   `Ntfs::read_mft_record` (`src/fs/ntfs/mod.rs:281`) and `bootstrap_mft_runs` (`:390`) call each
   other without end when record 0's unnamed `$DATA` has no runs and its attribute list names one
   in another record.
+  - *Reported:* KarpelesLab/fstool#98 (2026-12-19).
   - *Check:* open `tests/fixtures/malicious/ntfs-mft-recursion.img` with fstool directly.
   - *Workaround (keep):* `check_mft` in `format/volume/ntfs.rs` reads `$MFT` first and refuses
     empty runs.
 - **NTFS: a short resident attribute panics** in `AttributeIter::next` (`src/fs/ntfs/attribute.rs:170`),
   which reads the value offset before checking that it fits ("range end index 1028 out of range
   for slice of length 1024"), for an attribute of 16–23 bytes at a record's end.
+  - *Reported:* KarpelesLab/fstool#99 (2026-12-19).
   - *Check:* the `fstool_still_reads_past_a_short_attribute` test in `format/volume/ntfs/tests.rs`
     (`should_panic`: it fails once fstool fixes this). Repro:
     `tests/fixtures/malicious/ntfs-short-attr.img`.
   - *Workaround (keep):* `check_attrs` vets every record before fstool walks it.
 - **NTFS: `read_directory` drops a second name of a file in the same folder** (the `seen_refs`
   dedup, `src/fs/ntfs/mod.rs:578–598`), so a hard link goes missing.
+  - *Reported:* KarpelesLab/fstool#100 (2026-12-19).
   - *Check:* list `tests/fixtures/thirdparty/7zip/ntfs.img` through `read_directory`: one of
     `readme.txt` and `hard-readme.txt` is missing.
   - *Workaround:* BeeZip walks the indexes itself.
 - **NTFS: `load_record_set` takes attributes from any record an attribute list names**
   (`src/fs/ntfs/mod.rs:459–494`), without checking that record's base reference, so another
   file's data can be merged in.
+  - *Reported:* KarpelesLab/fstool#101 (2026-12-19).
   - *Check:* `tests/fixtures/malicious/ntfs-alist-foreign.img`.
   - *Workaround (keep):* BeeZip gathers the set itself and refuses records that aren't the file's.
 - **NTFS: data stored twice isn't refused:** `open_stream_by_record` (`src/fs/ntfs/mod.rs:831`,
   `:879`) prefers any resident `$DATA` and takes the size from the first piece without checking
   that the pieces line up, so it reads past what's there.
+  - *Reported:* KarpelesLab/fstool#102 (2026-12-19).
   - *Check:* `tests/fixtures/malicious/ntfs-dup-data.img`.
   - *Workaround (keep):* such streams are `Corrupt`; the size listed is the one fstool reads.
 - **NTFS: clusters over 64 KiB read as damaged:** `BootSector::decode` (`src/fs/ntfs/boot.rs:70`)
   rejects the negative encoding of sectors per cluster (over 0x80) that such volumes use.
+  - *Reported:* KarpelesLab/fstool#103 (2026-12-19).
   - *Patched (M11):* `decode` takes a value over 0x80 as 2^(256 - value) sectors and keeps the
     cluster size in bytes (`cluster_bytes`; `vendor/fstool/patches/ntfs-clusters.diff`).
   - *Check:* `clusters_of_128_kib_and_2_mib_read` (`format/volume/ntfs/tests.rs`), on mkntfs's
@@ -222,9 +248,11 @@ once none is needed.
     contiguous bytes, which misreads a record that crosses runs of a fragmented `$MFT` with
     clusters under 1 KiB (its fixups then fail it cleanly); LZNT1's `decompress_unit`
     (`src/fs/ntfs/compression.rs:70`) doesn't pad a short chunk to 4 KiB, as ntfs-3g does.
+  - *Reported:* KarpelesLab/fstool#104 (2026-12-19).
 - **ext: the group layout allocates before checking the device:** `Vec::with_capacity(num_groups)`
   (`src/fs/ext/layout.rs:683`) can ask for 128 GiB from a superblock of about 4 billion groups,
   and `1u32 << log_groups_per_flex` (`:680`) overflows (a panic with overflow checks).
+  - *Reported:* KarpelesLab/fstool#105 (2026-12-19).
   - *Check:* open `tests/fixtures/malicious/ext4-groups.img` and `ext4-flex-shift.img` with
     fstool directly.
   - 0.6.1 refuses the flex shift (`bad log_groups_per_flex`); the allocation is still there
@@ -236,11 +264,13 @@ once none is needed.
     APFS.
 - **ext: a symlink's target is read past its cap:** the cap (`src/fs/ext/mod.rs:4923`) checks only
   the size's low 32 bits before `read_to_end` (`:4961`).
+  - *Reported:* KarpelesLab/fstool#106 (2026-12-19).
   - *Check:* `tests/fixtures/malicious/ext4-symlink-size.img`, `ext4-symlink-100g.img`.
   - *Workaround (keep):* BeeZip reads targets itself, at most 4096 bytes.
 - **ext: a bigalloc group's unwritten bitmap is indexed past its end** (`synth_block_bitmap`,
   `src/fs/ext/mod.rs:5285` → `group.rs:86`), a panic in release builds too ("index 1125, len
   1024"), when a BLOCK_UNINIT group's bitmap lies 8 × the block size or more into the group.
+  - *Reported:* KarpelesLab/fstool#112, as a note (2026-12-19); 0.6.1 hides it behind the refusal.
   - *Check:* the `a_bigalloc_group_with_metadata_past_its_bitmap_is_refused` test in
     `format/volume/ext.rs`.
   - 0.6.1 refuses the crafted volume at open instead, by refusing every bigalloc volume (below);
@@ -251,11 +281,13 @@ once none is needed.
   clusters: a volume from `mke2fs -O bigalloc -C 65536` that 0.5.2 reads fails with
   "blocks_per_group 524288 exceeds bitmap capacity 32768". BeeZip opens ext through that layout
   code, so moving to 0.6 would lose bigalloc.
+  - *Reported:* KarpelesLab/fstool#112 (2026-12-19).
 - **ext: 48-bit block numbers are cut to 32 bits** (`src/fs/ext/mod.rs:5763` `phys as u32`, `:4602`
   and `:5740` `idx.leaf as u32`), so another block is read with no error, and
   `r.logical + len as u32` (`:5751`) and `(pos / bs) as u32` (`:5063`) overflow. The superblock
   and group descriptors are read as 32-bit only (`superblock.rs:300`, `GroupDesc::decode`), and
   incompatible features BeeZip doesn't know (compression, dirdata) aren't refused.
+  - *Reported:* KarpelesLab/fstool#107 (2026-12-19).
   - *Workaround:* BeeZip maps blocks itself, in u64 checked against the block count, a whole run
     at a time; volumes over 2^32 blocks and unknown incompatible features are
     `UnsupportedOperation`.
@@ -268,12 +300,14 @@ once none is needed.
   - 0.6.1 checks replayed blocks against the device (`jbd2.rs:1203`); the rest stands, and on
     `journal.img` it still replays with needs_recovery clear. Open PRs #84 (block-0 tag), #85
     and #86 (ring bounds) would fix parts.
+  - *Reported:* KarpelesLab/fstool#108 (2026-12-19).
   - *Workaround:* BeeZip replays the journal itself, as the kernel does (two passes, with
     revocations), only when needs_recovery is set, into an overlay in memory.
 - **ext: lossy or missing results:** inline folders list empty and inline symlinks fail
   (`list_inode` and `read_symlink_target` take `i_block` for a block map); names and targets are
   made lossy (`src/fs/ext/mod.rs:4700`, `:4944`, `:4963`); and one attribute in an EA inode, or
   with a name that isn't UTF-8, fails all of `read_xattrs` (`xattr.rs:280`, `:290`).
+  - *Reported:* KarpelesLab/fstool#109 (2026-12-19).
   - *Check:* `tests/fixtures/thirdparty/ext/inline.img` through fstool's `list` and
     `read_symlink_target`.
   - Open PR #92 would refuse inline folders rather than list them empty.
@@ -289,6 +323,7 @@ once none is needed.
   fstool means to, and is read without its file-extent tree, which holds a sealed volume's
   extents: its files probably read wrong or empty. Not reproduced: there's no sealed sample here.
   Reproduced in M11 with a crafted sealed volume: every file reads as zeros.
+  - *Reported:* KarpelesLab/fstool#110 (2026-12-19).
   - *Patched (M11):* the flag is `0x20`, and a sealed volume's files take their extents from the
     file-extent tree (`apfs_fext_tree_oid`, a new `fext.rs`; `vendor/fstool/patches/apfs-sealed.diff`).
     Its integrity hashes aren't checked.
@@ -299,6 +334,7 @@ once none is needed.
   supported in v1"), though `from_inline_plus_overflow` (`:199`) is there. A long-used volume
   fragments them. 7-Zip follows the overflow extents (`HfsHandler.cpp`).
   `open_writable` reads the catalog the same way, and `open` calls it.
+  - *Reported:* KarpelesLab/fstool#111 (2026-12-19).
   - *Patched (M11):* `special_fork` builds the catalog's and attributes' forks with their overflow
     extents (keyed by CNIDs 4 and 8), for `open`, `open_writable` and BeeZip's own resource-fork
     reader (`vendor/fstool/patches/hfs-overflow.diff`).
@@ -306,6 +342,7 @@ once none is needed.
 - **Its DMG layer caches one decoded chunk** (10 000 files took 25 s against 0.18 s) and caps a
   chunk at 8 GiB. 0.6.1 keeps 8 chunks (32 MiB; the same 10 000 files in 0.29 s), and the cap
   stays.
+  - *Reported:* KarpelesLab/fstool#113 (2026-12-19).
   - *Workaround:* BeeZip's own UDIF reader (`format/udif.rs`) behind fstool's `BlockDevice`.
 
 ### wry 0.57.1, through Tauri 2.12.5 (tauri-apps/wry)
