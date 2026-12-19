@@ -68,6 +68,11 @@ foreach ($ext in '.zip', '.bhive') {
   if ($found -ne $preview) { Fail "Windows finds '$found' as $ext's preview handler, not BeeZip's $preview" }
 }
 Write-Host "Windows finds BeeZip's preview for .zip and .bhive"
+# Explorer previews a file from the internet only when its handler's class says it may.
+$untrusted = $hkcu.OpenSubKey("Software\Classes\CLSID\$preview")
+if (-not $untrusted -or $untrusted.GetValueKind('AutomaticallyPreviewUntrustedFiles') -ne 'DWord' -or $untrusted.GetValue('AutomaticallyPreviewUntrustedFiles') -ne 1) {
+  Fail "BeeZip's preview class doesn't let Explorer preview downloaded archives (AutomaticallyPreviewUntrustedFiles = 1)"
+}
 
 # COM ignores per-user classes in an elevated process (checked on Windows 10), and the runner is
 # an administrator. Explorer runs unelevated, so there the HKCU class is used. Here a copy of the

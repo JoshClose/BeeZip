@@ -4,6 +4,7 @@
 //! ```text
 //! Software\Classes\CLSID\{preview}                   (default) = BeeZip archive preview
 //!                                                     AppID = {6d2b5079-2f0b-48dd-ab7f-97cec514d30b}
+//!                                                     AutomaticallyPreviewUntrustedFiles = 1
 //! Software\Classes\CLSID\{preview}\InprocServer32    (default) = <dll>, ThreadingModel = Apartment
 //! Software\Microsoft\Windows\CurrentVersion\PreviewHandlers   {preview} = BeeZip archive preview
 //! Software\Classes\.<ext>\ShellEx\{8895b1c6-…}       (default) = {preview}
@@ -11,6 +12,14 @@
 //!
 //! - **The AppID** is Windows' 64-bit preview host, `prevhost.exe`, which runs the handler at low
 //!   integrity (docs/M16.md §2, spike 2).
+//! - **`AutomaticallyPreviewUntrustedFiles`** (a DWORD) lets the pane show a downloaded archive,
+//!   one with the Mark of the Web. Since October 2025 Explorer won't preview such a file unless
+//!   its handler's class has this value at 1, which Edge's PDF handler has too (undocumented: read
+//!   from shell32, docs/M16.md §4.1). Windows blocks them because a preview that fetches a network
+//!   path the file names sends the user's NTLM hash there; BeeZip's never does: a virtual disk's
+//!   outside files are never network paths (vdisk/files.rs), and a cabinet set's names are file
+//!   names in the same folder (cab.rs). Explorer reads the value once a handler per session, so a
+//!   change shows after it restarts or the user signs in again.
 //! - **The types' keys** go on every type the installer associates ([`associations::windows`]),
 //!   whether or not BeeZip opens it by default (spike 1). A type whose key already names another
 //!   app's handler, here or machine-wide, is left alone, and `shell.status` lists it.
@@ -35,6 +44,8 @@ pub const SHELLEX: &str = "{8895b1c6-b41f-4c1c-a562-0d564250836f}";
 pub const PREVIEW_HOST: &str = "{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}";
 /// The class's name: its key's default, and its value in Windows' list of preview handlers.
 pub const NAME: &str = "BeeZip archive preview";
+/// The class's value that lets Explorer preview a file from the internet (the module's doc).
+pub const UNTRUSTED: &str = "AutomaticallyPreviewUntrustedFiles";
 /// Windows' list of preview handlers, under the hive's base.
 const HANDLERS: &str = r"Microsoft\Windows\CurrentVersion\PreviewHandlers";
 
@@ -163,6 +174,7 @@ pub fn register(hive: &Hive, dll: &Path, on: bool) -> Result<Vec<String>, CmdErr
     let class = CURRENT_USER.create(class_key(hive)).map_err(err)?;
     class.set_string("", NAME).map_err(err)?;
     class.set_string("AppID", PREVIEW_HOST).map_err(err)?;
+    class.set_u32(UNTRUSTED, 1).map_err(err)?;
     let server = CURRENT_USER
         .create(format!(r"{}\InprocServer32", class_key(hive)))
         .map_err(err)?;
@@ -351,6 +363,11 @@ mod tests {
         let class = format!(r"Classes\CLSID\{}", ours());
         assert_eq!(value(&hive, &class, "").as_deref(), Some(NAME));
         assert_eq!(value(&hive, &class, "AppID").as_deref(), Some(PREVIEW_HOST));
+        let untrusted = CURRENT_USER
+            .open(hive.key(&class))
+            .unwrap()
+            .get_u32(UNTRUSTED);
+        assert_eq!(untrusted.unwrap(), 1, "a downloaded archive previews");
         let server = format!(r"{class}\InprocServer32");
         assert_eq!(
             value(&hive, &server, "ThreadingModel").as_deref(),
