@@ -1,9 +1,10 @@
 // One tab per open archive, with the app's actions at the right.
-import { Command, FilePlus2, FolderOpen, Info, X } from "lucide-react";
+import { Command, FilePlus2, FolderOpen, Info, Terminal, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useArchives } from "../../lib/archives";
 import { cn } from "../../lib/cn";
 import { useT } from "../../lib/i18n";
+import { startup } from "../../lib/startup";
 import { useUi } from "../../lib/ui";
 
 export function TabStrip({ onOpen, onNew }: { onOpen: () => void; onNew: () => void }) {
@@ -14,6 +15,8 @@ export function TabStrip({ onOpen, onNew }: { onOpen: () => void; onNew: () => v
   const close = useArchives((s) => s.close);
   const show = useUi((s) => s.show);
   const setPalette = useUi((s) => s.setPalette);
+  // ⌘ is the Mac's Command key: elsewhere, where the shortcut is Ctrl+K, the button shows a prompt.
+  const CommandsIcon = startup().platform === "macos" ? Command : Terminal;
 
   return (
     <header className="flex h-10 shrink-0 items-end gap-1 border-b border-rule bg-sunken px-2">
@@ -56,7 +59,7 @@ export function TabStrip({ onOpen, onNew }: { onOpen: () => void; onNew: () => v
           <FilePlus2 /> {t("tabs-new")}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setPalette(true)} title={t("tabs-commands-title")}>
-          <Command /> {t("tabs-commands")}
+          <CommandsIcon /> {t("tabs-commands")}
         </Button>
         <Button size="icon" variant="ghost" onClick={() => show({ kind: "about" })} aria-label={t("palette-about")} title={t("palette-about")}>
           <Info />
