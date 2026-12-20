@@ -160,8 +160,40 @@ pub(crate) struct Plan {
     /// The block after the ISO data, where a backup GPT region starts.
     pub(crate) end_blocks: u64,
     pub(crate) total_blocks: u64,
+    /// The disc block written at byte zero of the output device.
+    pub(crate) output_start: u64,
     pub(crate) fill_gaps: bool,
     pub(crate) report: Report,
+}
+
+/// An ISO layout ready to write, borrowing the tree whose content it uses.
+///
+/// Preparing performs no I/O. The borrow keeps the tree's paths, metadata and
+/// content lengths unchanged until the image is written. Lazy content can
+/// still fail when read. Use `sync::write_prepared` or `async_::write_prepared`
+/// to write this layout without planning it again.
+#[derive(Debug)]
+pub struct PreparedIso<'tree> {
+    pub(crate) tree: &'tree Tree,
+    pub(crate) plan: Plan,
+}
+
+impl<'tree> PreparedIso<'tree> {
+    /// Prepares the layout of `tree` using `opts`, without reading content.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same validation and size-limit errors as [`plan`].
+    pub fn new(tree: &'tree Tree, opts: &IsoOptions) -> Result<Self, PathError> {
+        let contents = measure(tree, false)?;
+        let plan = lay_out(tree, opts, &contents, Base::image())?;
+        Ok(Self { tree, plan })
+    }
+
+    /// The image size, warnings and file extents the writer will report.
+    pub fn report(&self) -> &Report {
+        &self.plan.report
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -404,8 +436,7 @@ fn join(parent: &[u8], name: &[u8]) -> Vec<u8> {
     tracing::instrument(target = "hadris::iso", level = "trace", skip_all)
 )]
 pub fn plan(tree: &Tree, opts: &IsoOptions) -> Result<Report, PathError> {
-    let contents = measure(tree, false)?;
-    Ok(lay_out(tree, opts, &contents, Base::image())?.report)
+    Ok(PreparedIso::new(tree, opts)?.plan.report)
 }
 
 /// Lays `tree` out as `opts` says, from `base`.
@@ -594,6 +625,15 @@ impl Planner<'_> {
                 return Err(Detail::HybridBoot.error(ErrorKind::LimitExceeded));
             }
             if hybrid.scheme() == PartitionScheme::Gpt && hybrid.bootstrap().is_some() {
+                return Err(invalid(Detail::HybridBoot));
+            }
+            if hybrid.grub2_bootstrap()
+                && self
+                    .opts
+                    .el_torito()
+                    .and_then(|boot| boot.entries().first())
+                    .is_none_or(|entry| entry.platform() != Platform::X86)
+            {
                 return Err(invalid(Detail::HybridBoot));
             }
             if (hybrid.scheme() == PartitionScheme::Mbr && !appended.is_empty())
@@ -1484,7 +1524,8 @@ impl Planner<'_> {
                 .filter(|entry| entry.platform() == Platform::X86)
         {
             let (block, _) = self.entry_image(entry)?;
-            system[432..440].copy_from_slice(&(u64::from(block) * 4).to_le_bytes());
+            let address = u64::from(block) * 4 + if hybrid.grub2_bootstrap() { 4 } else { 0 };
+            system[432..440].copy_from_slice(&address.to_le_bytes());
         }
         let tail = (!tail.is_empty()).then_some((end, tail));
         Ok((system, tail))

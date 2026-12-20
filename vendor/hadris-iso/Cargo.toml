@@ -1,4 +1,4 @@
-# hadris-iso 3.0.0-rc.3 as published, with BeeZip's name de-duplication fix (dedup.diff,
+# hadris-iso 3.0.0-rc.4 as published, with BeeZip's name de-duplication fix (dedup.diff,
 # docs/M5.md §5.9). Cargo normalised this file when the crate was published; the examples,
 # tests and benchmark aren't vendored, so their targets are gone.
 #
@@ -17,7 +17,7 @@
 edition = "2024"
 rust-version = "1.88.0"
 name = "hadris-iso"
-version = "3.0.0-rc.3"
+version = "3.0.0-rc.4"
 authors = ["hxyulin"]
 build = false
 exclude = ["/spec"]
@@ -102,9 +102,6 @@ write = [
 name = "hadris_iso"
 path = "src/lib.rs"
 
-[dependencies.bitflags]
-version = "2.9.0"
-
 [dependencies.bytemuck]
 version = "1.22.0"
 features = [
@@ -114,11 +111,11 @@ features = [
 default-features = false
 
 [dependencies.hadris-fs]
-version = "3.0.0-rc.3"
+version = "3.0.0-rc.4"
 default-features = false
 
 [dependencies.hadris-io]
-version = "3.0.0-rc.3"
+version = "3.0.0-rc.4"
 default-features = false
 
 [dependencies.hadris-iso-raw]
@@ -129,12 +126,12 @@ default-features = false
 version = "3.0.0-rc.2"
 
 [dependencies.hadris-part]
-version = "3.0.0-rc.3"
+version = "3.0.0-rc.4"
 optional = true
 default-features = false
 
 [dependencies.hadris-storage]
-version = "3.0.0-rc.3"
+version = "3.0.0-rc.4"
 default-features = false
 
 [dependencies.tracing]
@@ -144,10 +141,14 @@ optional = true
 default-features = false
 
 [lints.clippy]
+byte_char_slices = "allow"
+collapsible_if = "allow"
+manual_is_multiple_of = "allow"
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 missing_safety_doc = "warn"
 undocumented_unsafe_blocks = "warn"
+unnecessary_sort_by = "allow"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "warn"

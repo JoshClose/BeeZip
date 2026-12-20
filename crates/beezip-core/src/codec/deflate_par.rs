@@ -372,9 +372,9 @@ impl Job {
 /// Deflates one block: primed with `dict`, then a sync flush, or the end of the stream if
 /// `last`.
 ///
-/// A fresh `Compress` each time: on zlib-rs 0.6.8, `reset()` and then `set_dictionary` gives
-/// different bytes from a new one at levels 1–8 (an upstream bug), and the bytes must not depend
-/// on which worker had which block before.
+/// A fresh `Compress` each time: on zlib-rs 0.6.8 to 0.6.10, `reset()` and then `set_dictionary`
+/// gives different bytes from a new one at levels 1–8 (an upstream bug), and the bytes must not
+/// depend on which worker had which block before.
 fn deflate_block(level: u32, data: &[u8], dict: Option<&[u8]>, last: bool) -> io::Result<Vec<u8>> {
     let mut c = Compress::new(Compression::new(level), false);
     if let Some(dict) = dict {

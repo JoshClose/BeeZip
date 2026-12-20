@@ -65,7 +65,8 @@
 //! `Session` (in each mode, with the `write` feature) reads an existing image into a
 //! tree whose files point back at their extents, and writes it back after
 //! changes: as a new session after the old one ([`SessionMode::Append`]),
-//! or rebuilt in place ([`SessionMode::Rewrite`]).
+//! or rebuilt in place ([`SessionMode::Rewrite`]). `Session::export_session`
+//! writes the new session to a separate device for a chosen disc address.
 //!
 //! Reading fails with [`hadris_fs::Error`]; [`Detail::of`] names the
 //! structure or option at fault, and a device whose first volume descriptor
@@ -173,7 +174,7 @@ pub mod sync {
     mod write;
     #[cfg(feature = "write")]
     #[cfg_attr(docsrs, doc(cfg(feature = "write")))]
-    pub use write::write;
+    pub use write::{write, write_prepared};
     #[cfg(feature = "write")]
     #[path = "session.rs"]
     mod session;
@@ -185,6 +186,15 @@ pub mod sync {
 pub use boot::{BootCatalog, CatalogEntries, CatalogEntry, Emulation, Platform};
 pub use error::Detail;
 pub use namespace::{JolietLevel, Namespace, Namespaces};
+
+/// A problem that affected automatic ISO namespace selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MountWarning {
+    /// The root directory's Rock Ridge area was malformed, so another tree was mounted.
+    MalformedRockRidge,
+}
+
 #[cfg(feature = "write")]
 #[cfg_attr(docsrs, doc(cfg(feature = "write")))]
 pub use options::{
@@ -193,7 +203,7 @@ pub use options::{
 };
 #[cfg(feature = "write")]
 #[cfg_attr(docsrs, doc(cfg(feature = "write")))]
-pub use plan::plan;
+pub use plan::{PreparedIso, plan};
 pub use rock_ridge::RockRidgeInfo;
 pub use volume_info::{IsoDate, IsoId, VolumeInfo};
 
