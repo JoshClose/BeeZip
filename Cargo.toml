@@ -13,8 +13,8 @@ default-members = [
     "crates/beezip-preview", "crates/beezip-mount", "crates/beezip-i18n", "xtask",
 ]
 # cargo-fuzz needs nightly, so fuzz/ is its own workspace (docs/M1.md §7). The vendored
-# hadris-iso and fstool are patched copies of published crates, not members.
-exclude = ["fuzz", "vendor/hadris-iso", "vendor/fstool"]
+# fstool is a patched copy of a published crate, not a member.
+exclude = ["fuzz", "vendor/fstool"]
 
 [workspace.package]
 version = "1.0.0"
@@ -93,13 +93,13 @@ lzokay  = { version = "=2.0.1", default-features = false, features = ["std", "co
 delharc = { version = "=0.8.0", default-features = false, features = [
     "std", "lh1", "lz", "pm", "lhx", "no-unsafe-assertions",
 ] }
-# The disk images (docs/M5.md §5.9–§5.11). hadris 3.0 isn't final yet: rc.4 is the newest
-# published, and hadris-iso is BeeZip's patched copy of it (vendor/hadris-iso, [patch] below).
-hadris-iso     = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync", "write"] }
-hadris-udf     = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
-hadris-fs      = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
-hadris-io      = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
-hadris-storage = { version = "=3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+# The disk images (docs/M5.md §5.9–§5.11). hadris 3.0 isn't final yet: rc.5 is the newest
+# published, and the first with both fixes BeeZip used to patch in (docs/UPSTREAM.md).
+hadris-iso     = { version = "=3.0.0-rc.5", default-features = false, features = ["std", "sync", "write"] }
+hadris-udf     = { version = "=3.0.0-rc.5", default-features = false, features = ["std", "sync"] }
+hadris-fs      = { version = "=3.0.0-rc.5", default-features = false, features = ["std", "sync"] }
+hadris-io      = { version = "=3.0.0-rc.5", default-features = false, features = ["std", "sync"] }
+hadris-storage = { version = "=3.0.0-rc.5", default-features = false, features = ["std", "sync"] }
 # Writing squashfs only, with BeeZip's own codecs behind its CompressionAction; its reader isn't used.
 backhand   = { version = "=0.25.5", default-features = false, features = ["error-strings"] }
 # HFS+, HFSX and APFS inside DMGs and bare, the HFS+ writer, and ext2/3/4 and NTFS behind
@@ -194,10 +194,7 @@ sha2       = "0.11.1"
 # Already in the lock through Tauri.
 ico        = "0.6.0"
 
-# hadris-iso 3.0.0-rc.4 with the name de-duplication fix (docs/M5.md §5.9): its planner retries
-# every suffix for every colliding name, so 20 000 files sharing a long prefix took 80 s.
 [patch.crates-io]
-hadris-iso = { path = "vendor/hadris-iso" }
 # fstool 0.5.2 with BeeZip's NTFS, HFS+ and APFS fixes (vendor/fstool/BEEZIP.md, docs/M11.md §6.3).
 fstool = { path = "vendor/fstool" }
 
