@@ -131,6 +131,7 @@ if (-not $status.preview -or -not $status.preview.on -or $status.preview.dll -ne
 if ($status.preview.covered.Count -lt 40) { Fail "the preview pane covers $($status.preview.covered.Count) file types" }
 $server = $hkcu.OpenSubKey("Software\Classes\CLSID\$preview\InprocServer32")
 if (-not $server -or $server.GetValue('') -ne $previewDll) { Fail "HKCU\Software\Classes\CLSID\$preview doesn't serve $previewDll" }
+if ($hkcu.OpenSubKey("Software\Classes\CLSID\$preview").GetValue('AutomaticallyPreviewUntrustedFiles') -ne 1) { Fail "HKCU\Software\Classes\CLSID\$preview doesn't let Explorer preview downloaded archives" }
 Write-Host "the preview pane: $($status.preview.covered.Count) file types, served by $previewDll"
 
 Write-Host 'uninstalling silently'
