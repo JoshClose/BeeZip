@@ -109,31 +109,14 @@ files under `target/` exist only on the machine that found the bug. The mileston
 ### delharc 0.8.0 (royaltm/rust-delharc)
 
 - **Uninitialized memory handed to `read_exact`**: `header/parser.rs:189` and `stub_io.rs:62`
-  make `&mut [u8]` from uninitialized memory. Still on main (2026-12-19).
+  give the reader a buffer of uninitialized bytes. Making that `&mut [u8]` isn't undefined
+  behaviour by itself (T-opsem's decision on unsafe-code-guidelines#414), but a reader that reads
+  the buffer, or reports more bytes than it wrote, reads uninitialized memory; under Miri the
+  second shows at `crc.rs:53`. Still on main (2026-12-19).
   - *Reported:* royaltm/rust-delharc#14 (2026-12-19).
   - *Check:* read those two places.
-  - *Workaround:* none needed; every reader BeeZip hands delharc only writes into the buffer.
-
-### hadris-iso 3.0.0-rc.4 (hxyulin/hadris), vendored in `vendor/hadris-iso`
-
-All three seen in rc.3, still in rc.4 and on main (2026-12-19): both patches apply to them
-unchanged.
-
-- **Name de-duplication is quadratic**: 20 000 files whose long names share a prefix take about
-  80 s to plan.
-  - *Reported:* hxyulin/hadris#372 (2026-12-19).
-- **Rock Ridge symlink targets lose empty components** (`.///file` reads `./file`).
-  - *Reported:* hxyulin/hadris#373 (2026-12-19).
-  - *Check, both:* on a new release, drop `vendor/hadris-iso` and its `[patch.crates-io]` (main
-    and fuzz workspaces), then run `colliding_names_plan_quickly` (`format/iso.rs`) and
-    `fixtures.rs`, whose libarchive Rock Ridge images expect the symlinks `.///file` and
-    `/tmp//..`.
-  - *Workaround:* `vendor/hadris-iso/patches/dedup.diff` and `symlink.diff`
-    (`vendor/hadris-iso/BEEZIP.md`).
-- **An entry whose continuation area loops is listed and readable**; only `open` fails.
-  - *Reported:* hxyulin/hadris#374 (2026-12-19).
-  - *Check:* `tests/fixtures/thirdparty/libarchive/iso/broken/test_read_format_iso_rockridge_ce_loop.iso.Z`.
-  - *Workaround (keep):* BeeZip opens every file before reading it (`format/iso.rs`, `data`).
+  - *Workaround:* none needed; every reader BeeZip hands delharc only writes into the buffer and
+    reports what it wrote.
 
 ### backhand 0.25.5 (wcampbell0x2a/backhand), for writing squashfs
 
@@ -589,6 +572,19 @@ CI's Windows runner shows which 7-Zip it has.
   isn't kept yet (the zip entry above).
 - **sevenz-rust2 0.24.2: an entry whose stream ends early read as complete.** Fixed in 0.25.0.
   BeeZip's `DecodeTag` still counts each entry's bytes, as a second guard.
+- **hadris-iso 3.0.0-rc.4: name de-duplication was quadratic**: 20 000 files whose long names
+  share a prefix took about 80 s to plan. Fixed in 3.0.0-rc.5 (hxyulin/hadris#377, from #372),
+  so BeeZip's patched copy (`vendor/hadris-iso`, `dedup.diff`) is gone from both workspaces.
+  Check: `colliding_names_plan_quickly` (`format/iso.rs`).
+- **hadris-iso 3.0.0-rc.4: Rock Ridge symlink targets lost empty components** (`.///file` read
+  `./file`, `/tmp//..` read `/tmp/..`). Fixed in rc.5 (#380, from #373), which replaces
+  `symlink.diff`. Check: `fixtures.rs`, whose libarchive Rock Ridge images expect `.///file` and
+  `/tmp//..`.
+- **hadris-iso 3.0.0-rc.4: an entry whose continuation area loops was readable**; only `open`
+  failed. Fixed in rc.5 (#381, from #374): `read` fails as `open` does, and `readdir` still
+  lists the entry. BeeZip still opens every file before reading it (`format/iso.rs`, `data`),
+  since an empty file isn't read. Check:
+  `tests/fixtures/thirdparty/libarchive/iso/broken/test_read_format_iso_rockridge_ce_loop.iso.Z`.
 
 ## Not used because of their bugs
 

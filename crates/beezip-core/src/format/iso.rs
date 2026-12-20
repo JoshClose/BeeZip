@@ -1,6 +1,5 @@
 //! ISO 9660 with Joliet and Rock Ridge, and UDF (docs/M5.md §5.9), through hadris-iso and
-//! hadris-udf 3.0 (rc.4, the newest published; hadris-iso is BeeZip's patched copy in
-//! vendor/hadris-iso, whose name de-duplication no longer retries every suffix).
+//! hadris-udf 3.0 (rc.5, the newest published).
 //!
 //! - **Reading:** the tree comes from Rock Ridge, else Joliet, else the primary names (hadris's
 //!   `Namespace::Preferred`). hadris puts Rock Ridge's relocated folders back, joins multi-extent
@@ -544,7 +543,8 @@ fn data<'a>(fs: &'a mut Mounted, e: &Entry, node: NodeId, zisofs: bool) -> Resul
     };
     if e.kind == EntryKind::File {
         // Even an empty file is opened: hadris lists an entry whose Rock Ridge entries loop
-        // (libarchive's rockridge_ce_loop), and only opening it finds the damage.
+        // (libarchive's rockridge_ce_loop). Reading it fails too since rc.5, but an empty file
+        // isn't read, so opening it is what finds the damage.
         fs.open(node)
             .map_err(|err| fs_error(&err, &format!("opening `{}`", e.path)))?;
         if len == 0 {
@@ -1015,8 +1015,8 @@ mod tests {
         );
     }
 
-    /// The vendored hadris-iso's fix: 20 000 names sharing a long prefix collide in the primary
-    /// tree, and published rc.3 took 80 s (release) to give them suffixes.
+    /// 20 000 names sharing a long prefix collide in the primary tree, and rc.3 and rc.4 took
+    /// 80 s (release) to give them suffixes. BeeZip patched that in until rc.5 fixed it.
     #[test]
     fn colliding_names_plan_quickly() {
         use hadris_fs::Content;
