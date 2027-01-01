@@ -45,6 +45,58 @@ function Start-Server {
   $p
 }
 
+# The processes that have a file open, as Restart Manager names them: what Tauri's uninstaller asks
+# about BeeZip.exe (CheckIfAppIsRunning) before it deletes anything.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class BeeZipHolders {
+  [StructLayout(LayoutKind.Sequential)]
+  struct Unique { public int Id; public System.Runtime.InteropServices.ComTypes.FILETIME Start; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct Info {
+    public Unique Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+    public int Type; public uint Status; public uint Session;
+    [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+  }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint session, int flags, string key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint session);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint session, uint files, string[] names, uint apps, IntPtr appList, uint services, IntPtr serviceList);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] Info[] list, out uint reasons);
+  public static string[] Of(string path) {
+    uint session;
+    if (RmStartSession(out session, 0, Guid.NewGuid().ToString("N")) != 0) return new string[0];
+    try {
+      if (RmRegisterResources(session, 1, new[] { path }, 0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return new string[0];
+      uint needed, count = 16, reasons; var list = new Info[count];
+      if (RmGetList(session, out needed, ref count, list, out reasons) != 0) return new string[0];
+      var names = new List<string>();
+      for (int i = 0; i < count; i++) names.Add(list[i].App + " (process " + list[i].Process.Id + ", type " + list[i].Type + ")");
+      return names.ToArray();
+    } finally { RmEndSession(session); }
+  }
+}
+'@
+function HeldBy([string]$path) {
+  $names = @([BeeZipHolders]::Of($path))
+  if ($names.Count) { $names -join ', ' } else { 'no process Restart Manager can name' }
+}
+
+# The uninstaller's processes: uninstall.exe, then its copy in %TEMP%\~nsu*.tmp, and what that runs.
+function Uninstallers([int]$first) {
+  $all = @(Get-CimInstance Win32_Process)
+  $ids = [Collections.Generic.HashSet[int]]::new()
+  $all | Where-Object { $_.ProcessId -eq $first -or $_.Name -like 'Un_*.exe' -or $_.ExecutablePath -like '*\~nsu*' } | ForEach-Object { $ids.Add([int]$_.ProcessId) | Out-Null }
+  do {
+    $before = $ids.Count
+    $all | Where-Object { $ids.Contains([int]$_.ParentProcessId) } | ForEach-Object { $ids.Add([int]$_.ProcessId) | Out-Null }
+  } while ($ids.Count -ne $before)
+  @($all | Where-Object { $ids.Contains([int]$_.ProcessId) } | ForEach-Object { "$($_.Name) ($($_.ProcessId))" })
+}
+
 # The RunOnce values hooks.nsh wrote, and the files they delete.
 function Moved {
   $key = Get-Item $runOnce -ErrorAction SilentlyContinue
@@ -79,8 +131,19 @@ try {
   if (-not (Test-Path (Join-Path ([IO.Path]::GetTempPath()) (Split-Path $m.File -Leaf)))) { Fail "the CLI was moved to $($m.File), not into %TEMP%" }
   if ($m.Command -notlike 'cmd.exe /d /c del /f /q "*"') { Fail "RunOnce $($m.Name) is $($m.Command)" }
   Write-Host "the running CLI went to $($m.File), deleted at the next sign-in by RunOnce $($m.Name)"
-  # The installed CLI is a new file, not the one running: it can be opened for writing.
-  try { [IO.File]::Open($cli, 'Open', 'ReadWrite', 'None').Dispose() } catch { Fail "the reinstalled CLI is still locked: $_" }
+  # The installed CLI is a new file, not the one running: it can be opened for writing. Something
+  # else, a virus scanner say, may be reading it just after it was written, so a lock that goes
+  # within 10 s is a warning that names who had it.
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $holder = $null
+  while ($true) {
+    try { [IO.File]::Open($cli, 'Open', 'ReadWrite', 'None').Dispose(); break } catch {
+      if (-not $holder) { $holder = HeldBy $cli }
+      if ($clock.Elapsed.TotalSeconds -gt 10) { Fail "the reinstalled CLI is still locked after 10 s, first by $holder, now by $(HeldBy $cli): $_" }
+      Start-Sleep -Milliseconds 50
+    }
+  }
+  if ($holder) { Write-Host "::warning::the reinstalled CLI was locked for $($clock.ElapsedMilliseconds) ms by $holder" }
   $version = & $cli version
   if ($LASTEXITCODE) { Fail "the reinstalled CLI doesn't run: exit $LASTEXITCODE" }
   Write-Host "the reinstalled CLI runs: $version"
@@ -88,15 +151,40 @@ try {
   # And an uninstall while a server holds the new CLI.
   $second = Start-Server
   Write-Host 'uninstalling silently while beezip mcp holds the CLI'
-  $p = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
-  if ($p.ExitCode) { Fail "the uninstaller exited with $($p.ExitCode)" }
-  # NSIS's uninstaller runs again from %TEMP%; wait for it to finish.
-  foreach ($i in 1..60) { if (-not (Test-Path $dir)) { break }; Start-Sleep -Milliseconds 500 }
-  if (Test-Path $dir) { Fail "the uninstaller left $dir`: $((Get-ChildItem -Recurse $dir).FullName -join ', ')" }
+  # NSIS's uninstaller runs again from %TEMP%, so its first process ends early. Watch until the
+  # folder and then the Apps & features entry, its last step, are gone. If they don't go, say
+  # whether the uninstaller gave up (none of its processes is left, twice in a row) or is stuck,
+  # and who held BeeZip.exe meanwhile.
+  $app = Join-Path $dir 'BeeZip.exe'
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $p = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -PassThru
+  $seen = [ordered]@{}
+  $next = 2.0
+  $gone = 0
+  while ((Test-Path $dir) -or (Test-Path $uninstallKey)) {
+    $at = $clock.Elapsed.TotalSeconds
+    foreach ($h in [BeeZipHolders]::Of($app)) { if (-not $seen.Contains($h)) { $seen[$h] = "$h from $([int]($at * 1000)) ms" } }
+    if ($at -ge $next) {
+      $running = @(Uninstallers $p.Id)
+      $held = if ($seen.Count) { $seen.Values -join ', ' } else { 'no process Restart Manager can name' }
+      if ($running.Count) { $gone = 0 } else { $gone++ }
+      if ($gone -ge 2) {
+        $left = @(Get-ChildItem -Recurse -File $dir -ErrorAction SilentlyContinue | Where-Object Extension -ne '.ico' | ForEach-Object Name)
+        if (Test-Path $uninstallKey) { $left += $uninstallKey }
+        Fail "the uninstaller gave up within $([int]$at) s and left $($left -join ', '); BeeZip.exe was held by $held"
+      }
+      if ($at -gt 120) { Fail "the uninstaller is stuck after 120 s, running $($running -join ', '); BeeZip.exe was held by $held" }
+      $next = $at + 1
+    }
+    Start-Sleep -Milliseconds 50
+  }
+  $took = $clock.Elapsed.TotalSeconds
+  if ($seen.Count) { Write-Host "BeeZip.exe was held during the uninstall by $($seen.Values -join ', ')" }
+  if ($took -gt 30) { Write-Host "::warning::the uninstall took $([int]$took) s" }
+  Write-Host ('the uninstall took {0:n1} s' -f $took)
   if ($second.HasExited -or $first.HasExited) { Fail 'the uninstall stopped a running server' }
   if (@(Moved).Count -ne 2) { Fail "expected a second RunOnce value, for the CLI the uninstall moved: $(@(Moved).Name -join ', ')" }
-  # Tauri's own key stays unless "Delete the application data" was ticked, which /S doesn't.
-  if (Test-Path $uninstallKey) { Fail "the uninstaller left $uninstallKey" }
+  # Tauri's own key may stay: /S doesn't tick "Delete the application data".
   Write-Host 'the uninstaller removed the install folder; both servers still run from %TEMP%'
 } finally {
   foreach ($p in $servers) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit(5000) | Out-Null } }
