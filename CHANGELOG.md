@@ -7,6 +7,46 @@ Write a new section as `## X.Y.Z`, with `###` groups and `- ` items, describing 
 using BeeZip will notice. Leave the date out: the Releases page dates each version by its
 `vX.Y.Z` tag.
 
+## 1.0.1
+
+### Split .bhive archives
+
+- **A split `.bhive` opens with a part missing or cut short.** It used to refuse, or give you far
+  fewer files. Now it lists what's inside and extracts every file except those with bytes in the
+  lost part, which are reported and left out. That goes for the first part too, unless the
+  archive is encrypted: its keys are in there. How much is lost depends on the sizes: of 10,183
+  files in 19 parts, one missing part in the middle cost 543. With small parts and a high level
+  it can cost far more.
+- **BeeZip names the parts.** The app's status bar says "Not every volume is here" or "Not every
+  volume is whole", and a click shows which. `beezip info` lists them, and the JSON output and
+  the MCP tools give them as `missing_volumes` and `short_volumes`.
+- **Open what's left, in the app.** When the end of a `.bhive` is gone (its last part, or the
+  rest of a download), the app offers **Open what's left** and shows the files that are there.
+  Until now that took `--recover` on the command line, which also reads on now when a part in the
+  middle is missing too.
+- **Other formats still need every part,** but when one was cut short, BeeZip now says which.
+
+### Explorer's preview pane
+
+- **Downloaded archives show in the preview pane.** Since October 2025 Windows has said "The file
+  you are attempting to preview could harm your computer" for files from the internet, archives
+  included, unless their previewer says it may show them. BeeZip's now does. What Windows guards
+  against is a preview that opens a network address written in the file, and BeeZip's never does.
+  If the message is still there after updating, sign out and in again; with the portable copy,
+  first click **Repair** in Settings → Explorer menu. Windows doesn't let the Microsoft Store
+  copy say so: there, unblock the archive in its Properties.
+
+### The desktop app
+
+- **The Commands button shows a prompt on Windows and Linux,** where the shortcut is Ctrl+K,
+  instead of ⌘, a key only Macs have.
+
+### For scripts
+
+- `beezip formats --output json` and the MCP formats list no longer say that 7z has volumes of its
+  own. A split 7z is the archive cut into pieces, as a split zip is, and BeeZip reads and writes
+  both as before.
+
 ## 1.0.0
 
 ### Signed, on Windows and macOS

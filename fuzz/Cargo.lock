@@ -154,7 +154,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "beezip-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "argon2",
  "backhand",
@@ -229,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "beezip-i18n"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "fluent-bundle",
  "libc",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "beezip-menu"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "beezip-i18n",
  "serde",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "beezip-unrar"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "unrar_sys",
 ]
