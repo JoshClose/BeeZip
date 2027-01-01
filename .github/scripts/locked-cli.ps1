@@ -4,6 +4,10 @@
 # installs the new CLI, and a silent uninstall still removes the install folder; the server keeps
 # running throughout. Needs the debug installer (`cargo xtask dist --debug`). Stops only the
 # processes it started, by their ids.
+#
+# Then the same two with BeeZip.exe held open for a few seconds by SYSTEM, as a virus scanner's
+# service does: hooks.nsh must wait for it, or Tauri's installer and uninstaller give up. Starting
+# a process as SYSTEM needs an administrator, which the runner is; without one that part is skipped.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 function Fail([string]$message) { Write-Host "::error::$message"; exit 1 }
@@ -97,6 +101,22 @@ function Uninstallers([int]$first) {
   @($all | Where-Object { $ids.Contains([int]$_.ProcessId) } | ForEach-Object { "$($_.Name) ($($_.ProcessId))" })
 }
 
+# BeeZip.exe held open by SYSTEM for some seconds, through a scheduled task. Returns once it is.
+$task = "beezip-locked-cli-$PID"
+function Hold([string]$path, [int]$seconds) {
+  $code = "`$f = [IO.File]::Open('$path', 'Open', 'Read', 'ReadWrite,Delete'); Start-Sleep $seconds; `$f.Dispose()"
+  $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+  $action = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -NonInteractive -EncodedCommand $encoded"
+  Register-ScheduledTask $task -Force -User SYSTEM -Action $action | Out-Null
+  Start-ScheduledTask $task
+  foreach ($i in 1..300) {
+    $names = @([BeeZipHolders]::Of($path) | Where-Object { $_ -like '*PowerShell*' })
+    if ($names.Count) { Write-Host "BeeZip.exe is held for $seconds s by $($names -join ', ')"; return }
+    Start-Sleep -Milliseconds 100
+  }
+  Fail "the scheduled task never opened $path"
+}
+
 # The RunOnce values hooks.nsh wrote, and the files they delete.
 function Moved {
   $key = Get-Item $runOnce -ErrorAction SilentlyContinue
@@ -106,6 +126,42 @@ function Moved {
       if ($command -notmatch '"([^"]+)"') { Fail "RunOnce $_ deletes nothing: $command" }
       [pscustomobject]@{ Name = $_; Command = $command; File = $Matches[1] }
     })
+}
+
+# A silent uninstall, to its end, or why it didn't get there.
+function Uninstall([string]$what) {
+  Write-Host $what
+  # NSIS's uninstaller runs again from %TEMP%, so its first process ends early. Watch until the
+  # folder and then the Apps & features entry, its last step, are gone. If they don't go, say
+  # whether the uninstaller gave up (none of its processes is left, twice in a row) or is stuck,
+  # and who held BeeZip.exe meanwhile.
+  $app = Join-Path $dir 'BeeZip.exe'
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $p = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -PassThru
+  $seen = [ordered]@{}
+  $next = 2.0
+  $gone = 0
+  while ((Test-Path $dir) -or (Test-Path $uninstallKey)) {
+    $at = $clock.Elapsed.TotalSeconds
+    foreach ($h in [BeeZipHolders]::Of($app)) { if (-not $seen.Contains($h)) { $seen[$h] = "$h from $([int]($at * 1000)) ms" } }
+    if ($at -ge $next) {
+      $running = @(Uninstallers $p.Id)
+      $held = if ($seen.Count) { $seen.Values -join ', ' } else { 'no process Restart Manager can name' }
+      if ($running.Count) { $gone = 0 } else { $gone++ }
+      if ($gone -ge 2) {
+        $left = @(Get-ChildItem -Recurse -File $dir -ErrorAction SilentlyContinue | Where-Object Extension -ne '.ico' | ForEach-Object Name)
+        if (Test-Path $uninstallKey) { $left += $uninstallKey }
+        Fail "the uninstaller gave up within $([int]$at) s and left $($left -join ', '); BeeZip.exe was held by $held"
+      }
+      if ($at -gt 120) { Fail "the uninstaller is stuck after 120 s, running $($running -join ', '); BeeZip.exe was held by $held" }
+      $next = $at + 1
+    }
+    Start-Sleep -Milliseconds 50
+  }
+  $took = $clock.Elapsed.TotalSeconds
+  if ($seen.Count) { Write-Host "BeeZip.exe was held during the uninstall by $($seen.Values -join ', ')" }
+  if ($took -gt 30) { Write-Host "::warning::the uninstall took $([int]$took) s" }
+  Write-Host ('the uninstall took {0:n1} s' -f $took)
 }
 
 try {
@@ -150,43 +206,35 @@ try {
 
   # And an uninstall while a server holds the new CLI.
   $second = Start-Server
-  Write-Host 'uninstalling silently while beezip mcp holds the CLI'
-  # NSIS's uninstaller runs again from %TEMP%, so its first process ends early. Watch until the
-  # folder and then the Apps & features entry, its last step, are gone. If they don't go, say
-  # whether the uninstaller gave up (none of its processes is left, twice in a row) or is stuck,
-  # and who held BeeZip.exe meanwhile.
-  $app = Join-Path $dir 'BeeZip.exe'
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  $p = Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -PassThru
-  $seen = [ordered]@{}
-  $next = 2.0
-  $gone = 0
-  while ((Test-Path $dir) -or (Test-Path $uninstallKey)) {
-    $at = $clock.Elapsed.TotalSeconds
-    foreach ($h in [BeeZipHolders]::Of($app)) { if (-not $seen.Contains($h)) { $seen[$h] = "$h from $([int]($at * 1000)) ms" } }
-    if ($at -ge $next) {
-      $running = @(Uninstallers $p.Id)
-      $held = if ($seen.Count) { $seen.Values -join ', ' } else { 'no process Restart Manager can name' }
-      if ($running.Count) { $gone = 0 } else { $gone++ }
-      if ($gone -ge 2) {
-        $left = @(Get-ChildItem -Recurse -File $dir -ErrorAction SilentlyContinue | Where-Object Extension -ne '.ico' | ForEach-Object Name)
-        if (Test-Path $uninstallKey) { $left += $uninstallKey }
-        Fail "the uninstaller gave up within $([int]$at) s and left $($left -join ', '); BeeZip.exe was held by $held"
-      }
-      if ($at -gt 120) { Fail "the uninstaller is stuck after 120 s, running $($running -join ', '); BeeZip.exe was held by $held" }
-      $next = $at + 1
-    }
-    Start-Sleep -Milliseconds 50
-  }
-  $took = $clock.Elapsed.TotalSeconds
-  if ($seen.Count) { Write-Host "BeeZip.exe was held during the uninstall by $($seen.Values -join ', ')" }
-  if ($took -gt 30) { Write-Host "::warning::the uninstall took $([int]$took) s" }
-  Write-Host ('the uninstall took {0:n1} s' -f $took)
+  Uninstall 'uninstalling silently while beezip mcp holds the CLI'
   if ($second.HasExited -or $first.HasExited) { Fail 'the uninstall stopped a running server' }
   if (@(Moved).Count -ne 2) { Fail "expected a second RunOnce value, for the CLI the uninstall moved: $(@(Moved).Name -join ', ')" }
   # Tauri's own key may stay: /S doesn't tick "Delete the application data".
   Write-Host 'the uninstaller removed the install folder; both servers still run from %TEMP%'
+
+  $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+  if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Install 'installing again' $setup.FullName
+    $app = Join-Path $dir 'BeeZip.exe'
+    # A file the reinstall must put back shows that it got past the check.
+    $notices = Join-Path $dir 'THIRD_PARTY_NOTICES.md'
+    Remove-Item $notices
+    Hold $app 5
+    Install 'reinstalling while SYSTEM holds BeeZip.exe' $setup.FullName
+    if (-not (Test-Path $notices)) { Fail 'the reinstall gave up: it copied no files' }
+    Write-Host 'the reinstall waited for it, and copied its files'
+    foreach ($i in 1..100) { if (-not @([BeeZipHolders]::Of($app)).Count) { break }; Start-Sleep -Milliseconds 100 }
+    Hold $app 5
+    Uninstall 'uninstalling silently while SYSTEM holds BeeZip.exe'
+    Write-Host 'the uninstaller waited for it, and removed the install folder'
+  } else {
+    Write-Host 'not an administrator: BeeZip.exe held by SYSTEM is not tried'
+  }
 } finally {
+  if (Get-ScheduledTask $task -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask $task -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask $task -Confirm:$false
+  }
   foreach ($p in $servers) { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit(5000) | Out-Null } }
   foreach ($m in Moved) {
     Remove-ItemProperty $runOnce -Name $m.Name
