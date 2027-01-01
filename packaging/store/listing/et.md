@@ -77,7 +77,7 @@ BeeZip on avatud lähtekoodiga, MIT või Apache 2.0 litsentsi all.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, esimene stabiilne versioon. Nüüd 33 keeles ja ka ARM-protsessoriga arvutitele. Arhiive saab avada kaustadena, mida saab kasutada iga programm, Failihalduri eelvaatepaan näitab arhiivi sisu ning .bhive-arhiiv säilitab iga muudatuse versioonina ja võib sisaldada taasteandmeid, mis parandavad kahjustusi.
+BeeZip 1.0.1. Tükeldatud .bhive-arhiiv avaneb nüüd ka siis, kui mõni köide puudub või on poolik: BeeZip näitab, milline see on, ja ekstraktib kõik failid, mille andmeid selles pole. Kui .bhive-arhiivi lõpp puudub, näitab „Ava see, mis on alles“ faile, mis on veel olemas. Nupul Käsud on nüüd Maci klahvi asemel käsuviiba ikoon.
 
 ## AdditionalLicenseTerms
 

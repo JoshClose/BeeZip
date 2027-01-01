@@ -77,7 +77,7 @@ BeeZip on avointa lähdekoodia, ja se on lisensoitu MIT- tai Apache 2.0 -lisenss
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, ensimmäinen vakaa versio. Nyt 33 kielellä ja myös ARM-suorittimella varustetuille tietokoneille. Arkistot avautuvat kansioina, joita mikä tahansa ohjelma voi käyttää, Resurssienhallinnan esikatseluruutu näyttää arkiston sisällön, ja .bhive-arkisto säilyttää jokaisen muokkauksen versiona, ja siinä voi olla palautustiedot, jotka korjaavat vaurioita.
+BeeZip 1.0.1. Osiin jaettu .bhive-arkisto avautuu nyt, vaikka jokin osa puuttuisi tai olisi vajaa: BeeZip kertoo, mikä osa se on, ja purkaa kaikki tiedostot, joiden tietoja siinä ei ole. Jos .bhive-arkiston loppu puuttuu, ”Avaa se, mitä on jäljellä” näyttää tiedostot, jotka ovat vielä tallessa. Komennot-painikkeessa on nyt komentokehotteen kuvake Mac-näppäimen sijaan.
 
 ## AdditionalLicenseTerms
 

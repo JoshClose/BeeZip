@@ -77,7 +77,7 @@ O BeeZip é código aberto, sob a Licença MIT ou a Licença Apache 2.0, à sua 
 
 ## ReleaseNotes
 
-O BeeZip 1.0.0, a primeira versão estável. Agora em 33 idiomas e em PCs com processador ARM. Os arquivos abrem-se como pastas que qualquer programa pode utilizar, o painel de pré-visualização do Explorador de Ficheiros mostra o que um arquivo contém, e um .bhive mantém cada edição como uma versão e pode incluir dados de recuperação que corrigem danos.
+BeeZip 1.0.1. Um .bhive dividido abre-se agora mesmo que falte um volume ou este esteja incompleto: o BeeZip indica qual é e extrai todos os ficheiros que não têm dados nele. Se faltar o final de um .bhive, "Abrir o que resta" mostra os ficheiros que ainda lá estão. O botão Comandos tem agora um ícone de linha de comandos em vez de uma tecla do Mac.
 
 ## AdditionalLicenseTerms
 

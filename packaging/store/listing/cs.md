@@ -77,7 +77,7 @@ BeeZip je open source, pod licencí MIT nebo Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, první stabilní vydání. Nyní ve 33 jazycích a na počítačích s procesorem ARM. Archivy se otevírají jako složky, které může použít jakýkoli program, podokno náhledu Průzkumníka souborů zobrazí obsah archivu a archiv .bhive uchová každou úpravu jako verzi a může obsahovat data pro obnovení, která opraví poškození.
+BeeZip 1.0.1. Rozdělený archiv .bhive se nyní otevře, i když některý svazek chybí nebo je neúplný: BeeZip uvede, který to je, a extrahuje všechny soubory, které v něm nemají žádná data. Pokud chybí konec archivu .bhive, tlačítko „Otevřít, co zbylo“ zobrazí soubory, které v něm zůstaly. Tlačítko Příkazy má nyní ikonu příkazového řádku místo klávesy z Macu.
 
 ## AdditionalLicenseTerms
 

@@ -77,7 +77,7 @@ BeeZip, MIT veya Apache 2.0 lisansı altında açık kaynaklıdır.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, ilk kararlı sürümdür. Artık 33 dilde ve ARM işlemcili bilgisayarlarda da kullanılabilir. Arşivler, her programın kullanabileceği klasörler olarak açılır, Dosya Gezgini'nin önizleme bölmesi bir arşivin içindekileri gösterir; bir .bhive ise her düzenlemeyi bir sürüm olarak tutar ve hasarı onaran kurtarma verileri taşıyabilir.
+BeeZip 1.0.1. Bölünmüş bir .bhive artık bir parçası eksik veya yarım olsa da açılır: BeeZip bunun hangi parça olduğunu gösterir ve o parçada verisi olmayan tüm dosyaları ayıklar. Bir .bhive arşivinin sonu eksikse "Kalanı aç" hâlâ orada olan dosyaları gösterir. Komutlar düğmesinde artık Mac tuşu yerine komut istemi simgesi var.
 
 ## AdditionalLicenseTerms
 

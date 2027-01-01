@@ -77,7 +77,7 @@ BeeZip yra atvirojo kodo programinė įranga, licencijuota pagal MIT arba Apache
 
 ## ReleaseNotes
 
-BeeZip 1.0.0 – pirmoji stabili versija. Dabar 33 kalbomis, taip pat kompiuteriams su ARM procesoriumi. Archyvus galima atidaryti kaip aplankus, kuriuos gali naudoti bet kuri programa, Failų naršyklės peržiūros sritis rodo, kas yra archyve, o .bhive kiekvieną keitimą išsaugo kaip versiją ir gali turėti atkūrimo duomenų, kurie ištaiso pažeidimus.
+BeeZip 1.0.1. Padalytas .bhive archyvas dabar atidaromas ir tada, kai kurio nors tomo nėra arba jis nepilnas: BeeZip nurodo, kuris tai tomas, ir išskleidžia visus failus, kurių duomenų jame nėra. Jei .bhive archyvo pabaigos nėra, „Atidaryti tai, kas liko“ parodo dar esančius failus. Mygtukas „Komandos“ dabar turi komandų eilutės piktogramą vietoj „Mac“ klavišo.
 
 ## AdditionalLicenseTerms
 

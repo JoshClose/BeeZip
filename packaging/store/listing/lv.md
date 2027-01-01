@@ -77,7 +77,7 @@ BeeZip ir atvērtā pirmkoda programma, kas licencēta saskaņā ar MIT vai Apac
 
 ## ReleaseNotes
 
-BeeZip 1.0.0 — pirmā stabilā versija. Tagad 33 valodās un arī datoriem ar ARM procesoru. Arhīvus var atvērt kā mapes, ko var izmantot jebkura programma, Failu pārlūka priekšskatījuma rūts parāda arhīva saturu, un .bhive saglabā katru rediģēšanu kā versiju un var saturēt atkopšanas datus, kas salabo bojājumus.
+BeeZip 1.0.1. Sadalīts .bhive arhīvs tagad atveras arī tad, ja kāda sējuma trūkst vai tas ir nepilnīgs: BeeZip norāda, kurš tas ir, un izvelk visus failus, kuru datu tajā nav. Ja .bhive arhīvam trūkst beigu, “Atvērt to, kas palicis” parāda failus, kas vēl ir pieejami. Pogai “Komandas” tagad ir komandrindas ikona Mac taustiņa vietā.
 
 ## AdditionalLicenseTerms
 

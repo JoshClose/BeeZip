@@ -77,7 +77,7 @@ BeeZip er åpen kildekode, under MIT- eller Apache 2.0-lisensen.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, den første stabile versjonen. Nå på 33 språk og på PC-er med ARM-prosessor. Arkiver kan åpnes som mapper alle programmer kan bruke, forhåndsvisningsruten i Filutforsker viser hva et arkiv inneholder, og et .bhive-arkiv beholder hver redigering som en versjon og kan inneholde gjenopprettingsdata som utbedrer skader.
+BeeZip 1.0.1. Et delt .bhive-arkiv kan nå åpnes selv om et volum mangler eller er avkortet: BeeZip viser hvilket det er, og pakker ut alle filer som ikke har data i det. Hvis slutten av et .bhive-arkiv mangler, viser «Åpne det som er igjen» filene som fortsatt er der. Kommandoer-knappen har nå et ledetekstikon i stedet for en Mac-tast.
 
 ## AdditionalLicenseTerms
 

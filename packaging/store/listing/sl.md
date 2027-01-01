@@ -77,7 +77,7 @@ BeeZip je odprtokoden, z licenco MIT ali Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, prva stabilna izdaja. Zdaj v 33 jezikih in na računalnikih s procesorjem ARM. Arhivi se odprejo kot mape, ki jih lahko uporablja vsak program, podokno za predogled v Raziskovalcu prikaže vsebino arhiva, arhiv .bhive pa vsako urejanje ohrani kot različico in lahko vsebuje obnovitvene podatke, ki popravijo poškodbe.
+BeeZip 1.0.1. Razdeljen arhiv .bhive se zdaj odpre, tudi če kakšen zvezek manjka ali je nepopoln: BeeZip pokaže, kateri je, in ekstrahira vse datoteke, ki v njem nimajo podatkov. Če manjka konec arhiva .bhive, »Odpri, kar je ostalo« pokaže datoteke, ki so še na voljo. Gumb Ukazi ima zdaj ikono ukazne vrstice namesto tipke z računalnika Mac.
 
 ## AdditionalLicenseTerms
 
