@@ -150,9 +150,60 @@
   beezip_cli_done_${COPY_BACK}:
 !macroend
 
+; Someone else with BeeZip.exe open: Explorer reading its icon, or a virus scanner. Right after
+; these hooks, Tauri's CheckIfAppIsRunning asks Restart Manager who has it open, and takes anyone
+; for a running BeeZip: a silent install or uninstall closes them (Explorer too), and when it
+; can't, as with a service, it aborts before it copies or deletes anything; one with a window asks
+; whether to close BeeZip, which isn't running. They let go in a moment, so wait for that, up to
+; 10 s. A running BeeZip isn't waited for: the check is there for it. Restart Manager names it by
+; its exe's description, the product's name.
+; RM_PROCESS_INFO is 668 bytes, in x86 as in x64: the process's id and start time (12), its name
+; (256 WCHARs), its service's name (64 WCHARs), and four 32-bit values. Past 16 of them RmGetList
+; answers ERROR_MORE_DATA, which counts as someone else.
+!macro BEEZIP_WAIT_FOR_OTHERS WHERE
+  IfFileExists "$INSTDIR\${MAINBINARYNAME}.exe" 0 beezip_others_done_${WHERE}
+  System::Call 'kernel32::GetTickCount() i .R5'
+  beezip_others_look_${WHERE}:
+  StrCpy $R4 0
+  !insertmacro RestartManager_StartSession $R0
+  ${If} $R0 != ""
+    !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} $0 = 0
+      System::Alloc 10688 ; 16 * 668
+      Pop $R1
+      System::Call 'RSTRTMGR::RmGetList(i R0, *i .r1, *i 16 r2, p R1, *i .r3) i .r0'
+      ${If} $0 = 234 ; ERROR_MORE_DATA
+        StrCpy $R4 1
+      ${ElseIf} $0 = 0
+        StrCpy $R2 $R1
+        ${While} $2 > 0
+          System::Call '*$R2(i, i, i, &w256 .R3)'
+          ${If} $R3 != "${PRODUCTNAME}"
+            StrCpy $R4 1
+          ${EndIf}
+          IntPtrOp $R2 $R2 + 668
+          IntOp $2 $2 - 1
+        ${EndWhile}
+      ${EndIf}
+      System::Free $R1
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R0
+  ${EndIf}
+  ${If} $R4 = 1
+    System::Call 'kernel32::GetTickCount() i .R3'
+    IntOp $R3 $R3 - $R5
+    ${If} $R3 < 10000
+      Sleep 250
+      Goto beezip_others_look_${WHERE}
+    ${EndIf}
+  ${EndIf}
+  beezip_others_done_${WHERE}:
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro BEEZIP_FOR_EACH_ASSOCIATION BEEZIP_RESTORE_BACKUP
   !insertmacro BEEZIP_MOVE_LOCKED_CLI 1
+  !insertmacro BEEZIP_WAIT_FOR_OTHERS install
 !macroend
 
 !macro BEEZIP_CLEAN_UP EXT FILECLASS
@@ -185,4 +236,6 @@
   System::Call 'Kernel32::SetEnvironmentVariable(t "BEEZIP_BIN", t "$INSTDIR\bin")'
   nsExec::ExecToLog `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = $$env:BEEZIP_BIN.TrimEnd('\'); $$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $$true); if ($$k) { $$p = [string]$$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $$all = $$p.Split(';'); $$parts = @($$all | Where-Object { $$_.TrimEnd('\') -ne $$d }); if ($$parts.Count -ne $$all.Count) { $$k.SetValue('Path', ($$parts -join ';'), 'ExpandString'); [Environment]::SetEnvironmentVariable('BEEZIP_PATH_REFRESH', $$null, 'User') } }"`
   Pop $0
+  ; Last, so nothing comes between the wait and Tauri's check.
+  !insertmacro BEEZIP_WAIT_FOR_OTHERS uninstall
 !macroend
