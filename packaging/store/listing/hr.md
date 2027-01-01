@@ -77,7 +77,7 @@ BeeZip je otvorenog koda, pod licencom MIT ili Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, prvo stabilno izdanje. Sada na 33 jezika i na računalima s ARM procesorom. Arhive se otvaraju kao mape koje može koristiti bilo koji program, okno za pretpregled Eksplorera za datoteke prikazuje što arhiva sadrži, a .bhive arhiva čuva svaku izmjenu kao verziju i može sadržavati podatke za oporavak koji popravljaju oštećenja.
+BeeZip 1.0.1. Podijeljena .bhive arhiva sada se otvara i kad neki volumen nedostaje ili je nepotpun: BeeZip navodi koji je to i izdvaja sve datoteke koje u njemu nemaju podataka. Ako nedostaje kraj .bhive arhive, „Otvori ono što je ostalo” prikazuje datoteke koje su još tu. Gumb Naredbe sada ima ikonu naredbenog retka umjesto tipke s Maca.
 
 ## AdditionalLicenseTerms
 

@@ -77,7 +77,7 @@ BeeZip je otvorenog koda, pod licencom MIT ili Apache 2.0.
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, prvo stabilno izdanje. Sada na 33 jezika i na računarima sa ARM procesorom. Arhive se otvaraju kao fascikle koje može da koristi bilo koji program, okno za pregled Istraživača datoteka prikazuje šta se nalazi u arhivi, a .bhive čuva svaku izmenu kao verziju i može da sadrži podatke za oporavak koji popravljaju oštećenja.
+BeeZip 1.0.1. Podeljena .bhive arhiva se sada otvara i kada neki volumen nedostaje ili je nepotpun: BeeZip navodi koji je to i izdvaja sve datoteke koje u njemu nemaju podatke. Ako nedostaje kraj .bhive arhive, „Otvori ono što je ostalo“ prikazuje datoteke koje su još tu. Dugme Komande sada ima ikonu komandne linije umesto tastera sa Mac računara.
 
 ## AdditionalLicenseTerms
 

@@ -77,7 +77,7 @@ A BeeZip nyílt forráskódú, az MIT vagy az Apache 2.0 licenc alatt.
 
 ## ReleaseNotes
 
-A BeeZip 1.0.0 az első stabil kiadás. Mostantól 33 nyelven és ARM-processzoros számítógépeken is. Az archívumok mappaként is megnyithatók, amelyeket bármely program használhat, a Fájlkezelő betekintő ablaktáblája megmutatja, mi van egy archívumban, a .bhive pedig minden szerkesztést külön verzióként megőriz, és helyreállítási adatokat is tartalmazhat, amelyek kijavítják a sérüléseket.
+BeeZip 1.0.1. A darabolt .bhive archívum mostantól akkor is megnyílik, ha egy kötete hiányzik vagy csonka: a BeeZip megmutatja, melyik az, és kibontja az összes olyan fájlt, amelynek nincs benne adata. Ha egy .bhive vége hiányzik, „A megmaradt rész megnyitása” megmutatja a még meglévő fájlokat. A Parancsok gombon mostantól parancssor ikon látható a Mac-billentyű helyett.
 
 ## AdditionalLicenseTerms
 

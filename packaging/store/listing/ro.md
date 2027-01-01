@@ -77,7 +77,7 @@ BeeZip este software cu sursă deschisă, sub licența MIT sau Apache 2.0, la al
 
 ## ReleaseNotes
 
-BeeZip 1.0.0, prima versiune stabilă. Acum în 33 de limbi și pe PC-urile cu procesor ARM. Arhivele se deschid ca foldere pe care le poate utiliza orice program, panoul de examinare din Explorer de fișiere arată ce conține o arhivă, iar o arhivă .bhive păstrează fiecare editare ca versiune și poate conține date de recuperare care remediază deteriorările.
+BeeZip 1.0.1. O arhivă .bhive împărțită se deschide acum chiar dacă un volum lipsește sau este incomplet: BeeZip arată care este și extrage toate fișierele care nu au date în el. Dacă lipsește finalul unei arhive .bhive, „Deschide ce a rămas” afișează fișierele care mai există. Butonul Comenzi are acum o pictogramă de linie de comandă în locul unei taste de Mac.
 
 ## AdditionalLicenseTerms
 

@@ -77,7 +77,7 @@ BeeZip jest oprogramowaniem open source, dostępnym na licencji MIT lub Apache 2
 
 ## ReleaseNotes
 
-BeeZip 1.0.0 — pierwsza stabilna wersja. Teraz w 33 językach, także na komputerach z procesorem ARM. Archiwa otwierają się jako foldery, których może używać każdy program, okienko podglądu Eksploratora plików pokazuje zawartość archiwum, a archiwum .bhive zachowuje każdą edycję jako wersję i może zawierać dane odzyskiwania, które naprawiają uszkodzenia.
+BeeZip 1.0.1. Podzielone archiwum .bhive otwiera się teraz także wtedy, gdy brakuje woluminu lub jest on niekompletny: BeeZip podaje, który to wolumin, i wyodrębnia wszystkie pliki, które nie mają w nim danych. Jeśli brakuje końca archiwum .bhive, „Otwórz to, co zostało” pokazuje pliki, które nadal tam są. Przycisk Polecenia ma teraz ikonę wiersza polecenia zamiast klawisza z Maca.
 
 ## AdditionalLicenseTerms
 

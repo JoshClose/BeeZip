@@ -143,13 +143,14 @@ lines as plain headings and keep each paragraph on one line:
 17. In 33 languages, following Windows' display language or your choice in Settings
 
 **What's new in this version:** 0.7.1's was "The first release in the Microsoft Store." For
-each later version, use that version's section of `CHANGELOG.md`. For 1.0.0, which Store users
-of 0.8.1 to 0.9.0 get as an update:
+each later version, use that version's section of `CHANGELOG.md`, without what the Store copy
+doesn't get. For 1.0.1 that leaves out the preview pane's change for downloaded archives, which
+Windows doesn't let the Store copy make:
 
-> BeeZip 1.0.0, the first stable release. Now in 33 languages and on PCs with an ARM processor.
-> Archives open as folders that any program can use, Explorer's preview pane shows what's inside
-> an archive, and a .bhive keeps each edit as a version and can carry recovery data that mends
-> damage.
+> BeeZip 1.0.1. A split .bhive now opens with a volume missing or cut short: BeeZip names that
+> volume and extracts every file that has no data in it. If the end of a .bhive is gone, "Open
+> what's left" shows the files that are still there. The Commands button now has a prompt icon
+> instead of a Mac key.
 
 **Search terms** (up to 7): zip, 7z, rar, archive, extract, compress, unzip
 
@@ -165,7 +166,7 @@ License 2.0, at your option. Source code and license texts: https://github.com/J
 
 **Screenshots**, the same four in every language (1920×1080 PNG: the page at 1280×720 at 150 %,
 set with the DevTools protocol's `Emulation.setDeviceMetricsOverride`, captured over WebView2's
-DevTools protocol from a debug build of v1.0.0 run with `BEEZIP_STORE=1`, so it shows the Store
+DevTools protocol from a debug build of v1.0.1 run with `BEEZIP_STORE=1`, so it shows the Store
 copy; the samples are BeeZip's own source from `git archive`, so no one's files show). The build
 had `TAURI_CONFIG={"identifier":"app.beezip.desktop.shots"}`, so it didn't hand its launch to a
 BeeZip already running:
@@ -177,8 +178,8 @@ BeeZip already running:
    menu hidden, since a Store user without one doesn't see it.
 
 Explorer's own right-click menu can't be captured over the protocol. A screenshot of it, if one
-is wanted, is taken by hand in a folder with nothing personal in it. 0.7.1's four, the same
-scenes, were replaced with 1.0.0.
+is wanted, is taken by hand in a folder with nothing personal in it. The four were taken again,
+the same scenes, for 1.0.0 and for 1.0.1, whose Commands button has a new icon.
 
 **Store logos:** none is required; without them the Store uses the package's logos. Poster art
 and box art are left empty: Microsoft's page says they're for games (and Xbox, which BeeZip
